@@ -19,6 +19,7 @@ import 'audio/sound_effects.dart';
 import 'models.dart';
 import 'theme.dart';
 import 'utils/favorite_words_store.dart';
+import 'utils/friend_search_helper.dart';
 import 'utils/hint_filter.dart';
 import 'screens/onboarding1_screen.dart';
 import 'screens/onboarding2_screen.dart';
@@ -916,11 +917,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       blockedUsers = null;
       friends = const [];
       friendRequests = const [];
-      searchResults = const [];
-      searchLoading = false;
-      searchError = null;
-      search = '';
-      _searchRequest++;
+      _resetSearchState();
       _sentRequests.clear();
       duel = null;
       finished = null;
@@ -1735,15 +1732,29 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   // ----------------------------------------------------------------- social
 
-  void setSearch(String value) {
-    final query = value.trim();
-    final request = ++_searchRequest;
+  int _resetSearchState([String nextSearch = '']) {
     _searchDebounce?.cancel();
+    search = nextSearch;
+    searchResults = const [];
+    searchLoading = false;
+    searchError = null;
+    return ++_searchRequest;
+  }
+
+  void clearSearch() {
+    if (search.isEmpty && searchResults.isEmpty && !searchLoading && searchError == null) {
+      _searchDebounce?.cancel();
+      return;
+    }
+    setState(_resetSearchState);
+  }
+
+  void setSearch(String value) {
+    final query = FriendSearchHelper.normalizeQuery(value);
+    late final int request;
     setState(() {
-      search = value;
-      searchResults = const [];
+      request = _resetSearchState(value);
       searchLoading = query.isNotEmpty;
-      searchError = null;
     });
     if (query.isEmpty) {
       return;
@@ -3351,6 +3362,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           requests: friendRequests,
           friends: friends,
           onSearchChanged: setSearch,
+          onClearSearch: clearSearch,
           onSendRequest: sendFriendRequest,
           onAccept: acceptRequest,
           onDecline: declineRequest,
