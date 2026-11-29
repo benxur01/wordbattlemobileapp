@@ -226,4 +226,30 @@ void main() {
       expect(minimal.hints, isEmpty);
     });
   });
+
+  group('favorite word payload', () {
+    test('parses FavoriteWordDto and round-trips safely with missing fields', () {
+      final parsed = FavoriteWordDto.fromJson({
+        'word': '  Horizon ',
+        'ipa': '/həˈraɪzən/',
+        'meaning': 'ufq — yer bilan osmon tutashgan chiziq',
+        'savedAt': '2026-11-29T10:15:30Z',
+      });
+
+      expect(parsed.word, 'horizon');
+      expect(parsed.ipa, '/həˈraɪzən/');
+      expect(parsed.meaning, 'ufq — yer bilan osmon tutashgan chiziq');
+      expect(parsed.savedAt?.toUtc(), DateTime.utc(2026, 11, 29, 10, 15, 30));
+
+      final roundTripped = FavoriteWordDto.fromJson(parsed.toJson());
+      expect(roundTripped.word, 'horizon');
+      expect(roundTripped.savedAt?.toUtc(), parsed.savedAt?.toUtc());
+
+      final minimal = FavoriteWordDto.fromJson({'word': 'apex', 'savedAt': 'not-a-date'});
+      expect(minimal.word, 'apex');
+      expect(minimal.ipa, '');
+      expect(minimal.meaning, '');
+      expect(minimal.savedAt, isNull);
+    });
+  });
 }
