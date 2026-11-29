@@ -55,6 +55,7 @@ public class AccountDeletionService {
     private final FriendRequestRepository friendRequests;
     private final UserBlockRepository userBlocks;
     private final UserWordRepository userWords;
+    private final FavoriteWordRepository favoriteWords;
     private final RatingHistoryRepository ratingHistory;
     private final AuthRecoveryCodeRepository recoveryCodes;
     private final SessionEnder sessionEnder;
@@ -66,6 +67,7 @@ public class AccountDeletionService {
             FriendRequestRepository friendRequests,
             UserBlockRepository userBlocks,
             UserWordRepository userWords,
+            FavoriteWordRepository favoriteWords,
             RatingHistoryRepository ratingHistory,
             AuthRecoveryCodeRepository recoveryCodes,
             SessionEnder sessionEnder,
@@ -75,6 +77,7 @@ public class AccountDeletionService {
         this.friendRequests = friendRequests;
         this.userBlocks = userBlocks;
         this.userWords = userWords;
+        this.favoriteWords = favoriteWords;
         this.ratingHistory = ratingHistory;
         this.recoveryCodes = recoveryCodes;
         this.sessionEnder = sessionEnder;
@@ -129,6 +132,7 @@ public class AccountDeletionService {
         friendRequests.deleteByFromUserIdOrToUserId(userId, userId);
         userBlocks.deleteByBlockerIdOrBlockedId(userId, userId);
         userWords.deleteByUserId(userId);
+        favoriteWords.deleteByUserId(userId);
         ratingHistory.deleteByUserId(userId);
         recoveryCodes.deleteByUserId(userId);
 
