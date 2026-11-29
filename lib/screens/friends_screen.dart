@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../api/models.dart';
 import '../theme.dart';
+import '../utils/friend_search_helper.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/friend_search_bar.dart';
+import '../widgets/friend_search_empty_state.dart';
 import '../widgets/friends_skeleton.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/provisional_badge.dart';
 import '../widgets/stroke_glyph.dart';
-import '../widgets/synced_text_field.dart';
 
 /// Friends, requests and search — all live. Avatar colours are derived from the
 /// user id so the same person keeps the same tint across every screen.
@@ -23,6 +25,8 @@ class FriendsScreen extends StatelessWidget {
     required this.requests,
     required this.friends,
     required this.onSearchChanged,
+    this.onClearSearch,
+    this.searchFocusNode,
     required this.onSendRequest,
     required this.onAccept,
     required this.onDecline,
@@ -49,6 +53,8 @@ class FriendsScreen extends StatelessWidget {
   final List<FriendRequestDto> requests;
   final List<FriendDto> friends;
   final ValueChanged<String> onSearchChanged;
+  final VoidCallback? onClearSearch;
+  final FocusNode? searchFocusNode;
   final ValueChanged<UserDto> onSendRequest;
   final ValueChanged<FriendRequestDto> onAccept;
   final ValueChanged<FriendRequestDto> onDecline;
@@ -97,8 +103,17 @@ class FriendsScreen extends StatelessWidget {
 
   static Color _textColorFor(int id) => _textColors[id.abs() % _textColors.length];
 
+  VoidCallback get _clearSearch => onClearSearch ?? () => onSearchChanged('');
+
   @override
   Widget build(BuildContext context) {
+    final searchPhase = FriendSearchHelper.resolvePhase(
+      query: search,
+      loading: searchLoading,
+      error: searchError,
+      resultsCount: searchResults.length,
+    );
+
     return Stack(
       children: [
         Column(
@@ -110,48 +125,12 @@ class FriendsScreen extends StatelessWidget {
             children: [
               Text("Do'stlar", style: WBText.grotesk(size: 26, weight: FontWeight.w700, letterSpacing: -.01)),
               const SizedBox(height: 12),
-              Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 15),
-                decoration: BoxDecoration(
-                  color: WBColors.whiteA(.05),
-                  border: Border.all(color: WBColors.whiteA(.11)),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 13,
-                      height: 13,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: WBColors.textA(.4), width: 2),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SyncedTextField(
-                        value: search,
-                        onChanged: onSearchChanged,
-                        textCapitalization: TextCapitalization.none,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textInputAction: TextInputAction.search,
-                        style: WBText.grotesk(size: 14.5, weight: FontWeight.w500),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          border: InputBorder.none,
-                          hintText: "taxallus bo'yicha qidirish",
-                          hintStyle: WBText.grotesk(
-                            size: 14.5,
-                            weight: FontWeight.w500,
-                            color: WBColors.textA(.4),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              FriendSearchBar(
+                value: search,
+                loading: searchLoading,
+                focusNode: searchFocusNode,
+                onChanged: onSearchChanged,
+                onClear: _clearSearch,
               ),
               const SizedBox(height: 10),
               Pressable(
@@ -190,30 +169,34 @@ class FriendsScreen extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(22, 2, 22, 85),
             children: [
-              if (search.trim().isNotEmpty) ...[
+              if (searchPhase != FriendSearchPhase.idle) ...[
                 _SectionLabel('QIDIRUV NATIJASI'),
                 const SizedBox(height: 9),
-                if (searchLoading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 4),
-                    child: FriendsSkeletonLoader.search(),
-                  )
-                else if (searchError != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(searchError!, style: WBText.grotesk(size: 13.5, color: WBColors.redSoft)),
-                  )
-                else if (searchResults.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'Hech kim topilmadi',
-                      style: WBText.grotesk(size: 13.5, color: WBColors.textA(.45)),
+                switch (searchPhase) {
+                  FriendSearchPhase.loading => const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 4),
+                      child: FriendsSkeletonLoader.search(),
                     ),
-                  )
-                else
-                  for (final user in searchResults) ...[_searchRow(user), const SizedBox(height: 9)],
-                const SizedBox(height: 9),
+                  FriendSearchPhase.error => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(searchError!, style: WBText.grotesk(size: 13.5, color: WBColors.redSoft)),
+                    ),
+                  FriendSearchPhase.empty => FriendSearchEmptyState(
+                      query: search,
+                      onClear: _clearSearch,
+                    ),
+                  FriendSearchPhase.results => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final user in searchResults) ...[
+                          _searchRow(user),
+                          const SizedBox(height: 9),
+                        ],
+                      ],
+                    ),
+                  FriendSearchPhase.idle => const SizedBox.shrink(),
+                },
+                if (searchPhase != FriendSearchPhase.results) const SizedBox(height: 9),
               ],
               if (requests.isNotEmpty) ...[
                 _SectionLabel("DO'STLIK TAKLIFLARI · ${requests.length}"),
