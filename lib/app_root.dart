@@ -18,6 +18,7 @@ import 'api/tournament_models.dart';
 import 'audio/sound_effects.dart';
 import 'models.dart';
 import 'theme.dart';
+import 'utils/favorite_words_store.dart';
 import 'utils/hint_filter.dart';
 import 'screens/onboarding1_screen.dart';
 import 'screens/onboarding2_screen.dart';
@@ -51,6 +52,7 @@ import 'screens/organize_tournament_manage_screen.dart';
 import 'screens/tournaments_browse_screen.dart';
 import 'widgets/bottom_nav.dart';
 import 'widgets/device_frame.dart';
+import 'widgets/favorite_words_sheet.dart';
 import 'widgets/player_actions.dart';
 import 'admin/admin_google_button.dart';
 
@@ -334,6 +336,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   List<RareLetterDrillDto> rareDrills = const [];
   String rareDrillLetter = 'x';
   int _rareDrillOffset = 0;
+  List<FavoriteWordDto> favoriteWords = const [];
 
   // ---- realtime ----
   DuelView? duel;
@@ -1129,6 +1132,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   }
 
   Future<void> _loadProfile() async {
+    unawaited(_loadFavorites());
     try {
       final data = await _api.profile();
       final recovery = await _api.recoveryEmailStatus();
@@ -1177,6 +1181,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   Future<void> _loadPractice() async {
     unawaited(_loadRareDrills());
+    unawaited(_loadFavorites());
     try {
       final word = await _api.practiceWord();
       if (!mounted) return;
@@ -1208,6 +1213,64 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   void _rotateRareDrillPrompt() {
     setState(() => _rareDrillOffset++);
     unawaited(_loadRareDrills());
+  }
+
+  Future<void> _loadFavorites() async {
+    if (favoriteWords.isEmpty) {
+      final cached = await FavoriteWordsStore.load();
+      if (mounted && cached.isNotEmpty && favoriteWords.isEmpty) {
+        setState(() => favoriteWords = cached);
+      }
+    }
+    try {
+      final remote = await _api.favorites();
+      if (!mounted) return;
+      setState(() => favoriteWords = remote);
+      unawaited(FavoriteWordsStore.save(remote));
+    } on ApiException catch (e) {
+      if (_isSessionOver(e)) _onApiError(e);
+    } catch (_) {
+      // Keep locally cached favorites when offline.
+    }
+  }
+
+  Future<void> _toggleFavorite(FavoriteWordDto entry) async {
+    final exists = FavoriteWordsStore.containsWord(favoriteWords, entry.word);
+    if (exists) {
+      await _removeFavoriteWord(entry.word);
+      return;
+    }
+    final optimistic = FavoriteWordsStore.upsert(favoriteWords, entry);
+    setState(() => favoriteWords = optimistic);
+    unawaited(FavoriteWordsStore.save(optimistic));
+    try {
+      final saved = await _api.bookmarkFavorite(
+        entry.word,
+        ipa: entry.ipa,
+        meaning: entry.meaning,
+      );
+      if (!mounted) return;
+      final synced = FavoriteWordsStore.upsert(favoriteWords, saved);
+      setState(() => favoriteWords = synced);
+      unawaited(FavoriteWordsStore.save(synced));
+    } on ApiException catch (e) {
+      if (_isSessionOver(e)) _onApiError(e);
+    } catch (_) {
+      // Optimistic cache stays usable offline.
+    }
+  }
+
+  Future<void> _removeFavoriteWord(String word) async {
+    final optimistic = FavoriteWordsStore.remove(favoriteWords, word);
+    setState(() => favoriteWords = optimistic);
+    unawaited(FavoriteWordsStore.save(optimistic));
+    try {
+      await _api.removeFavorite(word);
+    } on ApiException catch (e) {
+      if (_isSessionOver(e)) _onApiError(e);
+    } catch (_) {
+      // Deletion remains reflected locally.
+    }
   }
 
   /// The bot picker's topic row. Fetched only while it is empty: the themes a
@@ -3229,6 +3292,15 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           friendRequestCount: friendRequests.length,
           onHistory: () => go(WBScreen.history),
           onBlockedUsers: () => go(WBScreen.blockedUsers),
+          favoritesCount: favoriteWords.length,
+          onFavorites: () {
+            unawaited(_loadFavorites());
+            FavoriteWordsSheet.show(
+              context,
+              favorites: favoriteWords,
+              onRemove: _removeFavoriteWord,
+            );
+          },
           onPrivacyPolicy: () => unawaited(openLegalPage(ApiConfig.privacyPolicyUrl)),
           onTerms: () => unawaited(openLegalPage(ApiConfig.termsUrl)),
           passwordResetAvailable: passwordResetAvailable,
@@ -3265,6 +3337,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           onSelectDrillLetter: (letter) => setState(() => rareDrillLetter = letter),
           onRotateDrillPrompt: _rotateRareDrillPrompt,
           onCheckDrillWord: (letter, candidate) => _checkPracticeWord(candidate, requiredLetter: letter),
+          favoriteWords: favoriteWords,
+          onToggleFavorite: _toggleFavorite,
+          onRemoveFavorite: _removeFavoriteWord,
           onBack: () => go(WBScreen.lobby),
         ),
       WBScreen.friends => FriendsScreen(

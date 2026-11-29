@@ -29,6 +29,8 @@ class ProfileScreen extends StatefulWidget {
     required this.onBlockedUsers,
     required this.onPrivacyPolicy,
     required this.onTerms,
+    this.favoritesCount = 0,
+    this.onFavorites,
     this.passwordResetAvailable = false,
     this.recoveryEmailVerified = false,
     this.recoveryEmailMasked,
@@ -60,6 +62,10 @@ class ProfileScreen extends StatefulWidget {
   /// Open the server's `/privacy` and `/terms` pages in the phone's browser.
   final VoidCallback onPrivacyPolicy;
   final VoidCallback onTerms;
+
+  /// Personal bookmarked dictionary word count and sheet opener.
+  final int favoritesCount;
+  final VoidCallback? onFavorites;
 
   final bool passwordResetAvailable;
   final bool recoveryEmailVerified;
@@ -345,6 +351,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: 12),
               _historyRow(),
+              if (widget.onFavorites != null) ...[
+                const SizedBox(height: 10),
+                _favoritesRow(),
+              ],
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -421,6 +431,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 2),
                   Text(
                     "oxirgi janglar va reyting o'zgarishi",
+                    style: WBText.grotesk(size: 12, color: WBColors.textA(.5)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            StrokeGlyph.chevronRight(size: 9, thickness: 2, color: WBColors.textA(.4)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Opens the player's bookmarked favorite-word dictionary sheet.
+  Widget _favoritesRow() {
+    final count = widget.favoritesCount;
+    return Pressable(
+      onTap: widget.onFavorites,
+      hoverColor: WBColors.whiteA(.06),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: WBColors.bgSurface,
+          border: Border.all(color: WBColors.hairline),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: WBColors.red.withValues(alpha: .14),
+                border: Border.all(color: WBColors.red.withValues(alpha: .32)),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              alignment: Alignment.center,
+              child: Icon(Icons.favorite_rounded, size: 17, color: WBColors.red),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("Sevimli so'zlar", style: WBText.grotesk(size: 13.5, weight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(
+                    count == 0
+                        ? "shaxsiy lug'at hali bo'sh"
+                        : '$count ta saqlangan so\'z',
                     style: WBText.grotesk(size: 12, color: WBColors.textA(.5)),
                   ),
                 ],
