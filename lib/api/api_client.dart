@@ -259,6 +259,36 @@ class ApiClient {
     );
   }
 
+  /// Lists personal favorite words bookmarked by the signed-in player.
+  Future<List<FavoriteWordDto>> favorites() async {
+    final list = await _get('/users/me/favorites') as List;
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(FavoriteWordDto.fromJson)
+        .toList();
+  }
+
+  /// Bookmarks a word into the signed-in player's personal dictionary.
+  Future<FavoriteWordDto> bookmarkFavorite(
+    String word, {
+    String ipa = '',
+    String meaning = '',
+  }) async {
+    return FavoriteWordDto.fromJson(
+      await _post('/users/me/favorites', {
+        'word': word,
+        'ipa': ipa,
+        'meaning': meaning,
+      }) as Map<String, dynamic>,
+    );
+  }
+
+  /// Removes a word from the signed-in player's favorite bookmarks.
+  Future<void> removeFavorite(String word) async {
+    final clean = Uri.encodeComponent(word.trim().toLowerCase());
+    await _delete('/users/me/favorites/$clean');
+  }
+
   /// The topics the bot picker offers. Fixed for the life of a server build,
   /// so it is fetched once when the picker is opened rather than watched.
   Future<List<WordThemeDto>> wordThemes() async {

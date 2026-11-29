@@ -337,6 +337,38 @@ class RareLetterDrillDto {
   String get upperLetter => normalizedLetter.toUpperCase();
 }
 
+/// Personal bookmarked word in the player's favorite dictionary.
+class FavoriteWordDto {
+  const FavoriteWordDto({
+    required this.word,
+    this.ipa = '',
+    this.meaning = '',
+    this.savedAt,
+  });
+
+  factory FavoriteWordDto.fromJson(Map<String, dynamic> json) {
+    final rawSavedAt = json['savedAt'] as String?;
+    return FavoriteWordDto(
+      word: ((json['word'] as String?) ?? '').trim().toLowerCase(),
+      ipa: (json['ipa'] as String?) ?? '',
+      meaning: (json['meaning'] as String?) ?? '',
+      savedAt: rawSavedAt == null ? null : DateTime.tryParse(rawSavedAt),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'word': word,
+        'ipa': ipa,
+        'meaning': meaning,
+        if (savedAt != null) 'savedAt': savedAt!.toUtc().toIso8601String(),
+      };
+
+  final String word;
+  final String ipa;
+  final String meaning;
+  final DateTime? savedAt;
+}
+
 /// One topic a bot duel can be played inside. [id] is what `queue.bot` carries;
 /// [name] is the Uzbek label the server sends ready to draw.
 class WordThemeDto {
