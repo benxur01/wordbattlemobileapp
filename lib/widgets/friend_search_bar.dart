@@ -130,6 +130,7 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
       onTap: () => _focusNode.requestFocus(),
       child: AnimatedContainer(
         key: const ValueKey('friend_search_container'),
@@ -174,25 +175,30 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
                         scale: _hasFocus ? 1.08 : 1.0,
                         duration: const Duration(milliseconds: 200),
                         curve: Curves.easeOutBack,
-                        child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 160),
-                            child: widget.loading && _hasText
-                                ? SpinnerRing(
-                                    key: const ValueKey('search_spinner'),
-                                    size: 16,
-                                    trackColor: WBColors.whiteA(.14),
-                                    activeColor: WBColors.accent,
-                                    strokeWidth: 2.1,
-                                  )
-                                : Icon(
-                                    key: const ValueKey('search_icon'),
-                                    Icons.search_rounded,
-                                    size: 19,
-                                    color: iconColor,
-                                  ),
+                        child: Semantics(
+                          label: widget.loading && _hasText ? 'Qidirilmoqda' : null,
+                          liveRegion: widget.loading && _hasText,
+                          excludeSemantics: true,
+                          child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 160),
+                              child: widget.loading && _hasText
+                                  ? SpinnerRing(
+                                      key: const ValueKey('search_spinner'),
+                                      size: 16,
+                                      trackColor: WBColors.whiteA(.14),
+                                      activeColor: WBColors.accent,
+                                      strokeWidth: 2.1,
+                                    )
+                                  : Icon(
+                                      key: const ValueKey('search_icon'),
+                                      Icons.search_rounded,
+                                      size: 19,
+                                      color: iconColor,
+                                    ),
+                            ),
                           ),
                         ),
                       ),
@@ -240,6 +246,7 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
                                     pressScale: .88,
                                     hoverColor: WBColors.whiteA(.12),
                                     borderRadius: BorderRadius.circular(10),
+                                    semanticLabel: 'Qidiruvni tozalash',
                                     child: Container(
                                       width: 28,
                                       height: 28,
