@@ -6,8 +6,11 @@ import 'package:flutter/services.dart';
 import '../api/models.dart';
 import '../audio/sound_effects.dart';
 import '../theme.dart';
+import '../utils/favorite_words_store.dart';
 import '../utils/hint_filter.dart';
 import '../utils/rare_letter_drill.dart';
+import '../widgets/favorite_bookmark_button.dart';
+import '../widgets/favorite_words_sheet.dart';
 import '../widgets/hint_filter_bar.dart';
 import '../widgets/practice_test_input.dart';
 import '../widgets/primary_button.dart';
@@ -35,6 +38,9 @@ class PracticeScreen extends StatefulWidget {
     this.onSelectDrillLetter,
     this.onRotateDrillPrompt,
     this.onCheckDrillWord,
+    this.favoriteWords,
+    this.onToggleFavorite,
+    this.onRemoveFavorite,
   });
 
   /// Null while the request is in flight.
@@ -72,6 +78,15 @@ class PracticeScreen extends StatefulWidget {
   /// Optional server validation specifically for rare-letter drill inputs.
   final Future<PracticeCheckDto> Function(String letter, String word)? onCheckDrillWord;
 
+  /// Optional parent-managed list of favorite bookmarked words.
+  final List<FavoriteWordDto>? favoriteWords;
+
+  /// Toggles bookmarking [entry] in the player's personal dictionary.
+  final Future<void> Function(FavoriteWordDto entry)? onToggleFavorite;
+
+  /// Removes [word] from the player's personal dictionary.
+  final Future<void> Function(String word)? onRemoveFavorite;
+
   @override
   State<PracticeScreen> createState() => _PracticeScreenState();
 }
@@ -86,11 +101,56 @@ class _PracticeScreenState extends State<PracticeScreen> {
   int _localDrillOffset = 0;
   Map<String, RareLetterProgress> _drillProgress = RareLetterDrillHelper.emptyProgressMap();
   final Map<String, int> _drillBurstNonce = {'x': 0, 'q': 0};
+  List<FavoriteWordDto> _localFavorites = const [];
 
   @override
   void initState() {
     super.initState();
     unawaited(_restoreDrillProgress());
+    unawaited(_restoreLocalFavorites());
+  }
+
+  Future<void> _restoreLocalFavorites() async {
+    if (widget.favoriteWords != null) return;
+    final loaded = await FavoriteWordsStore.load();
+    if (!mounted) return;
+    setState(() => _localFavorites = loaded);
+  }
+
+  List<FavoriteWordDto> get _favorites => widget.favoriteWords ?? _localFavorites;
+
+  bool _isFavoriteWord(String? word) => FavoriteWordsStore.containsWord(_favorites, word);
+
+  Future<void> _toggleFavoriteEntry(FavoriteWordDto entry) async {
+    if (widget.onToggleFavorite != null) {
+      await widget.onToggleFavorite!(entry);
+      return;
+    }
+    final currentlyFav = _isFavoriteWord(entry.word);
+    final updated = currentlyFav
+        ? FavoriteWordsStore.remove(_localFavorites, entry.word)
+        : FavoriteWordsStore.upsert(_localFavorites, entry);
+    setState(() => _localFavorites = updated);
+    await FavoriteWordsStore.save(updated);
+  }
+
+  Future<void> _removeFavoriteWord(String word) async {
+    if (widget.onRemoveFavorite != null) {
+      await widget.onRemoveFavorite!(word);
+      return;
+    }
+    final updated = FavoriteWordsStore.remove(_localFavorites, word);
+    setState(() => _localFavorites = updated);
+    await FavoriteWordsStore.save(updated);
+  }
+
+  void _openFavoritesSheet() {
+    FavoriteWordsSheet.show(
+      context,
+      favorites: _favorites,
+      onRemove: _removeFavoriteWord,
+      onTryWord: (entry) => _inputKey.currentState?.fillWord(entry.word),
+    );
   }
 
   Future<void> _restoreDrillProgress() async {
@@ -373,6 +433,16 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   onRotatePrompt: _rotateDrillPrompt,
                   onResetProgress: _resetActiveDrillProgress,
                   onTapWordChip: (hint) => _inputKey.currentState?.fillWord(hint),
+                  isWordFavorite: _isFavoriteWord,
+                  onToggleFavorite: (drill) => unawaited(
+                    _toggleFavoriteEntry(
+                      FavoriteWordDto(
+                        word: drill.promptWord,
+                        ipa: drill.promptIpa,
+                        meaning: drill.promptMeaning,
+                      ),
+                    ),
+                  ),
                 )
               else ...[
               Container(
@@ -386,18 +456,37 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          "YANGI SO'Z",
-                          style: WBText.mono(
-                            size: 10,
-                            weight: FontWeight.w600,
-                            color: WBColors.textA(.48),
-                            letterSpacing: .12,
+                        Expanded(
+                          child: Text(
+                            "YANGI SO'Z",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WBText.mono(
+                              size: 10,
+                              weight: FontWeight.w600,
+                              color: WBColors.textA(.48),
+                              letterSpacing: .12,
+                            ),
                           ),
                         ),
-                        if (word != null)
+                        if (word != null) ...[
+                          const SizedBox(width: 8),
+                          FavoriteBookmarkButton(
+                            isFavorite: _isFavoriteWord(word.word),
+                            wordLabel: word.word,
+                            size: 30,
+                            onTap: () => unawaited(
+                              _toggleFavoriteEntry(
+                                FavoriteWordDto(
+                                  word: word.word,
+                                  ipa: word.ipa,
+                                  meaning: word.meaning,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
                             decoration: BoxDecoration(
@@ -415,6 +504,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                               ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 9),
@@ -589,6 +679,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
                           ),
               ),
               ],
+              const SizedBox(height: 16),
+              _buildFavoritesDictionaryLink(),
             ],
           ),
         ),
@@ -794,6 +886,49 @@ class _PracticeScreenState extends State<PracticeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFavoritesDictionaryLink() {
+    final count = _favorites.length;
+    return Pressable(
+      onTap: _openFavoritesSheet,
+      hoverColor: WBColors.bgPressed,
+      pressScale: .985,
+      borderRadius: BorderRadius.circular(14),
+      semanticLabel: "Sevimli so'zlar lug'atini ochish",
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+        decoration: BoxDecoration(
+          color: WBColors.bgSurface,
+          border: Border.all(color: WBColors.hairline),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              count > 0 ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              size: 16,
+              color: count > 0 ? WBColors.red : WBColors.textA(.5),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                "Sevimli so'zlar",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: WBColors.text),
+              ),
+            ),
+            Text(
+              '$count ta',
+              style: WBText.mono(size: 11, weight: FontWeight.w600, color: WBColors.textA(.5)),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 17, color: WBColors.textA(.38)),
+          ],
+        ),
       ),
     );
   }

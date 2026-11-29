@@ -6,6 +6,7 @@ import '../audio/sound_effects.dart';
 import '../theme.dart';
 import '../utils/rare_letter_drill.dart';
 import 'circular_mastery_ring.dart';
+import 'favorite_bookmark_button.dart';
 import 'primary_button.dart';
 
 /// Interactive X & Q rare-letter drill selector and active prompt card styled
@@ -21,6 +22,8 @@ class RareLetterDrillPanel extends StatelessWidget {
     this.onRotatePrompt,
     this.onResetProgress,
     this.onTapWordChip,
+    this.isWordFavorite,
+    this.onToggleFavorite,
   });
 
   final List<RareLetterDrillDto> drills;
@@ -31,6 +34,8 @@ class RareLetterDrillPanel extends StatelessWidget {
   final VoidCallback? onRotatePrompt;
   final VoidCallback? onResetProgress;
   final ValueChanged<String>? onTapWordChip;
+  final bool Function(String word)? isWordFavorite;
+  final ValueChanged<RareLetterDrillDto>? onToggleFavorite;
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +109,15 @@ class RareLetterDrillPanel extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (onToggleFavorite != null) ...[
+                    const SizedBox(width: 8),
+                    FavoriteBookmarkButton(
+                      isFavorite: isWordFavorite?.call(activeDrill.promptWord) ?? false,
+                      wordLabel: activeDrill.promptWord,
+                      size: 30,
+                      onTap: () => onToggleFavorite!(activeDrill),
+                    ),
+                  ],
                   if (onRotatePrompt != null) ...[
                     const SizedBox(width: 8),
                     Pressable(
