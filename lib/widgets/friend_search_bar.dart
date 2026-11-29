@@ -1,9 +1,13 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../audio/sound_effects.dart';
 import '../theme.dart';
 import '../utils/friend_search_helper.dart';
+import 'primary_button.dart';
+import 'spinner_ring.dart';
 import 'synced_text_field.dart';
 
 /// Expanding frosted-glass search bar for the Friends screen with an animated
@@ -75,6 +79,17 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
     setState(() => _hasFocus = focused);
   }
 
+  void _handleClear() {
+    HapticFeedback.selectionClick();
+    SoundEffects.instance.playTap();
+    if (widget.onClear != null) {
+      widget.onClear!();
+    } else {
+      widget.onChanged('');
+    }
+    _focusNode.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     final active = _isActive;
@@ -133,10 +148,26 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
                     scale: _hasFocus ? 1.08 : 1.0,
                     duration: const Duration(milliseconds: 200),
                     curve: Curves.easeOutBack,
-                    child: Icon(
-                      Icons.search_rounded,
-                      size: 19,
-                      color: iconColor,
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 160),
+                        child: widget.loading && _hasText
+                            ? SpinnerRing(
+                                key: const ValueKey('search_spinner'),
+                                size: 16,
+                                trackColor: WBColors.whiteA(.14),
+                                activeColor: WBColors.accent,
+                                strokeWidth: 2.1,
+                              )
+                            : Icon(
+                                key: const ValueKey('search_icon'),
+                                Icons.search_rounded,
+                                size: 19,
+                                color: iconColor,
+                              ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -160,6 +191,48 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
                           color: WBColors.textA(.4),
                         ),
                       ),
+                    ),
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      switchInCurve: Curves.easeOutBack,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(scale: animation, child: child),
+                      ),
+                      child: _hasText
+                          ? Padding(
+                              key: const ValueKey('friend_search_clear_slot'),
+                              padding: const EdgeInsets.only(left: 8),
+                              child: Pressable(
+                                key: const ValueKey('friend_search_clear_button'),
+                                onTap: _handleClear,
+                                pressScale: .88,
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    color: WBColors.whiteA(.09),
+                                    border: Border.all(color: WBColors.hairlineStrong),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    size: 15,
+                                    color: WBColors.textA(.72),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(
+                              key: ValueKey('friend_search_clear_empty'),
+                            ),
                     ),
                   ),
                 ],
