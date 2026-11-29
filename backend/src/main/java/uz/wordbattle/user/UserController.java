@@ -20,12 +20,17 @@ public class UserController {
     private final UserService users;
     private final RatingHistoryRepository ratingHistory;
     private final AccountDeletionService deletion;
+    private final FavoriteWordService favorites;
 
     public UserController(
-            UserService users, RatingHistoryRepository ratingHistory, AccountDeletionService deletion) {
+            UserService users,
+            RatingHistoryRepository ratingHistory,
+            AccountDeletionService deletion,
+            FavoriteWordService favorites) {
         this.users = users;
         this.ratingHistory = ratingHistory;
         this.deletion = deletion;
+        this.favorites = favorites;
     }
 
     public record NicknameCheckResponse(boolean available, String reason, List<String> suggestions) {}
@@ -34,6 +39,11 @@ public class UserController {
 
     /** Bounded to the column width, so an oversized value is a 400 and not a 500. */
     public record CityRequest(@Size(max = 64, message = "Ko'pi bilan 64 ta belgi") String city) {}
+
+    public record BookmarkFavoriteRequest(
+            @NotBlank String word,
+            @Size(max = 64) String ipa,
+            @Size(max = 255) String meaning) {}
 
     @GetMapping("/me")
     public UserDto me(@CurrentUser AuthPrincipal principal) {
@@ -93,6 +103,27 @@ public class UserController {
         return users.search(query, principal.userId(), limit).stream()
                 .map(UserDto::of)
                 .toList();
+    }
+
+    @GetMapping("/me/favorites")
+    public List<FavoriteWordService.FavoriteWordDto> favorites(@CurrentUser AuthPrincipal principal) {
+        return favorites.list(principal.userId());
+    }
+
+    @PostMapping("/me/favorites")
+    @ResponseStatus(HttpStatus.CREATED)
+    public FavoriteWordService.FavoriteWordDto bookmarkFavorite(
+            @CurrentUser AuthPrincipal principal,
+            @Valid @RequestBody BookmarkFavoriteRequest request) {
+        return favorites.bookmark(principal.userId(), request.word(), request.ipa(), request.meaning());
+    }
+
+    @DeleteMapping("/me/favorites/{word}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeFavorite(
+            @CurrentUser AuthPrincipal principal,
+            @PathVariable("word") String word) {
+        favorites.remove(principal.userId(), word);
     }
 
     private ProfileDto profileOf(User user) {
