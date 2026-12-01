@@ -34,6 +34,7 @@ class FriendsScreen extends StatelessWidget {
     required this.onSpectate,
     required this.onTeamInvite,
     required this.onPlayerActions,
+    this.onHeadToHead,
     required this.onHome,
     required this.onBoard,
     required this.onProfile,
@@ -72,6 +73,9 @@ class FriendsScreen extends StatelessWidget {
   /// their avatar or name — every row that shows somebody else offers it,
   /// since any of them can be the person a player needs to stop hearing from.
   final ValueChanged<UserDto> onPlayerActions;
+
+  /// Opens the head-to-head stats and duel history sheet for a friend.
+  final ValueChanged<FriendDto>? onHeadToHead;
   final VoidCallback onHome;
   final VoidCallback onBoard;
   final VoidCallback onProfile;
@@ -446,6 +450,11 @@ class FriendsScreen extends StatelessWidget {
                   color: friend.online ? WBColors.green : WBColors.textA(.5),
                 ),
               ),
+              onTap: onHeadToHead != null ? () => onHeadToHead!(friend) : null,
+              actionIcon: onHeadToHead != null ? Icons.bar_chart_rounded : Icons.more_horiz,
+              actionLabel: onHeadToHead != null
+                  ? "O'zaro o'yinlar statistikasi"
+                  : 'Shikoyat qilish yoki bloklash',
             ),
           ),
           if (challengeable) ...[
@@ -519,9 +528,16 @@ class FriendsScreen extends StatelessWidget {
   /// name is what says so. The whole block is the target rather than a button
   /// of its own at the end of the row, where the challenge buttons leave no
   /// room: one more there pushed an online friend's status onto a second line.
-  Widget _person(UserDto user, {required Widget avatar, required Widget subtitle}) {
+  Widget _person(
+    UserDto user, {
+    required Widget avatar,
+    required Widget subtitle,
+    VoidCallback? onTap,
+    IconData actionIcon = Icons.more_horiz,
+    String actionLabel = 'Shikoyat qilish yoki bloklash',
+  }) {
     return Pressable(
-      onTap: () => onPlayerActions(user),
+      onTap: onTap ?? () => onPlayerActions(user),
       child: Row(
         children: [
           avatar,
@@ -542,10 +558,10 @@ class FriendsScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Icon(
-                      Icons.more_horiz,
+                      actionIcon,
                       size: 16,
                       color: WBColors.textA(.4),
-                      semanticLabel: 'Shikoyat qilish yoki bloklash',
+                      semanticLabel: actionLabel,
                     ),
                   ],
                 ),
