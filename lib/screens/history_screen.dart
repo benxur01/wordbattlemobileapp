@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/models.dart';
 import '../theme.dart';
+import '../utils/match_format.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/spinner_ring.dart';
 import '../widgets/stroke_glyph.dart';
@@ -212,7 +213,7 @@ class HistoryScreen extends StatelessWidget {
                         style: TextStyle(color: accent),
                       ),
                       TextSpan(
-                        text: ' · ${_endReason(match.endReason)} · ${match.chainLength} zanjir',
+                        text: ' · ${MatchFormat.endReason(match.endReason)} · ${match.chainLength} zanjir',
                       ),
                     ],
                   ),
@@ -220,7 +221,7 @@ class HistoryScreen extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                _dateLabel(match.finishedAt),
+                MatchFormat.dateLabel(match.finishedAt),
                 style: WBText.mono(size: 10.5, weight: FontWeight.w500, color: WBColors.textA(.5)),
               ),
             ],
@@ -228,50 +229,5 @@ class HistoryScreen extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  /// `MatchEntity.EndReason`, lowercased by the server. `words_limit` names no
-  /// number on purpose: the target that applied to *this* battle is not stored
-  /// with it, so any number printed here would be today's `duel.words-to-win`
-  /// pinned onto a battle that may have been won under another one. An unknown
-  /// code means the server grew a reason this build has no word for — better a
-  /// plain sentence than a raw enum name.
-  static String _endReason(String code) => switch (code) {
-        'words_limit' => "So'z chegarasi",
-        'timeout' => 'Vaqt tugadi',
-        'forfeit' => 'Taslim',
-        'no_moves' => "So'z topolmadi",
-        _ => 'Jang tugadi',
-      };
-
-  static const _months = [
-    'yanvar',
-    'fevral',
-    'mart',
-    'aprel',
-    'may',
-    'iyun',
-    'iyul',
-    'avgust',
-    'sentabr',
-    'oktabr',
-    'noyabr',
-    'dekabr',
-  ];
-
-  /// `finishedAt` arrives as a UTC instant, so the day has to be compared in
-  /// local time or a late-evening battle shows up as tomorrow's. Today and
-  /// yesterday are named — that is how a player remembers a recent duel — and
-  /// the year appears only when it is not the current one.
-  static String _dateLabel(DateTime at) {
-    final local = at.toLocal();
-    final now = DateTime.now();
-    final days = DateTime(now.year, now.month, now.day)
-        .difference(DateTime(local.year, local.month, local.day))
-        .inDays;
-    if (days == 0) return 'bugun';
-    if (days == 1) return 'kecha';
-    final date = '${local.day} ${_months[local.month - 1]}';
-    return local.year == now.year ? date : '$date ${local.year}';
   }
 }
