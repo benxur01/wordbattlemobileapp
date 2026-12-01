@@ -252,4 +252,58 @@ void main() {
       expect(minimal.savedAt, isNull);
     });
   });
+
+  group('head-to-head payload', () {
+    test('parses HeadToHeadDto scoreline, streaks, and recent matches safely', () {
+      final parsed = HeadToHeadDto.fromJson({
+        'opponent': {
+          'id': 7,
+          'nickname': 'aziza_m',
+          'displayName': 'Aziza',
+          'initial': 'A',
+          'city': 'Toshkent',
+          'rating': 1420,
+          'streakDays': 4,
+          'provisional': false,
+        },
+        'totalMatches': 5,
+        'wins': 3,
+        'losses': 2,
+        'myStreak': 2,
+        'opponentStreak': 0,
+        'bestChain': 22,
+        'recentMatches': [
+          {
+            'id': 11,
+            'opponent': {'id': 7, 'nickname': 'aziza_m', 'initial': 'A', 'rating': 1420, 'streakDays': 4},
+            'botOpponent': false,
+            'won': true,
+            'rated': true,
+            'delta': 16,
+            'ratingAfter': 1340,
+            'chainLength': 22,
+            'endReason': 'words_limit',
+            'finishedAt': '2026-12-01T07:30:00Z',
+          },
+        ],
+      });
+
+      expect(parsed.opponent.id, 7);
+      expect(parsed.opponent.label, 'aziza_m');
+      expect(parsed.totalMatches, 5);
+      expect(parsed.wins, 3);
+      expect(parsed.losses, 2);
+      expect(parsed.myStreak, 2);
+      expect(parsed.opponentStreak, 0);
+      expect(parsed.bestChain, 22);
+      expect(parsed.recentMatches, hasLength(1));
+      expect(parsed.recentMatches.single.won, isTrue);
+
+      final empty = HeadToHeadDto.fromJson({
+        'opponent': {'id': 8, 'initial': 'B', 'rating': 1200, 'streakDays': 0},
+      });
+      expect(empty.totalMatches, 0);
+      expect(empty.recentMatches, isEmpty);
+    });
+  });
 }

@@ -171,6 +171,37 @@ void main() {
       'limit': '6',
     });
   });
+
+  test('friendHeadToHead calls /api/friends/{id}/head-to-head with limit and parses response', () async {
+    final requests = <Uri>[];
+    final api = ApiClient(
+      httpClient: MockClient((request) async {
+        requests.add(request.url);
+        return http.Response(
+          jsonEncode({
+            'opponent': {'id': 9, 'nickname': 'diyor_k', 'initial': 'D', 'rating': 1510, 'streakDays': 2},
+            'totalMatches': 4,
+            'wins': 3,
+            'losses': 1,
+            'myStreak': 2,
+            'opponentStreak': 0,
+            'bestChain': 18,
+            'recentMatches': [],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    )..token = 'x';
+
+    final dto = await api.friendHeadToHead(9, limit: 12);
+
+    expect(requests.single.path, '/api/friends/9/head-to-head');
+    expect(requests.single.queryParameters, {'limit': '12'});
+    expect(dto.opponent.nickname, 'diyor_k');
+    expect(dto.wins, 3);
+    expect(dto.losses, 1);
+  });
 }
 
 /// Stands in for a dart:io SocketException without importing dart:io, so the
