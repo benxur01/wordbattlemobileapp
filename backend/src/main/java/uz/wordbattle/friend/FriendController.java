@@ -5,15 +5,18 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 import uz.wordbattle.auth.AuthPrincipal;
 import uz.wordbattle.auth.CurrentUser;
+import uz.wordbattle.match.HeadToHeadService;
 
 @RestController
 @RequestMapping("/api/friends")
 public class FriendController {
 
     private final FriendService friends;
+    private final HeadToHeadService headToHead;
 
-    public FriendController(FriendService friends) {
+    public FriendController(FriendService friends, HeadToHeadService headToHead) {
         this.friends = friends;
+        this.headToHead = headToHead;
     }
 
     public record SendRequest(Long userId) {}
@@ -52,5 +55,13 @@ public class FriendController {
     @DeleteMapping("/{userId}")
     public void remove(@CurrentUser AuthPrincipal principal, @PathVariable("userId") Long userId) {
         friends.remove(principal.userId(), userId);
+    }
+
+    @GetMapping("/{userId}/head-to-head")
+    public HeadToHeadService.HeadToHeadDto headToHead(
+            @CurrentUser AuthPrincipal principal,
+            @PathVariable("userId") Long userId,
+            @RequestParam(value = "limit", defaultValue = "10") int limit) {
+        return headToHead.between(principal.userId(), userId, limit);
     }
 }
