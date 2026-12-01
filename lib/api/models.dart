@@ -455,3 +455,46 @@ class MatchWordDto {
   final bool mine;
   final int spentMs;
 }
+
+/// Lifetime head-to-head scoreline and recent duels against one friend.
+class HeadToHeadDto {
+  const HeadToHeadDto({
+    required this.opponent,
+    required this.totalMatches,
+    required this.wins,
+    required this.losses,
+    required this.myStreak,
+    required this.opponentStreak,
+    required this.bestChain,
+    required this.recentMatches,
+  });
+
+  factory HeadToHeadDto.fromJson(Map<String, dynamic> json) {
+    final opponentRaw = json['opponent'];
+    final opponent = opponentRaw is Map<String, dynamic>
+        ? UserDto.fromJson(opponentRaw)
+        : UserDto.fromJson(Map<String, dynamic>.from(opponentRaw as Map));
+    return HeadToHeadDto(
+      opponent: opponent,
+      totalMatches: (json['totalMatches'] as num?)?.toInt() ?? 0,
+      wins: (json['wins'] as num?)?.toInt() ?? 0,
+      losses: (json['losses'] as num?)?.toInt() ?? 0,
+      myStreak: (json['myStreak'] as num?)?.toInt() ?? 0,
+      opponentStreak: (json['opponentStreak'] as num?)?.toInt() ?? 0,
+      bestChain: (json['bestChain'] as num?)?.toInt() ?? 0,
+      recentMatches: ((json['recentMatches'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => MatchSummaryDto.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+    );
+  }
+
+  final UserDto opponent;
+  final int totalMatches;
+  final int wins;
+  final int losses;
+  final int myStreak;
+  final int opponentStreak;
+  final int bestChain;
+  final List<MatchSummaryDto> recentMatches;
+}

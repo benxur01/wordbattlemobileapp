@@ -160,6 +160,11 @@ class ApiClient {
 
   Future<void> removeFriend(int userId) => _delete('/friends/$userId');
 
+  Future<HeadToHeadDto> friendHeadToHead(int userId, {int limit = 10}) async =>
+      HeadToHeadDto.fromJson(
+        await _get('/friends/$userId/head-to-head', {'limit': limit}) as Map<String, dynamic>,
+      );
+
   // -------------------------------------------------------------- safety
 
   /// Blocks the player: the friendship ends, and until [unblockUser] no chat,
