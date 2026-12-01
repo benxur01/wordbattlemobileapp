@@ -88,8 +88,8 @@ public class MatchController {
         return new MatchDetail(summarise(match, me, opponent), chain);
     }
 
-    /** {@code known} lets the list endpoint pass opponents it already fetched. */
-    private MatchSummary summarise(MatchEntity match, Long me, Map<Long, UserDto> known) {
+    /** {@code known} lets callers pass opponents already fetched in bulk. */
+    public static MatchSummary summarise(MatchEntity match, Long me, Map<Long, UserDto> known) {
         boolean iAmPlayerOne = me.equals(match.getPlayerOneId());
         Long opponentId = iAmPlayerOne ? match.getPlayerTwoId() : match.getPlayerOneId();
 
@@ -138,12 +138,12 @@ public class MatchController {
                 match.getFinishedAt());
     }
 
-    private double safe(Double value) {
+    private static double safe(Double value) {
         return value == null ? 0 : value;
     }
 
     /** The bot's rating as a profile carries it — 400 for a row that has none. */
-    private int rounded(Double rating) {
+    private static int rounded(Double rating) {
         return rating == null ? 400 : (int) Math.round(rating);
     }
 }

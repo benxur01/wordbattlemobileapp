@@ -17,6 +17,44 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             """)
     List<MatchEntity> findHistory(@Param("userId") Long userId, Pageable pageable);
 
+    @Query("""
+            select m from MatchEntity m
+            where m.botOpponent = false
+              and ((m.playerOneId = :userId and m.playerTwoId = :opponentId)
+                or (m.playerOneId = :opponentId and m.playerTwoId = :userId))
+            order by m.finishedAt desc
+            """)
+    List<MatchEntity> findHeadToHead(
+            @Param("userId") Long userId, @Param("opponentId") Long opponentId, Pageable pageable);
+
+    @Query("""
+            select count(m) from MatchEntity m
+            where m.botOpponent = false
+              and ((m.playerOneId = :userId and m.playerTwoId = :opponentId)
+                or (m.playerOneId = :opponentId and m.playerTwoId = :userId))
+            """)
+    long countHeadToHeadTotal(@Param("userId") Long userId, @Param("opponentId") Long opponentId);
+
+    @Query("""
+            select count(m) from MatchEntity m
+            where m.botOpponent = false
+              and m.winnerId = :winnerId
+              and ((m.playerOneId = :userId and m.playerTwoId = :opponentId)
+                or (m.playerOneId = :opponentId and m.playerTwoId = :userId))
+            """)
+    long countHeadToHeadWins(
+            @Param("userId") Long userId,
+            @Param("opponentId") Long opponentId,
+            @Param("winnerId") Long winnerId);
+
+    @Query("""
+            select coalesce(max(m.chainLength), 0) from MatchEntity m
+            where m.botOpponent = false
+              and ((m.playerOneId = :userId and m.playerTwoId = :opponentId)
+                or (m.playerOneId = :opponentId and m.playerTwoId = :userId))
+            """)
+    int findHeadToHeadMaxChain(@Param("userId") Long userId, @Param("opponentId") Long opponentId);
+
     // ------------------------------------------------------------- admin panel
 
     /**
