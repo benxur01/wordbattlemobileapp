@@ -54,6 +54,7 @@ import 'screens/tournaments_browse_screen.dart';
 import 'widgets/bottom_nav.dart';
 import 'widgets/device_frame.dart';
 import 'widgets/favorite_words_sheet.dart';
+import 'widgets/friend_head_to_head_sheet.dart';
 import 'widgets/player_actions.dart';
 import 'admin/admin_google_button.dart';
 
@@ -1821,6 +1822,24 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> openFriendHeadToHead(FriendDto friend) {
+    final challengeable = friend.online && !friend.inBattle;
+    return FriendHeadToHeadSheet.show(
+      context,
+      friend: friend,
+      loadStats: () async {
+        try {
+          return await _api.friendHeadToHead(friend.user.id);
+        } on ApiException catch (e) {
+          if (_isSessionOver(e) && mounted) _onApiError(e);
+          rethrow;
+        }
+      },
+      onChallenge: challengeable ? () => challenge(friend) : null,
+      onPlayerActions: () => unawaited(openPlayerActions([friend.user], ReportContext.profile)),
+    );
+  }
+
   // ----------------------------------------------------------------- safety
 
   /// The report-and-block sheet, for other players wherever the app shows
@@ -3370,6 +3389,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           onSpectate: spectate,
           onTeamInvite: inviteToTeam,
           onPlayerActions: (user) => unawaited(openPlayerActions([user], ReportContext.profile)),
+          onHeadToHead: (friend) => unawaited(openFriendHeadToHead(friend)),
           onHome: () => go(WBScreen.lobby),
           onBoard: () => go(WBScreen.board),
           onProfile: () => go(WBScreen.profile),
