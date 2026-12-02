@@ -150,51 +150,82 @@ class _QuickChatPill extends StatefulWidget {
 
 class _QuickChatPillState extends State<_QuickChatPill> {
   bool _pressed = false;
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = widget.sent
-        ? WBColors.accentA(.22)
-        : WBColors.whiteA(.06);
-    final borderColor = widget.sent
-        ? WBColors.accentA(.55)
-        : WBColors.whiteA(.12);
+    final isLight = WBTheme.isLight;
+    final bgColor = isLight
+        ? (widget.sent
+            ? WBColors.accent.withValues(alpha: .14)
+            : _hovered
+                ? WBColors.bgElevated
+                : WBColors.bgSurface)
+        : (widget.sent
+            ? WBColors.accentA(.22)
+            : _hovered
+                ? WBColors.whiteA(.10)
+                : WBColors.whiteA(.06));
+    final borderColor = isLight
+        ? (widget.sent ? WBColors.accent.withValues(alpha: .65) : WBColors.hairlineStrong)
+        : (widget.sent ? WBColors.accentA(.62) : WBColors.whiteA(.12));
+    final textColor = widget.sent
+        ? WBColors.accent
+        : (isLight ? WBColors.text : WBColors.textA(.86));
 
-    return GestureDetector(
-      onTap: widget.onTap,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedScale(
-        scale: _pressed ? 0.93 : (widget.sent ? 1.03 : 1.0),
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOutBack,
-        child: AnimatedOpacity(
-          opacity: widget.dimmed ? 0.58 : 1.0,
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        child: AnimatedScale(
+          scale: _pressed ? 0.93 : (widget.sent ? 1.03 : 1.0),
           duration: const Duration(milliseconds: 140),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-            decoration: BoxDecoration(
-              color: bgColor,
-              border: Border.all(color: borderColor),
-              borderRadius: BorderRadius.circular(99),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(widget.phrase.emoji, style: const TextStyle(fontSize: 13)),
-                const SizedBox(width: 5),
-                Text(
-                  widget.phrase.message,
-                  style: WBText.grotesk(
-                    size: 12,
-                    weight: FontWeight.w600,
-                    color: widget.sent ? WBColors.accent : WBColors.textA(.84),
+          curve: Curves.easeOutBack,
+          child: AnimatedOpacity(
+            opacity: widget.dimmed ? 0.58 : 1.0,
+            duration: const Duration(milliseconds: 140),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              decoration: BoxDecoration(
+                color: bgColor,
+                border: Border.all(color: borderColor),
+                borderRadius: BorderRadius.circular(99),
+                boxShadow: [
+                  if (widget.sent)
+                    BoxShadow(
+                      color: WBColors.accentA(isLight ? .20 : .24),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    )
+                  else if (isLight)
+                    BoxShadow(
+                      color: WBColors.shadow.withValues(alpha: .35),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(widget.phrase.emoji, style: const TextStyle(fontSize: 13)),
+                  const SizedBox(width: 5),
+                  Text(
+                    widget.phrase.message,
+                    style: WBText.grotesk(
+                      size: 12,
+                      weight: FontWeight.w600,
+                      color: textColor,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
