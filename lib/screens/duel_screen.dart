@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../utils/transliteration.dart';
 import '../utils/word_combo_evaluator.dart';
 import '../widgets/chain_bubble.dart';
+import '../widgets/duel_chat_shell.dart';
 import '../widgets/flame_badge.dart';
 import '../widgets/floating_reaction_bubble.dart';
 import '../widgets/player_actions.dart';
@@ -450,6 +451,7 @@ class _DuelScreenState extends State<DuelScreen> {
             textController: _chatController,
             focusNode: _chatFocus,
             onSend: _sendChat,
+            onQuickSend: widget.onSendChat,
             onReportLine: duel.rated ? widget.onOpponentActions : null,
           ),
         Expanded(
@@ -869,6 +871,7 @@ class _ChatPanel extends StatelessWidget {
     required this.textController,
     required this.focusNode,
     required this.onSend,
+    required this.onQuickSend,
     required this.onReportLine,
   });
 
@@ -877,6 +880,7 @@ class _ChatPanel extends StatelessWidget {
   final TextEditingController textController;
   final FocusNode focusNode;
   final VoidCallback onSend;
+  final ValueChanged<String> onQuickSend;
 
   /// A long press on one of the opponent's lines, handed its text. Null
   /// against the bot, which never writes any.
@@ -884,126 +888,41 @@ class _ChatPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(maxHeight: 160),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(.02),
-        border: Border(bottom: BorderSide(color: WBColors.whiteA(.07))),
-      ),
-      child: Column(
-        children: [
-          Expanded(
-            child: messages.isEmpty
-                ? Center(
-                    child: Text(
-                      'Hali xabar yo\'q',
-                      style: WBText.grotesk(size: 12.5, color: WBColors.textA(.35)),
-                    ),
-                  )
-                : ListView(
-                    controller: scrollController,
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
-                    children: [
-                      for (final message in messages) ...[
-                        Align(
-                          alignment: message.mine ? Alignment.centerRight : Alignment.centerLeft,
-                          child: GestureDetector(
-                            onLongPress: message.mine || onReportLine == null
-                                ? null
-                                : () => onReportLine!(message.text),
-                            child: Container(
-                              constraints: const BoxConstraints(maxWidth: 240),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: message.mine ? WBColors.accentA(.16) : WBColors.whiteA(.05),
-                                border: Border.all(
-                                  color: message.mine ? WBColors.accentA(.34) : WBColors.whiteA(.1),
-                                ),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Text(
-                                message.text,
-                                style: WBText.grotesk(size: 13, weight: FontWeight.w500),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                      ],
-                    ],
+    return DuelChatShell(
+      isEmpty: messages.isEmpty,
+      scrollController: scrollController,
+      textController: textController,
+      focusNode: focusNode,
+      onSend: onSend,
+      onQuickSend: onQuickSend,
+      messageWidgets: [
+        for (final message in messages) ...[
+          Align(
+            alignment: message.mine ? Alignment.centerRight : Alignment.centerLeft,
+            child: GestureDetector(
+              onLongPress: message.mine || onReportLine == null
+                  ? null
+                  : () => onReportLine!(message.text),
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 240),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: message.mine ? WBColors.accentA(.16) : WBColors.whiteA(.05),
+                  border: Border.all(
+                    color: message.mine ? WBColors.accentA(.34) : WBColors.whiteA(.1),
                   ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 40,
-                    child: TextField(
-                      controller: textController,
-                      focusNode: focusNode,
-                      onSubmitted: (_) => onSend(),
-                      textInputAction: TextInputAction.send,
-                      maxLength: 200,
-                      buildCounter: (
-                        BuildContext context, {
-                        required int currentLength,
-                        required bool isFocused,
-                        required int? maxLength,
-                      }) =>
-                          null,
-                      style: WBText.grotesk(size: 13.5),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        filled: true,
-                        fillColor: WBColors.whiteA(.05),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                        hintText: 'Xabar yoz…',
-                        hintStyle: WBText.grotesk(size: 13.5, color: WBColors.textA(.3)),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: WBColors.whiteA(.13)),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: WBColors.whiteA(.13)),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: WBColors.accentA(.6)),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Pressable(
-                  onTap: onSend,
-                  pressScale: .95,
                   borderRadius: BorderRadius.circular(14),
-                  semanticLabel: 'Xabarni yuborish',
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      gradient: wbAccentGradient,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    alignment: Alignment.center,
-                    child: StrokeGlyph.chevronRight(
-                      size: 12,
-                      thickness: 2.5,
-                      color: WBColors.accentInk,
-                      offset: const Offset(-3, 0),
-                    ),
-                  ),
                 ),
-              ],
+                child: Text(
+                  message.text,
+                  style: WBText.grotesk(size: 13, weight: FontWeight.w500),
+                ),
+              ),
             ),
           ),
+          const SizedBox(height: 6),
         ],
-      ),
+      ],
     );
   }
 }
