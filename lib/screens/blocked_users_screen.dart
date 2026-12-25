@@ -4,8 +4,10 @@ import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/spinner_ring.dart';
-import '../widgets/stroke_glyph.dart';
-import 'board_screen.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_empty_state.dart';
+import '../widgets/wb_header.dart';
+import '../widgets/wb_tiles.dart';
 
 /// Everyone this player has blocked, and the way to take a block back. Reached
 /// from the profile, the only place a block can be undone: a blocked player is
@@ -24,147 +26,70 @@ class BlockedUsersScreen extends StatelessWidget {
 
     return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: WBColors.whiteA(.07))),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Pressable(
-                onTap: onBack,
-                borderRadius: BorderRadius.circular(12),
-                semanticLabel: 'Orqaga',
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: WBColors.whiteA(.05),
-                    border: Border.all(color: WBColors.whiteA(.1)),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: StrokeGlyph.chevronLeft(
-                    size: 11,
-                    thickness: 2,
-                    color: WBColors.textA(.8),
-                    offset: const Offset(2, 0),
-                  ),
-                ),
-              ),
-              Column(
-                children: [
-                  Text("Bloklangan o'yinchilar", style: WBText.grotesk(size: 15, weight: FontWeight.w600)),
-                  Text(
-                    data == null ? '…' : '${data.length} TA',
-                    style: WBText.mono(
-                      size: 10.5,
-                      weight: FontWeight.w500,
-                      color: WBColors.textA(.4),
-                      letterSpacing: .12,
-                    ),
-                  ),
-                ],
-              ),
-              // Balances the back button, so the title sits in the middle.
-              const SizedBox(width: 38),
-            ],
-          ),
+        WBScreenHeader(
+          onBack: onBack,
+          title: "Bloklangan o'yinchilar",
+          subtitle: [
+            Text(data == null ? '…' : '${data.length} TA', style: WBText.caps(size: 11)),
+          ],
         ),
         Expanded(
           child: data == null
               ? Center(
                   child: SpinnerRing(
-                    size: 26,
-                    trackColor: WBColors.textA(.15),
-                    activeColor: WBColors.accent,
-                    strokeWidth: 2.5,
+                    size: 34,
+                    trackColor: WBColors.border,
+                    activeColor: WBTone.blue.fill,
+                    strokeWidth: 4,
                   ),
                 )
               : data.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 40),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                  ? Center(
+                      child: WBEmptyState(
+                        icon: Icons.verified_user_rounded,
+                        tone: WBTone.green,
+                        title: 'Hech kim bloklanmagan',
+                        body: "O'yinchini do'stlar ro'yxatidagi yoki jangdagi menyudan bloklash mumkin. "
+                            "Bloklanganlar shu yerda turadi va shu yerdan blokdan chiqariladi",
+                      ),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
                       children: [
-                        Text(
-                          'Hech kim bloklanmagan',
-                          style: WBText.grotesk(size: 16, weight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          "O'yinchini do'stlar ro'yxatidagi yoki jangdagi menyudan bloklash mumkin. "
-                          "Bloklanganlar shu yerda turadi va shu yerdan blokdan chiqariladi",
-                          textAlign: TextAlign.center,
-                          style: WBText.grotesk(size: 14, height: 1.5, color: WBColors.textA(.45)),
-                        ),
+                        for (final blocked in data) ...[_row(blocked.user), const SizedBox(height: 10)],
                       ],
                     ),
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
-                  children: [
-                    for (final blocked in data) ...[_row(blocked.user), const SizedBox(height: 9)],
-                  ],
-                ),
         ),
       ],
     );
   }
 
   Widget _row(UserDto user) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(.045),
-        border: Border.all(color: WBColors.whiteA(.09)),
-        borderRadius: BorderRadius.circular(17),
-      ),
+    return WBCard(
+      padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
       child: Row(
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              // The leaderboard's palette, keyed by user id, so a player wears
-              // the same tint here as in every other list.
-              gradient: BoardScreen.gradientFor(user.id),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              user.initial,
-              style: WBText.grotesk(size: 16, weight: FontWeight.w700, color: BoardScreen.textColorFor(user.id)),
-            ),
-          ),
+          // In the colour the player has on every other list.
+          WBAvatar.of(user),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               user.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: WBText.grotesk(size: 15, weight: FontWeight.w600),
+              style: WBText.grotesk(size: 15.5, weight: FontWeight.w700),
             ),
           ),
           const SizedBox(width: 10),
-          Pressable(
+          WBButton.quiet(
             onTap: () => onUnblock(user),
-            pressScale: .96,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.14)),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Text(
-                'Blokdan chiqarish',
-                style: WBText.grotesk(size: 12.5, weight: FontWeight.w600, color: WBColors.textA(.8)),
-              ),
-            ),
+            tone: WBTone.blue,
+            label: 'Blokdan chiqarish',
+            width: null,
+            height: 44,
+            radius: 14,
+            fontSize: 13,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
           ),
         ],
       ),

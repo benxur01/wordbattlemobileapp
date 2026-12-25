@@ -8,45 +8,23 @@ import 'package:share_plus/share_plus.dart';
 import '../api/models.dart';
 import '../theme.dart';
 
-/// Visual themes available for the Word of the Day shareable image card.
+/// The colours the word of the day can be sent in.
 enum WordShareStyle {
-  indigoGlass(
-    label: 'Indigo',
-    backgroundStart: Color(0xFF15182B),
-    backgroundEnd: Color(0xFF0E1019),
-    accent: Color(0xFF7C8AFF),
-    secondaryAccent: Color(0xFF4F5EE8),
-  ),
-  amberGlow(
-    label: 'Oltin',
-    backgroundStart: Color(0xFF211A12),
-    backgroundEnd: Color(0xFF12100E),
-    accent: Color(0xFFF7B733),
-    secondaryAccent: Color(0xFFE0921A),
-  ),
-  emeraldNight(
-    label: 'Zumrad',
-    backgroundStart: Color(0xFF10221C),
-    backgroundEnd: Color(0xFF0D1412),
-    accent: Color(0xFF35D07F),
-    secondaryAccent: Color(0xFF1F6B5A),
-  );
+  indigoGlass('Indigo'),
+  amberGlow('Oltin'),
+  emeraldNight('Zumrad');
 
-  const WordShareStyle({
-    required this.label,
-    required this.backgroundStart,
-    required this.backgroundEnd,
-    required this.accent,
-    required this.secondaryAccent,
-  });
+  const WordShareStyle(this.label);
 
   final String label;
-  final Color backgroundStart;
-  final Color backgroundEnd;
-  final Color accent;
-  final Color secondaryAccent;
 
-  Color get chipTextColor => WBColors.text;
+  WBTone get tone => switch (this) {
+        indigoGlass => WBTone.indigo,
+        amberGlow => WBTone.yellow,
+        emeraldNight => WBTone.green,
+      };
+
+  Color get accent => tone.fill;
 }
 
 /// Formats and dispatches shareable "Word of the Day" social captions and images.

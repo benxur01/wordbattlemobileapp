@@ -9,7 +9,9 @@ import '../widgets/friend_search_empty_state.dart';
 import '../widgets/friends_skeleton.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/provisional_badge.dart';
-import '../widgets/stroke_glyph.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_empty_state.dart';
+import '../widgets/wb_tiles.dart';
 
 /// Friends, requests and search — all live. Avatar colours are derived from the
 /// user id so the same person keeps the same tint across every screen.
@@ -86,27 +88,6 @@ class FriendsScreen extends StatelessWidget {
   /// Which tab the previous screen highlighted, so the bar can animate.
   final WBTab? previousTab;
 
-  static List<Gradient> get _gradients => [
-        wbTealGradient,
-        wbPurpleGradient,
-        wbBlueGradient,
-        wbRoseGradient,
-        wbAmber8Gradient,
-        wbGreyGradient,
-      ];
-  static List<Color> get _textColors => [
-        WBColors.tealText,
-        WBColors.purpleText,
-        WBColors.blueText,
-        WBColors.roseText,
-        WBColors.amber8Text,
-        WBColors.greyText,
-      ];
-
-  static Gradient _gradientFor(int id) => _gradients[id.abs() % _gradients.length];
-
-  static Color _textColorFor(int id) => _textColors[id.abs() % _textColors.length];
-
   VoidCallback get _clearSearch => onClearSearch ?? () => onSearchChanged('');
 
   @override
@@ -123,122 +104,132 @@ class FriendsScreen extends StatelessWidget {
         Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text("Do'stlar", style: WBText.grotesk(size: 26, weight: FontWeight.w700, letterSpacing: -.01)),
-              const SizedBox(height: 12),
-              FriendSearchBar(
-                value: search,
-                loading: searchLoading,
-                focusNode: searchFocusNode,
-                onChanged: onSearchChanged,
-                onClear: _clearSearch,
-              ),
-              const SizedBox(height: 10),
-              Pressable(
-                onTap: onOrganizeTournament,
-                pressScale: .98,
-                borderRadius: BorderRadius.circular(15),
-                child: Container(
-                  height: 46,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: WBColors.bgSurface,
-                    border: Border.all(color: WBColors.hairline),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Row(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+              child: Column(
+                children: [
+                  Row(
                     children: [
-                      Icon(Icons.emoji_events_outlined, size: 18, color: WBColors.amber),
-                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Turnir tashkil qilish',
+                          "Do'stlar",
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: WBText.grotesk(size: 14, weight: FontWeight.w600, color: WBColors.text),
+                          style: WBText.title(),
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded, size: 18, color: WBColors.textA(.38)),
+                      const SizedBox(width: 12),
+                      WBIconTile(icon: Icons.people_alt_rounded, tone: WBTone.blue),
                     ],
                   ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(22, 2, 22, 85),
-            children: [
-              if (searchPhase != FriendSearchPhase.idle) ...[
-                _SectionLabel('QIDIRUV NATIJASI'),
-                const SizedBox(height: 9),
-                switch (searchPhase) {
-                  FriendSearchPhase.loading => const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 4),
-                      child: FriendsSkeletonLoader.search(),
-                    ),
-                  FriendSearchPhase.error => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(searchError!, style: WBText.grotesk(size: 13.5, color: WBColors.redSoft)),
-                    ),
-                  FriendSearchPhase.empty => FriendSearchEmptyState(
-                      query: search,
-                      onClear: _clearSearch,
-                    ),
-                  FriendSearchPhase.results => Column(
-                      mainAxisSize: MainAxisSize.min,
+                  const SizedBox(height: 12),
+                  FriendSearchBar(
+                    value: search,
+                    loading: searchLoading,
+                    focusNode: searchFocusNode,
+                    onChanged: onSearchChanged,
+                    onClear: _clearSearch,
+                  ),
+                  const SizedBox(height: 10),
+                  WBCard(
+                    tone: WBTone.yellow,
+                    onTap: onOrganizeTournament,
+                    padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+                    child: Row(
                       children: [
-                        for (final user in searchResults) ...[
-                          _searchRow(user),
-                          const SizedBox(height: 9),
-                        ],
+                        WBIconTile(icon: Icons.emoji_events_rounded, tone: WBTone.yellow, size: 34),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Text(
+                            'Turnir tashkil qilish',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WBText.grotesk(size: 15.5, weight: FontWeight.w700),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, size: 24, color: WBTone.yellow.text),
                       ],
                     ),
-                  FriendSearchPhase.idle => const SizedBox.shrink(),
-                },
-                if (searchPhase != FriendSearchPhase.results) const SizedBox(height: 9),
-              ],
-              if (requests.isNotEmpty) ...[
-                _SectionLabel("DO'STLIK TAKLIFLARI · ${requests.length}"),
-                const SizedBox(height: 9),
-                for (final request in requests) ...[_requestRow(request), const SizedBox(height: 9)],
-                const SizedBox(height: 9),
-              ],
-              _SectionLabel('ONLAYN · ${friends.where((f) => f.online).length}'),
-              const SizedBox(height: 9),
-              if (friendsLoading)
-                const FriendsSkeletonLoader(itemCount: 4, shrinkWrap: true)
-              else if (friends.where((f) => f.online).isEmpty)
-                friends.isEmpty
-                    ? _NoFriendsYet()
-                    : Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          "Hozir hech kim onlayn emas",
-                          style: WBText.grotesk(size: 13.5, color: WBColors.textA(.45)),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 2, 18, BottomNav.height + 14),
+                children: [
+                  if (searchPhase != FriendSearchPhase.idle) ...[
+                    _SectionLabel('QIDIRUV NATIJASI'),
+                    switch (searchPhase) {
+                      FriendSearchPhase.loading => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: FriendsSkeletonLoader.search(),
                         ),
-                      )
-              else
-                for (final friend in friends.where((f) => f.online)) ...[
-                  _friendRow(friend),
-                  const SizedBox(height: 9),
+                      FriendSearchPhase.error => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            searchError!,
+                            style: WBText.grotesk(size: 14, weight: FontWeight.w500, color: WBColors.red),
+                          ),
+                        ),
+                      FriendSearchPhase.empty => FriendSearchEmptyState(
+                          query: search,
+                          onClear: _clearSearch,
+                        ),
+                      FriendSearchPhase.results => Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final user in searchResults) ...[
+                              _searchRow(user),
+                              const SizedBox(height: 10),
+                            ],
+                          ],
+                        ),
+                      FriendSearchPhase.idle => const SizedBox.shrink(),
+                    },
+                    const SizedBox(height: 10),
+                  ],
+                  if (requests.isNotEmpty) ...[
+                    _SectionLabel("DO'STLIK TAKLIFLARI · ${requests.length}", tone: WBTone.blue),
+                    for (final request in requests) ...[_requestRow(request), const SizedBox(height: 10)],
+                    const SizedBox(height: 10),
+                  ],
+                  _SectionLabel('ONLAYN · ${friends.where((f) => f.online).length}', tone: WBTone.green),
+                  if (friendsLoading)
+                    FriendsSkeletonLoader(itemCount: 4, shrinkWrap: true)
+                  else if (friends.where((f) => f.online).isEmpty)
+                    friends.isEmpty
+                        // The very first time a player opens the tab, before
+                        // they have ever added anyone — not the same thing as
+                        // nobody being online right now.
+                        ? WBEmptyState(
+                            icon: Icons.person_add_alt_1_rounded,
+                            tone: WBTone.blue,
+                            title: "Hali do'stlaringiz yo'q",
+                            body: "Yuqoridagi qidiruvdan raqiblaringizni toping va do'stlik so'rovi yuboring",
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              "Hozir hech kim onlayn emas",
+                              style: WBText.grotesk(size: 14, color: WBColors.textA(.62)),
+                            ),
+                          )
+                  else
+                    for (final friend in friends.where((f) => f.online)) ...[
+                      _friendRow(friend),
+                      const SizedBox(height: 10),
+                    ],
+                  if (friends.any((f) => !f.online)) ...[
+                    const SizedBox(height: 10),
+                    _SectionLabel('OFLAYN'),
+                    for (final friend in friends.where((f) => !f.online)) ...[
+                      _friendRow(friend),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
                 ],
-              if (friends.any((f) => !f.online)) ...[
-                const SizedBox(height: 9),
-                _SectionLabel('OFLAYN'),
-                const SizedBox(height: 9),
-                for (final friend in friends.where((f) => !f.online)) ...[
-                  Opacity(opacity: .72, child: _friendRow(friend)),
-                  const SizedBox(height: 9),
-                ],
-              ],
-            ],
-          ),
-        ),
+              ),
+            ),
           ],
         ),
         Positioned(
@@ -259,33 +250,29 @@ class FriendsScreen extends StatelessWidget {
     );
   }
 
-  Widget _avatar(UserDto user, {bool onlineDot = false, double size = 42}) {
-    final tile = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(gradient: _gradientFor(user.id), borderRadius: BorderRadius.circular(14)),
-      alignment: Alignment.center,
-      child: Text(
-        user.initial,
-        style: WBText.grotesk(size: 16, weight: FontWeight.w700, color: _textColorFor(user.id)),
-      ),
-    );
-    if (!onlineDot) return tile;
+  /// [online] puts the green dot on the avatar; false fades it instead, and
+  /// null — a stranger, whose presence nobody has said anything about — leaves
+  /// it plain.
+  Widget _avatar(UserDto user, {bool? online}) {
+    final tile = WBAvatar.of(user, size: 44);
+    if (online == null) return tile;
+    if (!online) return Opacity(opacity: .5, child: tile);
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
         tile,
         Positioned(
-          right: -3,
-          bottom: -3,
+          right: -4,
+          bottom: -4,
           child: Container(
-            width: 13,
-            height: 13,
+            width: 16,
+            height: 16,
             decoration: BoxDecoration(
-              color: WBColors.green,
+              color: WBTone.green.fill,
               shape: BoxShape.circle,
-              border: Border.all(color: WBColors.bgDeep, width: 2.5),
+              // The card's own colour, so the dot is cut out of the avatar.
+              border: Border.all(color: WBColors.bgSurface, width: 3),
             ),
           ),
         ),
@@ -301,7 +288,7 @@ class FriendsScreen extends StatelessWidget {
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: WBText.mono(size: 11.5, weight: FontWeight.w500, color: WBColors.textA(.45)),
+      style: WBText.grotesk(size: 13, weight: FontWeight.w500, color: WBColors.textA(.62)),
     );
     if (!provisional) return label;
     return Row(
@@ -313,16 +300,13 @@ class FriendsScreen extends StatelessWidget {
     );
   }
 
+  static const _rowPadding = EdgeInsets.fromLTRB(13, 11, 13, 11);
+
   /// A stranger found by search: can be sent a friend request once.
   Widget _searchRow(UserDto user) {
     final sent = isRequestSent(user.id);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(.045),
-        border: Border.all(color: WBColors.whiteA(.09)),
-        borderRadius: BorderRadius.circular(17),
-      ),
+    return WBCard(
+      padding: _rowPadding,
       child: Row(
         children: [
           Expanded(
@@ -335,45 +319,20 @@ class FriendsScreen extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: 10),
           if (sent)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.12)),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Text('Yuborildi', style: WBText.grotesk(size: 13, color: WBColors.textA(.5))),
-            )
+            _StateTag(label: 'Yuborildi', icon: Icons.check_rounded)
           else
-            Pressable(
-              onTap: () => onSendRequest(user),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-                decoration: BoxDecoration(
-                  color: WBColors.accentA(.16),
-                  border: Border.all(color: WBColors.accentA(.4)),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Text(
-                  "+ Do'stlik",
-                  style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: WBColors.accent),
-                ),
-              ),
-            ),
+            _RowButton(onTap: () => onSendRequest(user), tone: WBTone.blue, label: "+ Do'stlik"),
         ],
       ),
     );
   }
 
   Widget _requestRow(FriendRequestDto request) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: WBColors.accentA(.07),
-        border: Border.all(color: WBColors.accentA(.22)),
-        borderRadius: BorderRadius.circular(17),
-      ),
+    return WBCard(
+      tone: WBTone.blue,
+      padding: _rowPadding,
       child: Row(
         children: [
           Expanded(
@@ -383,41 +342,26 @@ class FriendsScreen extends StatelessWidget {
               subtitle: _metaLine(request.meta, request.user.provisional),
             ),
           ),
-          Pressable(
+          const SizedBox(width: 10),
+          WBButton(
             onTap: () => onAccept(request),
+            tone: WBTone.green,
+            width: 44,
+            height: 44,
+            radius: 14,
+            padding: EdgeInsets.zero,
             semanticLabel: 'Qabul qilish',
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(color: WBColors.green, borderRadius: BorderRadius.circular(13)),
-              alignment: Alignment.center,
-              child: StrokeGlyph.check(
-                width: 13,
-                height: 8,
-                thickness: 3,
-                color: WBColors.greenInk,
-                offset: const Offset(0, -1.5),
-              ),
-            ),
+            child: const Icon(Icons.check_rounded, size: 24),
           ),
           const SizedBox(width: 8),
-          Pressable(
+          WBButton.quiet(
             onTap: () => onDecline(request),
+            width: 44,
+            height: 44,
+            radius: 14,
+            padding: EdgeInsets.zero,
             semanticLabel: 'Rad etish',
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.12)),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                '×',
-                style: WBText.grotesk(size: 18, weight: FontWeight.w500, color: WBColors.textA(.5)),
-              ),
-            ),
+            child: const Icon(Icons.close_rounded, size: 22),
           ),
         ],
       ),
@@ -429,25 +373,26 @@ class FriendsScreen extends StatelessWidget {
     // rather than firing a request the server would refuse.
     final challengeable = friend.online && !friend.inBattle;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: friend.online ? WBColors.whiteA(.045) : WBColors.whiteA(.025),
-        border: Border.all(color: friend.online ? WBColors.whiteA(.09) : WBColors.whiteA(.06)),
-        borderRadius: BorderRadius.circular(17),
-      ),
+    return WBCard(
+      padding: _rowPadding,
       child: Row(
         children: [
           Expanded(
             child: _person(
               friend.user,
-              avatar: _avatar(friend.user, onlineDot: friend.online),
-              subtitle: Text(
-                friend.status,
-                style: WBText.mono(
-                  size: 11.5,
-                  weight: FontWeight.w500,
-                  color: friend.online ? WBColors.green : WBColors.textA(.5),
+              avatar: _avatar(friend.user, online: friend.online),
+              // Two buttons stand beside the longest of these, so it shrinks
+              // to fit: "jangga tay…" would not say whether they are ready.
+              subtitle: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  friend.status,
+                  maxLines: 1,
+                  style: WBText.grotesk(
+                    size: 13,
+                    weight: FontWeight.w500,
+                    color: friend.online ? WBColors.green : WBColors.textA(.62),
+                  ),
                 ),
               ),
               onTap: onHeadToHead != null ? () => onHeadToHead!(friend) : null,
@@ -457,77 +402,44 @@ class FriendsScreen extends StatelessWidget {
                   : 'Shikoyat qilish yoki bloklash',
             ),
           ),
+          const SizedBox(width: 10),
           if (challengeable) ...[
-            Pressable(
-              onTap: () => onChallenge(friend),
-              pressScale: .96,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 11),
-                decoration: BoxDecoration(gradient: wbAccentGradient, borderRadius: BorderRadius.circular(14)),
-                child: Text(
-                  'Jang',
-                  style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: WBColors.accentInk),
-                ),
-              ),
-            ),
+            _RowButton(onTap: () => onChallenge(friend), tone: WBTone.green, label: 'Jang'),
             const SizedBox(width: 8),
-            Pressable(
+            WBButton.quiet(
               onTap: () => onTeamInvite(friend),
-              pressScale: .96,
-              borderRadius: BorderRadius.circular(14),
+              tone: WBTone.indigo,
+              width: 44,
+              height: 44,
+              radius: 14,
+              padding: EdgeInsets.zero,
               semanticLabel: 'Jamoaga taklif qilish',
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: WBColors.accentA(.1),
-                  border: Border.all(color: WBColors.accentA(.3)),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                alignment: Alignment.center,
-                child: Icon(Icons.group_add_outlined, size: 18, color: WBColors.accent),
-              ),
+              child: const Icon(Icons.group_add_rounded, size: 21),
             ),
           ] else if (friend.inBattle)
-            Pressable(
+            WBButton.quiet(
               onTap: () => onSpectate(friend),
-              pressScale: .96,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-                decoration: BoxDecoration(
-                  color: WBColors.accentA(.1),
-                  border: Border.all(color: WBColors.accentA(.3)),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  'Kuzatish',
-                  style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: WBColors.accent),
-                ),
-              ),
+              tone: WBTone.blue,
+              label: 'Kuzatish',
+              width: null,
+              height: 44,
+              radius: 14,
+              fontSize: 14,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
             )
           else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.1)),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(
-                'Oflayn',
-                style: WBText.grotesk(size: 13, color: WBColors.textA(.5)),
-              ),
-            ),
+            _StateTag(label: 'Oflayn'),
         ],
       ),
     );
   }
 
-  /// A row's avatar, name and the line under it, which together open the
-  /// report-and-block sheet for whoever the row is about. The "⋯" after the
-  /// name is what says so. The whole block is the target rather than a button
-  /// of its own at the end of the row, where the challenge buttons leave no
-  /// room: one more there pushed an online friend's status onto a second line.
+  /// A row's avatar, name and the line under it, which together open whatever
+  /// [onTap] is — the report-and-block sheet unless something better is given.
+  /// The icon after the name is what says so. The whole block is the target
+  /// rather than a button of its own at the end of the row, where the challenge
+  /// buttons leave no room: one more there pushed an online friend's status
+  /// onto a second line.
   Widget _person(
     UserDto user, {
     required Widget avatar,
@@ -553,14 +465,14 @@ class FriendsScreen extends StatelessWidget {
                         user.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: WBText.grotesk(size: 15, weight: FontWeight.w600),
+                        style: WBText.grotesk(size: 16, weight: FontWeight.w700),
                       ),
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 5),
                     Icon(
                       actionIcon,
-                      size: 16,
-                      color: WBColors.textA(.4),
+                      size: 17,
+                      color: WBColors.textA(.5),
                       semanticLabel: actionLabel,
                     ),
                   ],
@@ -575,56 +487,53 @@ class FriendsScreen extends StatelessWidget {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-  final String text;
+/// The one thing a row is there to do.
+class _RowButton extends StatelessWidget {
+  const _RowButton({required this.onTap, required this.tone, required this.label});
+
+  final VoidCallback onTap;
+  final WBTone tone;
+  final String label;
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: WBText.mono(size: 10, weight: FontWeight.w500, color: WBColors.textA(.4), letterSpacing: .14),
-    );
-  }
+  Widget build(BuildContext context) => WBButton(
+        onTap: onTap,
+        tone: tone,
+        label: label,
+        width: null,
+        height: 44,
+        radius: 14,
+        fontSize: 14.5,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+      );
 }
 
-/// Shown the very first time a player opens the friends tab, before they have
-/// ever added anyone — distinct from "nobody online right now", which just
-/// reuses the plain text line below it.
-class _NoFriendsYet extends StatelessWidget {
-  const _NoFriendsYet();
+/// Where a button would be, had there been anything left to press.
+class _StateTag extends StatelessWidget {
+  const _StateTag({required this.label, this.icon});
+
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => WBPill(
+        label: label,
+        icon: icon,
+        size: 13,
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+      );
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text, {this.tone});
+  final String text;
+  final WBTone? tone;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: WBColors.whiteA(.05),
-              border: Border.all(color: WBColors.whiteA(.1)),
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(Icons.person_add_alt_1_outlined, size: 22, color: WBColors.textA(.4)),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            "Hali do'stlaringiz yo'q",
-            style: WBText.grotesk(size: 16, weight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            "Yuqoridagi qidiruvdan raqiblaringizni toping va do'stlik so'rovi yuboring",
-            textAlign: TextAlign.center,
-            style: WBText.grotesk(size: 14, height: 1.5, color: WBColors.textA(.5)),
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Text(text, style: WBText.caps(color: tone?.text)),
     );
   }
 }

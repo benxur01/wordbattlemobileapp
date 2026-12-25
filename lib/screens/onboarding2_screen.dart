@@ -3,8 +3,10 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/spinner_ring.dart';
-import '../widgets/stroke_glyph.dart';
 import '../widgets/synced_text_field.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_controls.dart';
+import '../widgets/wb_tiles.dart';
 
 class Onboarding2Screen extends StatelessWidget {
   const Onboarding2Screen({
@@ -45,182 +47,152 @@ class Onboarding2Screen extends StatelessWidget {
   Widget _body(BuildContext context) {
     final free = nickState == NickState.free;
     final taken = nickState == NickState.taken;
+    final bad = nickState == NickState.bad;
     final checking = nickState == NickState.checking;
     final hint = nickState == NickState.idle || checking;
+    // The verdict on the name, in the frame around it and the line below.
+    final verdict = free ? WBTone.green : (taken || bad ? WBTone.red : null);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(26, 22, 26, 30),
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Expanded(child: Container(height: 4, decoration: BoxDecoration(color: WBColors.accent, borderRadius: BorderRadius.circular(99)))),
-            const SizedBox(width: 10),
-            Expanded(child: Container(height: 4, decoration: BoxDecoration(color: WBColors.accent, borderRadius: BorderRadius.circular(99)))),
-          ]),
-          const SizedBox(height: 30),
-          Text('Arenada qanday\nchaqirilasan?', style: WBText.grotesk(size: 27, weight: FontWeight.w700, height: 1.15, letterSpacing: -.01)),
-          const SizedBox(height: 8),
-          Text("Bu nom raqiblaringga va liderlar taxtasida ko'rinadi.",
-              style: WBText.grotesk(size: 14, height: 1.5, color: WBColors.textA(.55))),
+          // The second step of two: both behind the player.
+          Row(children: [_step(), const SizedBox(width: 9), _step()]),
           const SizedBox(height: 26),
-          Container(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-            decoration: BoxDecoration(
-              color: WBColors.whiteA(.045),
-              border: Border.all(color: WBColors.whiteA(.1)),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('TAXALLUS', style: WBText.mono(size: 10, weight: FontWeight.w500, color: WBColors.textA(.4), letterSpacing: .14)),
-                    Text('${nickname.length}/16', style: WBText.mono(size: 10, weight: FontWeight.w500, color: WBColors.textA(.3))),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SyncedTextField(
-                        value: nickname,
-                        onChanged: onNickChanged,
-                        onSubmitted: (_) => onSubmit?.call(),
-                        // Android's keyboard capitalises and autocorrects by
-                        // default, which fights a lowercase-only nickname rule.
-                        textCapitalization: TextCapitalization.none,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textInputAction: TextInputAction.done,
-                        maxLength: 16,
-                        style: WBText.grotesk(size: 20, weight: FontWeight.w600),
-                        decoration: InputDecoration(
-                          counterText: '',
-                          isDense: true,
-                          border: InputBorder.none,
-                          hintText: 'masalan, jasur_07',
-                          hintStyle: WBText.grotesk(size: 20, weight: FontWeight.w600, color: WBColors.textA(.3)),
-                        ),
-                      ),
-                    ),
-                    if (checking) SpinnerRing(size: 18, trackColor: WBColors.textA(.2), activeColor: WBColors.textA(.6)),
-                    if (free)
-                      Container(
-                        width: 24, height: 24,
-                        decoration: BoxDecoration(color: WBColors.greenA(.16), shape: BoxShape.circle),
-                        alignment: Alignment.center,
-                        child: StrokeGlyph.check(
-                          width: 10,
-                          height: 6,
-                          thickness: 2.5,
-                          color: WBColors.green,
-                          offset: const Offset(0, -1.5),
-                        ),
-                      ),
-                    if (taken)
-                      Container(
-                        width: 24, height: 24,
-                        decoration: BoxDecoration(color: WBColors.redA(.16), shape: BoxShape.circle),
-                        alignment: Alignment.center,
-                        child: Text('×', style: WBText.grotesk(size: 15, color: WBColors.redSoft)),
-                      ),
-                  ],
-                ),
-              ],
-            ),
+          Text('Arenada qanday\nchaqirilasan?', style: WBText.title(size: 32)),
+          const SizedBox(height: 8),
+          Text(
+            "Bu nom raqiblaringga va liderlar taxtasida ko'rinadi.",
+            style: WBText.grotesk(size: 15.5, height: 1.4, color: WBColors.textA(.76)),
           ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              // The tile the others will know the player by, as it is typed.
+              WBAvatar(
+                initial: nickname.isEmpty ? '?' : nickname.substring(0, 1).toUpperCase(),
+                tone: WBTone.blue,
+                size: 60,
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: _nicknameField(verdict, free: free, taken: taken, checking: checking)),
+            ],
+          ),
+          const SizedBox(height: 13),
           if (taken) ...[
-            const SizedBox(height: 12),
-            Text("Bu taxallus band. Bo'shlari:", style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.redSoft)),
-            const SizedBox(height: 10),
+            _line("Bu taxallus band. Bo'shlari:", WBTone.red.text),
+            const SizedBox(height: 11),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (final s in suggestions)
-                  GestureDetector(
+                  WBButton.quiet(
+                    label: s,
+                    tone: WBTone.blue,
                     onTap: () => onPickSuggestion(s),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                      decoration: BoxDecoration(
-                        color: WBColors.accentA(.11),
-                        border: Border.all(color: WBColors.accentA(.3)),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(s, style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: WBColors.accent)),
-                    ),
+                    width: null,
+                    height: 44,
+                    radius: 14,
+                    fontSize: 15.5,
+                    padding: const EdgeInsets.symmetric(horizontal: 15),
                   ),
               ],
             ),
           ],
-          if (hint) ...[
-            const SizedBox(height: 12),
-            Text('3–16 ta belgi: lotin harflari, raqam va pastki chiziq. Har bir taxallus faqat bitta o\'yinchiga tegishli.',
-                style: WBText.grotesk(size: 12.5, height: 1.45, color: WBColors.textA(.5))),
-          ],
-          if (free) ...[
-            const SizedBox(height: 12),
-            Text('Bo\'sh — bu nom senga biriktiriladi', style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.green)),
-          ],
-          if (nickState == NickState.bad) ...[
-            const SizedBox(height: 12),
-            Text(nickError, style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.redSoft)),
-          ],
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: WBColors.whiteA(.03),
-              border: Border.all(color: WBColors.whiteA(.08)),
-              borderRadius: BorderRadius.circular(18),
+          if (hint)
+            Text(
+              '3–16 ta belgi: lotin harflari, raqam va pastki chiziq. Har bir taxallus faqat bitta o\'yinchiga tegishli.',
+              style: WBText.grotesk(size: 14, height: 1.4, color: WBColors.textA(.72)),
             ),
+          if (free) _line("Bo'sh — bu nom senga biriktiriladi", WBTone.green.text),
+          if (bad) _line(nickError, WBTone.red.text),
+          const SizedBox(height: 18),
+          WBCard(
+            padding: const EdgeInsets.fromLTRB(13, 13, 15, 13),
             child: Row(
               children: [
-                Container(
-                  width: 34, height: 34,
-                  decoration: BoxDecoration(color: WBColors.greenA(.14), border: Border.all(color: WBColors.greenA(.3)), borderRadius: BorderRadius.circular(11)),
-                  alignment: Alignment.center,
-                  child: StrokeGlyph.check(
-                    width: 11,
-                    height: 7,
-                    thickness: 2.5,
-                    color: WBColors.green,
-                    offset: const Offset(0, -1.5),
-                  ),
-                ),
-                const SizedBox(width: 12),
+                WBIconTile(icon: Icons.rocket_launch_rounded, tone: WBTone.orange),
+                const SizedBox(width: 13),
                 Expanded(
-                  child: Text('Boshqa hech narsa kerak emas — yosh ham, sinf ham. Keyingi qadam: jang.',
-                      style: WBText.grotesk(size: 12.5, height: 1.45, color: WBColors.textA(.55))),
+                  child: Text(
+                    'Boshqa hech narsa kerak emas — yosh ham, sinf ham. Keyingi qadam: jang.',
+                    style: WBText.grotesk(size: 14.5, height: 1.35, color: WBColors.textA(.82)),
+                  ),
                 ),
               ],
             ),
           ),
           const Spacer(),
-          if (free)
-            Pressable(
-              onTap: onSubmit,
-              child: Container(
-                height: 62,
-                decoration: BoxDecoration(
-                  gradient: wbAccentGradient,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [BoxShadow(color: WBColors.accentA(.26), blurRadius: 34, offset: const Offset(0, 14))],
-                ),
-                alignment: Alignment.center,
-                child: Text('Arenaga kirish', style: WBText.grotesk(size: 17, weight: FontWeight.w600, color: WBColors.accentInk)),
+          const SizedBox(height: 16),
+          WBButton(
+            label: 'Arenaga kirish',
+            tone: WBTone.green,
+            height: 58,
+            fontSize: 18,
+            onTap: free ? onSubmit : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _step() => Expanded(
+        child: Container(
+          height: 12,
+          decoration: BoxDecoration(color: WBTone.green.fill, borderRadius: BorderRadius.circular(99)),
+        ),
+      );
+
+  Widget _line(String text, Color color) => Text(
+        text,
+        style: WBText.grotesk(size: 14.5, weight: FontWeight.w700, height: 1.35, color: color),
+      );
+
+  Widget _nicknameField(WBTone? verdict, {required bool free, required bool taken, required bool checking}) {
+    return WBFieldBox(
+      label: 'TAXALLUS',
+      tone: verdict,
+      trailing: Text(
+        '${nickname.length}/16',
+        style: WBText.mono(size: 12, weight: FontWeight.w600, color: WBColors.textA(.68)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: SyncedTextField(
+              value: nickname,
+              onChanged: onNickChanged,
+              onSubmitted: (_) => onSubmit?.call(),
+              // Android's keyboard capitalises and autocorrects by
+              // default, which fights a lowercase-only nickname rule.
+              textCapitalization: TextCapitalization.none,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              maxLength: 16,
+              style: WBText.grotesk(size: 21, weight: FontWeight.w700),
+              decoration: InputDecoration(
+                counterText: '',
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 1),
+                border: InputBorder.none,
+                hintText: 'masalan, jasur_07',
+                hintStyle: WBText.grotesk(size: 19, weight: FontWeight.w500, color: WBColors.textA(.55)),
               ),
-            )
-          else
-            Container(
-              height: 62,
-              decoration: BoxDecoration(color: WBColors.whiteA(.05), border: Border.all(color: WBColors.whiteA(.09)), borderRadius: BorderRadius.circular(20)),
-              alignment: Alignment.center,
-              child: Text('Arenaga kirish', style: WBText.grotesk(size: 17, weight: FontWeight.w600, color: WBColors.textA(.3))),
             ),
+          ),
+          if (checking)
+            SpinnerRing(
+              size: 22,
+              trackColor: WBColors.border,
+              activeColor: WBTone.blue.fill,
+              strokeWidth: 3,
+            ),
+          if (free) Icon(Icons.check_circle_rounded, size: 26, color: WBTone.green.text),
+          if (taken) Icon(Icons.cancel_rounded, size: 26, color: WBTone.red.text),
         ],
       ),
     );

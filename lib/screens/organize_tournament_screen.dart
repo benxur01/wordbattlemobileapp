@@ -3,6 +3,12 @@ import 'package:flutter/material.dart';
 import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/primary_button.dart';
+import '../widgets/tournament_parts.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_controls.dart';
+import '../widgets/wb_empty_state.dart';
+import '../widgets/wb_header.dart';
+import '../widgets/wb_tiles.dart';
 
 /// The friends screen's "Turnir tashkil qilish": choose whether strangers may
 /// join themselves or only invited friends may, pick a bracket size, then —
@@ -69,23 +75,6 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
   final TextEditingController _search = TextEditingController();
   String _query = '';
 
-  static List<Gradient> get _gradients => [
-        wbTealGradient,
-        wbPurpleGradient,
-        wbBlueGradient,
-        wbRoseGradient,
-        wbAmber8Gradient,
-        wbGreyGradient,
-      ];
-  static List<Color> get _textColors => [
-        WBColors.tealText,
-        WBColors.purpleText,
-        WBColors.blueText,
-        WBColors.roseText,
-        WBColors.amber8Text,
-        WBColors.greyText,
-      ];
-
   @override
   void dispose() {
     _search.dispose();
@@ -119,6 +108,19 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
     );
   }
 
+  /// How much of the tournament has been decided. A public one is ready once its
+  /// size is known; among friends there is also the format to choose, and then
+  /// every invitee counts, so the bar is full exactly when the invites can go.
+  double get _progress {
+    final isPublic = _isPublic;
+    final size = _size;
+    if (isPublic == null) return 0;
+    if (isPublic) return size == null ? 1 / 2 : 1;
+    if (_isTeam == null) return 1 / 4;
+    if (size == null) return 2 / 4;
+    return 3 / 4 + (_isTeam! ? _teams.length : _selected.length) / size / 4;
+  }
+
   Widget _header() {
     final onStepBack = _size != null
         ? () => setState(() => _size = null)
@@ -127,61 +129,47 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
             : _isPublic != null
                 ? () => setState(() => _isPublic = null)
                 : widget.onBack;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(22, 16, 22, 13),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: WBColors.whiteA(.07)))),
-      child: Row(
-        children: [
-          Pressable(
-            onTap: onStepBack,
-            borderRadius: BorderRadius.circular(12),
-            semanticLabel: 'Orqaga',
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.1)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Icon(Icons.arrow_back_ios_new, size: 14, color: WBColors.textA(.7)),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              'Turnir tashkil qilish',
-              textAlign: TextAlign.center,
-              style: WBText.grotesk(size: 15, weight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 38),
+    return WBScreenHeader(
+      onBack: onStepBack,
+      title: 'Turnir tashkil qilish',
+      subtitle: [
+        const SizedBox(height: 7),
+        WBProgressBar(value: _progress, tone: _progress >= 1 ? WBTone.green : WBTone.yellow, height: 12),
+      ],
+    );
+  }
+
+  /// A question and the cards that answer it.
+  Widget _question({required String title, required String body, required List<Widget> answers}) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+      children: [
+        Text(title, style: WBText.title(size: 28)),
+        const SizedBox(height: 7),
+        Text(body, style: WBText.grotesk(size: 15.5, color: WBColors.textA(.76), height: 1.4)),
+        const SizedBox(height: 20),
+        for (final (i, answer) in answers.indexed) ...[
+          if (i > 0) const SizedBox(height: 11),
+          answer,
         ],
-      ),
+      ],
     );
   }
 
   Widget _visibilityStep() {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
-      children: [
-        Text('Turnir qanday bo\'lsin?', style: WBText.grotesk(size: 20, weight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text(
-          "Do'stlaringizni o'zingiz taklif qilasizmi, yoki istalgan o'yinchi o'zi qo'shilsinmi?",
-          style: WBText.grotesk(size: 13.5, color: WBColors.textA(.55), height: 1.4),
-        ),
-        const SizedBox(height: 20),
+    return _question(
+      title: 'Turnir qanday bo\'lsin?',
+      body: "Do'stlaringizni o'zingiz taklif qilasizmi, yoki istalgan o'yinchi o'zi qo'shilsinmi?",
+      answers: [
         _choiceRow(
           onTap: () => setState(() => _isPublic = false),
-          icon: Icons.group_outlined,
+          tile: WBIconTile(icon: Icons.group_rounded, tone: WBTone.blue, size: 54),
           title: "Do'stlar bilan",
           subtitle: "Faqat siz taklif qilgan do'stlaringiz qatnasha oladi",
         ),
-        const SizedBox(height: 10),
         _choiceRow(
           onTap: () => setState(() => _isPublic = true),
-          icon: Icons.public,
+          tile: WBIconTile(icon: Icons.public_rounded, tone: WBTone.green, size: 54),
           title: 'Ommaviy',
           subtitle: "Istalgan o'yinchi o'zi qo'shilishi mumkin",
         ),
@@ -190,26 +178,19 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
   }
 
   Widget _formatStep() {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
-      children: [
-        Text('Qanday format?', style: WBText.grotesk(size: 20, weight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text(
-          "Har bir o'yinchi o'zi uchun kurashadimi, yoki juftlikda o'ynaydimi?",
-          style: WBText.grotesk(size: 13.5, color: WBColors.textA(.55), height: 1.4),
-        ),
-        const SizedBox(height: 20),
+    return _question(
+      title: 'Qanday format?',
+      body: "Har bir o'yinchi o'zi uchun kurashadimi, yoki juftlikda o'ynaydimi?",
+      answers: [
         _choiceRow(
           onTap: () => setState(() => _isTeam = false),
-          icon: Icons.person_outline,
+          tile: WBIconTile(icon: Icons.person_rounded, tone: WBTone.orange, size: 54),
           title: 'Yakka · 1v1',
           subtitle: "Har bir o'yinchi yolg'iz o'ynaydi",
         ),
-        const SizedBox(height: 10),
         _choiceRow(
           onTap: () => setState(() => _isTeam = true),
-          icon: Icons.groups_outlined,
+          tile: WBIconTile(icon: Icons.groups_rounded, tone: WBTone.indigo, size: 54),
           title: 'Jamoaviy · 2v2',
           subtitle: "Har bir o'rinni ikki do'stingiz birga egallaydi",
         ),
@@ -219,43 +200,38 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
 
   Widget _choiceRow({
     required VoidCallback onTap,
-    required IconData icon,
+    required Widget tile,
     required String title,
-    required String subtitle,
+    String? subtitle,
+    Color? subtitleColor,
   }) {
-    return Pressable(
+    return WBCard(
       onTap: onTap,
-      pressScale: .98,
-      borderRadius: BorderRadius.circular(17),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: WBColors.whiteA(.045),
-          border: Border.all(color: WBColors.whiteA(.09)),
-          borderRadius: BorderRadius.circular(17),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(gradient: wbAccentGradient, borderRadius: BorderRadius.circular(13)),
-              alignment: Alignment.center,
-              child: Icon(icon, size: 20, color: WBColors.accentInk),
+      padding: const EdgeInsets.fromLTRB(14, 13, 10, 13),
+      child: Row(
+        children: [
+          tile,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: WBText.grotesk(size: 18, weight: FontWeight.w700, color: WBColors.text)),
+                if (subtitle != null)
+                  Text(
+                    subtitle,
+                    style: WBText.grotesk(
+                      size: 13.5,
+                      height: 1.3,
+                      color: subtitleColor ?? WBColors.textA(.72),
+                    ),
+                  ),
+              ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: WBText.grotesk(size: 15, weight: FontWeight.w600)),
-                  Text(subtitle, style: WBText.grotesk(size: 11.5, color: WBColors.textA(.45))),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: WBColors.textA(.4)),
-          ],
-        ),
+          ),
+          const SizedBox(width: 6),
+          Icon(Icons.chevron_right_rounded, size: 26, color: WBColors.textA(.5)),
+        ],
       ),
     );
   }
@@ -263,113 +239,142 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
   Widget _sizeStep() {
     final isPublic = _isPublic ?? false;
     final isTeam = _isTeam ?? false;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
-      children: [
-        Text(
-          isTeam ? "Nechta jamoa bo'lsin?" : "Necha kishilik bo'lsin?",
-          style: WBText.grotesk(size: 20, weight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          isPublic
-              ? "O'lchamni tanlang — to'lgach turnir avtomatik boshlanadi."
-              : isTeam
-                  ? "O'lchamni tanlang — keyingi qadamda shuncha juft do'stingizni taklif qilasiz."
-                  : "O'lchamni tanlang — keyingi qadamda shuncha do'stingizni taklif qilasiz.",
-          style: WBText.grotesk(size: 13.5, color: WBColors.textA(.55), height: 1.4),
-        ),
-        const SizedBox(height: 20),
-        for (final option in _sizes) ...[_sizeRow(option, isPublic, isTeam), const SizedBox(height: 10)],
-      ],
+    return _question(
+      title: isTeam ? "Nechta jamoa bo'lsin?" : "Necha kishilik bo'lsin?",
+      body: isPublic
+          ? "O'lchamni tanlang — to'lgach turnir avtomatik boshlanadi."
+          : isTeam
+              ? "O'lchamni tanlang — keyingi qadamda shuncha juft do'stingizni taklif qilasiz."
+              : "O'lchamni tanlang — keyingi qadamda shuncha do'stingizni taklif qilasiz.",
+      answers: [for (final option in _sizes) _sizeRow(option, isPublic, isTeam)],
     );
   }
 
   Widget _sizeRow(int option, bool isPublic, bool isTeam) {
     final needed = isTeam ? option * 2 : option;
     final enoughFriends = isPublic || widget.friends.length >= needed;
-    return Pressable(
+    return _choiceRow(
       onTap: () => setState(() => _size = option),
-      pressScale: .98,
-      borderRadius: BorderRadius.circular(17),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: WBColors.whiteA(.045),
-          border: Border.all(color: WBColors.whiteA(.09)),
-          borderRadius: BorderRadius.circular(17),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(gradient: wbAccentGradient, borderRadius: BorderRadius.circular(13)),
-              alignment: Alignment.center,
-              child: Text('1/$option', style: WBText.mono(size: 11, weight: FontWeight.w700, color: WBColors.accentInk)),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isTeam ? '$option jamoa' : '$option kishi',
-                    style: WBText.grotesk(size: 15, weight: FontWeight.w600),
-                  ),
-                  if (!enoughFriends)
-                    Text(
-                      "Kamida $needed ta do'st kerak — hozir ${widget.friends.length} ta bor",
-                      style: WBText.grotesk(size: 11.5, color: WBColors.textA(.45)),
-                    ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: WBColors.textA(.4)),
-          ],
+      tile: WBTile(
+        tone: WBTone.yellow,
+        size: 54,
+        child: Text(
+          '1/$option',
+          style: WBText.grotesk(size: 18, weight: FontWeight.w700, height: 1, color: WBTone.yellow.ink),
         ),
       ),
+      title: isTeam ? '$option jamoa' : '$option kishi',
+      subtitle:
+          enoughFriends ? null : "Kamida $needed ta do'st kerak — hozir ${widget.friends.length} ta bor",
+      subtitleColor: WBTone.orange.text,
     );
   }
 
   /// The public-tournament path's last step — no friends to pick, just a
   /// confirmation, since anyone self-joins later from the browse screen.
   Widget _publicConfirmStep(int size) {
+    final tone = WBTone.yellow;
     return Column(
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+            padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
             children: [
-              Text('Ommaviy turnir', style: WBText.grotesk(size: 20, weight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              Text(
-                "$size kishilik turnir yaratiladi. Kimni taklif qilish shart emas — istalgan o'yinchi o'zi qo'shilishi mumkin bo'ladi.",
-                style: WBText.grotesk(size: 13.5, color: WBColors.textA(.55), height: 1.4),
+              WBCard(
+                tone: tone,
+                solid: true,
+                radius: 26,
+                padding: const EdgeInsets.fromLTRB(20, 26, 20, 24),
+                child: Column(
+                  children: [
+                    Transform.rotate(
+                      angle: -.07,
+                      child: WBIconTile(icon: Icons.emoji_events_rounded, tone: WBTone.orange, size: 96),
+                    ),
+                    const SizedBox(height: 22),
+                    Text(
+                      'Ommaviy turnir',
+                      textAlign: TextAlign.center,
+                      style: WBText.title(size: 28, color: tone.ink),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      "$size kishilik turnir yaratiladi. Kimni taklif qilish shart emas — istalgan o'yinchi o'zi qo'shilishi mumkin bo'ladi.",
+                      textAlign: TextAlign.center,
+                      style: WBText.grotesk(
+                        size: 15.5,
+                        weight: FontWeight.w500,
+                        height: 1.4,
+                        color: tone.ink,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
-          child: Pressable(
-            onTap: widget.busy ? null : () => widget.onSubmit(size, const [], true),
-            pressScale: .98,
-            child: Container(
-              width: double.infinity,
+        TournamentActionBar(
+          children: [
+            WBButton(
+              label: widget.busy ? 'Yaratilmoqda…' : 'Turnir yaratish',
+              loading: widget.busy,
+              onTap: () => widget.onSubmit(size, const [], true),
+              tone: WBTone.green,
               height: 58,
-              decoration: BoxDecoration(gradient: wbAccentGradient, borderRadius: BorderRadius.circular(19)),
-              alignment: Alignment.center,
-              child: Text(
-                widget.busy ? 'Yaratilmoqda…' : 'Turnir yaratish',
-                style: WBText.grotesk(size: 16, weight: FontWeight.w600, color: WBColors.accentInk),
-              ),
+              fontSize: 18,
             ),
-          ),
+          ],
         ),
       ],
     );
   }
+
+  /// Above both pickers: how many are chosen, out of how many, and the search.
+  Widget _pickerHead({required String count, required bool ready, String? prompt}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            count,
+            style: WBText.grotesk(
+              size: 19,
+              weight: FontWeight.w700,
+              color: ready ? WBTone.green.text : WBTone.yellow.text,
+            ),
+          ),
+          if (prompt != null)
+            Text(
+              prompt,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: WBText.grotesk(size: 13.5, height: 1.35, color: WBColors.textA(.76)),
+            ),
+          const SizedBox(height: 11),
+          WBSearchField(
+            controller: _search,
+            hint: "do'stlaringiz orasidan qidiring",
+            onChanged: (value) => setState(() => _query = value),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _inviteBar({required bool ready, required VoidCallback onTap}) => TournamentActionBar(
+        children: [
+          WBButton(
+            label: widget.busy ? 'Yuborilmoqda…' : 'Taklif yuborish',
+            loading: widget.busy,
+            onTap: ready ? onTap : null,
+            tone: WBTone.green,
+            height: 58,
+            fontSize: 18,
+          ),
+        ],
+      );
 
   Widget _friendStep(int size) {
     final query = _query.trim().toLowerCase();
@@ -380,51 +385,18 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 14, 22, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${_selected.length}/$size tanlandi',
-                style: WBText.mono(size: 12, weight: FontWeight.w600, color: WBColors.accent, letterSpacing: .05),
-              ),
-              const SizedBox(height: 10),
-              _searchField(),
-            ],
-          ),
-        ),
+        _pickerHead(count: '${_selected.length}/$size tanlandi', ready: ready),
         Expanded(
           child: !enough
               ? _notEnoughFriends("$size kishilik turnir uchun kamida $size ta do'st kerak")
               : filtered.isEmpty
-                  ? Center(child: Text('Hech kim topilmadi', style: WBText.grotesk(size: 13.5, color: WBColors.textA(.45))))
+                  ? _nobodyFound()
                   : ListView(
-                      padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
                       children: [for (final friend in filtered) ...[_friendRow(friend, size), const SizedBox(height: 9)]],
                     ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
-          child: Pressable(
-            onTap: widget.busy || !ready ? null : () => widget.onSubmit(size, _selectedUsers(), false),
-            pressScale: .98,
-            child: Container(
-              width: double.infinity,
-              height: 58,
-              decoration: BoxDecoration(
-                gradient: ready ? wbAccentGradient : null,
-                color: ready ? null : WBColors.whiteA(.06),
-                borderRadius: BorderRadius.circular(19),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                widget.busy ? 'Yuborilmoqda…' : 'Taklif yuborish',
-                style: WBText.grotesk(size: 16, weight: FontWeight.w600, color: ready ? WBColors.accentInk : WBColors.textA(.4)),
-              ),
-            ),
-          ),
-        ),
+        _inviteBar(ready: ready, onTap: () => widget.onSubmit(size, _selectedUsers(), false)),
       ],
     );
   }
@@ -446,69 +418,28 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 14, 22, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${_teams.length}/$size jamoa tanlandi',
-                style: WBText.mono(size: 12, weight: FontWeight.w600, color: WBColors.accent, letterSpacing: .05),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                pending == null
-                    ? "Har bir jamoa uchun ikki do'stingizni ketma-ket tanlang"
-                    : "${pending.label} kim bilan o'ynaydi?",
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: WBText.grotesk(size: 12, color: WBColors.textA(.5)),
-              ),
-              const SizedBox(height: 10),
-              _searchField(),
-            ],
-          ),
+        _pickerHead(
+          count: '${_teams.length}/$size jamoa tanlandi',
+          ready: ready,
+          prompt: pending == null
+              ? "Har bir jamoa uchun ikki do'stingizni ketma-ket tanlang"
+              : "${pending.label} kim bilan o'ynaydi?",
         ),
         Expanded(
           child: !enough
               ? _notEnoughFriends("$size jamoali turnir uchun kamida $needed ta do'st kerak")
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
                   children: [
                     for (var i = 0; i < _teams.length; i++) ...[_teamRow(i + 1, _teams[i]), const SizedBox(height: 9)],
                     if (filtered.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 24),
-                        child: Center(
-                          child: Text('Hech kim topilmadi', style: WBText.grotesk(size: 13.5, color: WBColors.textA(.45))),
-                        ),
-                      )
+                      _nobodyFound()
                     else
                       for (final friend in filtered) ...[_teamFriendRow(friend, size), const SizedBox(height: 9)],
                   ],
                 ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
-          child: Pressable(
-            onTap: widget.busy || !ready ? null : () => widget.onSubmitTeams(size, List.of(_teams)),
-            pressScale: .98,
-            child: Container(
-              width: double.infinity,
-              height: 58,
-              decoration: BoxDecoration(
-                gradient: ready ? wbAccentGradient : null,
-                color: ready ? null : WBColors.whiteA(.06),
-                borderRadius: BorderRadius.circular(19),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                widget.busy ? 'Yuborilmoqda…' : 'Taklif yuborish',
-                style: WBText.grotesk(size: 16, weight: FontWeight.w600, color: ready ? WBColors.accentInk : WBColors.textA(.4)),
-              ),
-            ),
-          ),
-        ),
+        _inviteBar(ready: ready, onTap: () => widget.onSubmitTeams(size, List.of(_teams))),
       ],
     );
   }
@@ -523,22 +454,13 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
   }
 
   Widget _teamRow(int index, (UserDto, UserDto) team) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: WBColors.accentA(.1),
-        border: Border.all(color: WBColors.accentA(.32)),
-        borderRadius: BorderRadius.circular(17),
-      ),
+    final tone = WBTone.indigo;
+    return WBCard(
+      tone: tone,
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       child: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(gradient: wbAccentGradient, borderRadius: BorderRadius.circular(11)),
-            alignment: Alignment.center,
-            child: Text('$index', style: WBText.mono(size: 12, weight: FontWeight.w700, color: WBColors.accentInk)),
-          ),
+          LetterTile(letter: '$index', tone: tone, size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -548,23 +470,19 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
                   '${team.$1.label} + ${team.$2.label}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 14, weight: FontWeight.w600),
+                  style: WBText.grotesk(size: 16, weight: FontWeight.w700),
                 ),
-                Text('jamoa', style: WBText.mono(size: 10.5, weight: FontWeight.w500, color: WBColors.textA(.45))),
+                Text('jamoa', style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: tone.text)),
               ],
             ),
           ),
-          Pressable(
+          const SizedBox(width: 8),
+          WBSquareButton(
+            icon: Icons.close_rounded,
+            iconSize: 20,
+            size: 40,
             onTap: () => setState(() => _teams.removeAt(index - 1)),
-            borderRadius: BorderRadius.circular(10),
             semanticLabel: 'Jamoani olib tashlash',
-            child: Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(color: WBColors.whiteA(.06), borderRadius: BorderRadius.circular(10)),
-              alignment: Alignment.center,
-              child: Icon(Icons.close, size: 15, color: WBColors.textA(.55)),
-            ),
           ),
         ],
       ),
@@ -591,64 +509,32 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
         }
       }),
       trailing: teamIndex != null
-          ? _pickTag('$teamIndex-jamoa', WBColors.textA(.5))
+          ? WBPill(label: '$teamIndex-jamoa', tone: WBTone.indigo)
           : isPending
-              ? _pickTag('juftini tanlang', WBColors.accent)
-              : _checkCircle(false),
+              ? Text(
+                  'juftini tanlang',
+                  style: WBText.grotesk(size: 13.5, weight: FontWeight.w700, color: WBTone.indigo.text),
+                )
+              : _checkBox(false),
     );
   }
 
   List<UserDto> _selectedUsers() =>
       widget.friends.where((f) => _selected.contains(f.user.id)).map((f) => f.user).toList();
 
-  Widget _pickTag(String label, Color color) =>
-      Text(label, style: WBText.mono(size: 10.5, weight: FontWeight.w600, color: color, letterSpacing: .04));
-
-  Widget _searchField() => Container(
-        height: 46,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: WBColors.whiteA(.05),
-          border: Border.all(color: WBColors.whiteA(.11)),
-          borderRadius: BorderRadius.circular(15),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.search, size: 17, color: WBColors.textA(.4)),
-            const SizedBox(width: 9),
-            Expanded(
-              child: TextField(
-                controller: _search,
-                onChanged: (value) => setState(() => _query = value),
-                style: WBText.grotesk(size: 14),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: "do'stlaringiz orasidan qidiring",
-                  hintStyle: WBText.grotesk(size: 14, color: WBColors.textA(.4)),
-                ),
-              ),
-            ),
-          ],
+  Widget _nobodyFound() => Center(
+        child: SingleChildScrollView(
+          child: WBEmptyState(icon: Icons.search_off_rounded, tone: WBTone.blue, title: 'Hech kim topilmadi'),
         ),
       );
 
   Widget _notEnoughFriends(String requirement) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.group_off_outlined, size: 40, color: WBColors.textA(.3)),
-              const SizedBox(height: 14),
-              Text("Yetarli do'stingiz yo'q", style: WBText.grotesk(size: 16, weight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              Text(
-                "$requirement, hozir ${widget.friends.length} ta bor.",
-                textAlign: TextAlign.center,
-                style: WBText.grotesk(size: 13.5, color: WBColors.textA(.5), height: 1.4),
-              ),
-            ],
+        child: SingleChildScrollView(
+          child: WBEmptyState(
+            icon: Icons.group_off_rounded,
+            tone: WBTone.orange,
+            title: "Yetarli do'stingiz yo'q",
+            body: "$requirement, hozir ${widget.friends.length} ta bor.",
           ),
         ),
       );
@@ -666,7 +552,7 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
           _selected.add(friend.user.id);
         }
       }),
-      trailing: _checkCircle(selected),
+      trailing: _checkBox(selected),
     );
   }
 
@@ -679,69 +565,58 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
     required VoidCallback onTap,
     required Widget trailing,
   }) {
-    return Pressable(
+    final row = WBCard(
       onTap: disabled ? null : onTap,
-      borderRadius: BorderRadius.circular(17),
-      child: Opacity(
-        opacity: disabled ? .45 : 1,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? WBColors.accentA(.12) : WBColors.whiteA(.045),
-            border: Border.all(color: selected ? WBColors.accentA(.4) : WBColors.whiteA(.09)),
-            borderRadius: BorderRadius.circular(17),
-          ),
-          child: Row(
-            children: [
-              _avatar(friend.user),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      friend.user.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: WBText.grotesk(size: 15, weight: FontWeight.w600),
-                    ),
-                    Text(
-                      friend.status,
-                      style: WBText.mono(
-                          size: 11.5, weight: FontWeight.w500, color: friend.online ? WBColors.green : WBColors.textA(.5)),
-                    ),
-                  ],
+      tone: selected ? (_isTeam == true ? WBTone.indigo : WBTone.green) : null,
+      padding: const EdgeInsets.fromLTRB(12, 10, 13, 10),
+      child: Row(
+        children: [
+          WBAvatar.of(friend.user, size: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  friend.user.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(size: 16.5, weight: FontWeight.w700),
                 ),
-              ),
-              trailing,
-            ],
+                Text(
+                  friend.status,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(
+                    size: 13,
+                    weight: FontWeight.w600,
+                    color: friend.online ? WBTone.green.text : WBColors.textA(.7),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 10),
+          trailing,
+        ],
       ),
     );
+    if (!disabled) return row;
+    return Semantics(button: true, enabled: false, child: Opacity(opacity: .5, child: row));
   }
 
-  Widget _checkCircle(bool selected) => Container(
-        width: 24,
-        height: 24,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: selected ? WBColors.accent : Colors.transparent,
-          border: Border.all(color: selected ? WBColors.accent : WBColors.whiteA(.25), width: 2),
-        ),
-        alignment: Alignment.center,
-        child: selected ? Icon(Icons.check, size: 14, color: WBColors.accentInk) : null,
-      );
-
-  Widget _avatar(UserDto user) {
-    final gradient = _gradients[user.id.abs() % _gradients.length];
-    final color = _textColors[user.id.abs() % _textColors.length];
+  Widget _checkBox(bool selected) {
+    final tone = WBTone.green;
     return Container(
-      width: 42,
-      height: 42,
-      decoration: BoxDecoration(gradient: gradient, borderRadius: BorderRadius.circular(14)),
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: selected ? tone.fill : Colors.transparent,
+        border: Border.all(color: selected ? tone.lip : WBColors.borderStrong, width: 2),
+        borderRadius: BorderRadius.circular(9),
+      ),
       alignment: Alignment.center,
-      child: Text(user.initial, style: WBText.grotesk(size: 16, weight: FontWeight.w700, color: color)),
+      child: selected ? Icon(Icons.check_rounded, size: 20, color: tone.ink) : null,
     );
   }
 }

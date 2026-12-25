@@ -125,20 +125,16 @@ void main() {
       expect(find.text('😮'), findsOneWidget);
     });
 
-    testWidgets('clips BackdropFilter cleanly instead of Clip.none to prevent header blur bleed', (tester) async {
+    // The dock used to be frosted glass, and an unclipped blur smeared the header
+    // above it. It is a flat surface now, so there must be no blur to clip.
+    testWidgets('paints no backdrop blur that could bleed into the header', (tester) async {
       await tester.pumpWidget(
         wrap(
           ReactionPickerDock(onReact: (_) {}),
         ),
       );
 
-      final clip = tester.widget<ClipRRect>(
-        find.ancestor(
-          of: find.byType(BackdropFilter),
-          matching: find.byType(ClipRRect),
-        ),
-      );
-      expect(clip.clipBehavior, isNot(Clip.none));
+      expect(find.byType(BackdropFilter), findsNothing);
     });
   });
 }

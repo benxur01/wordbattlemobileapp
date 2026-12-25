@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
 import 'animated_flame.dart';
+import 'primary_button.dart';
 
 export 'animated_flame.dart';
 
-/// Ports the `wbFlame` keyframe animation: a flickering flame shape
-/// used next to streak counters, enhanced with organic bezier tongues
-/// and floating ember sparks.
+/// The flickering flame beside every streak counter. From 12px up it is the
+/// full two-colour [LiveStreakFlame]; below that there is only room for its
+/// outline.
 class FlameIcon extends StatefulWidget {
   const FlameIcon({
     super.key,
@@ -20,8 +20,7 @@ class FlameIcon extends StatefulWidget {
   final double width;
   final double height;
 
-  /// The lose screen and the profile badge draw the same shape without
-  /// `animation:wbFlame`, so they hold still.
+  /// The lose screen and the profile badge draw the same shape holding still.
   final bool animate;
 
   /// Fire tier reflecting streak level.
@@ -41,9 +40,9 @@ class _FlameIconState extends State<FlameIcon> with SingleTickerProviderStateMix
   );
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.animate) _c.repeat(reverse: true);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.animate && !reducedMotion(context) ? _c.repeat(reverse: true) : _c.stop();
   }
 
   @override
@@ -79,7 +78,7 @@ class _FlameIconState extends State<FlameIcon> with SingleTickerProviderStateMix
         width: widget.width,
         height: widget.height,
         decoration: BoxDecoration(
-          gradient: wbFlameGradient,
+          color: widget.tier.primaryColor,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(100),
             topRight: Radius.circular(100),

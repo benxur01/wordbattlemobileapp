@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
+import 'bottom_nav.dart';
 import 'shimmer.dart';
+import 'wb_card.dart';
+
+/// How wide a badge's tile is for its height, on the profile and in the
+/// placeholder that stands in for it.
+const badgeAspectRatio = .82;
 
 /// Shimmering skeleton grid placeholder for the profile badges section.
 class BadgesGridSkeleton extends StatelessWidget {
@@ -26,30 +31,26 @@ class BadgesGridSkeleton extends StatelessWidget {
         crossAxisCount: crossAxisCount,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 1,
+        childAspectRatio: badgeAspectRatio,
       ),
       itemBuilder: (context, index) {
-        return Container(
-          decoration: BoxDecoration(
-            color: WBColors.whiteA(.035),
-            border: Border.all(color: WBColors.whiteA(.08)),
-            borderRadius: BorderRadius.circular(16),
-          ),
+        return WBCard(
+          radius: 16,
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               // Badge mark shape
               ShimmerBox(
-                width: 26,
-                height: 26,
-                borderRadius: BorderRadius.circular(8),
+                width: 44,
+                height: 44,
+                borderRadius: BorderRadius.circular(13),
               ),
               const SizedBox(height: 8),
               // Badge label placeholder
               ShimmerBox(
-                width: 38,
-                height: 8,
+                width: 44,
+                height: 10,
                 borderRadius: BorderRadius.circular(4),
               ),
             ],
@@ -65,7 +66,7 @@ class BadgesGridSkeleton extends StatelessWidget {
 class ProfileSkeletonLoader extends StatelessWidget {
   const ProfileSkeletonLoader({
     super.key,
-    this.padding = const EdgeInsets.fromLTRB(22, 14, 22, 90),
+    this.padding = const EdgeInsets.fromLTRB(18, 12, 18, BottomNav.height + 18),
   });
 
   /// Insets matching the real profile screen scroll view.
@@ -73,220 +74,134 @@ class ProfileSkeletonLoader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget box(double width, double height, [double radius = 5]) => ShimmerBox(
+          width: width,
+          height: height,
+          borderRadius: BorderRadius.circular(radius),
+        );
+
     return ShimmerScope(
-      child: ListView(
+      child: SingleChildScrollView(
         padding: padding,
         physics: const NeverScrollableScrollPhysics(),
-        children: [
-          // 1. User Header (Avatar, name, meta, rating)
-          Row(
-            children: [
-              // Avatar (matches 62x62 squircle)
-              ShimmerBox(
-                width: 62,
-                height: 62,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              const SizedBox(width: 14),
-              // User Label & Meta
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(children: [
+          // 1. User card (avatar, name, meta, rating)
+          WBCard(
+            radius: 24,
+            child: Column(
+              children: [
+                Row(
                   children: [
-                    ShimmerBox(
-                      width: 130,
-                      height: 20,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    const SizedBox(height: 7),
-                    ShimmerBox(
-                      width: 95,
-                      height: 12,
-                      borderRadius: BorderRadius.circular(4),
+                    box(68, 68, 20),
+                    const SizedBox(width: 15),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [box(140, 24), const SizedBox(height: 9), box(110, 14)],
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 14),
-              // Rating column
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  ShimmerBox(
-                    width: 58,
-                    height: 22,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  const SizedBox(height: 6),
-                  ShimmerBox(
-                    width: 44,
-                    height: 11,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // 2. Rating Chart Card
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            decoration: BoxDecoration(
-              color: WBColors.whiteA(.045),
-              border: Border.all(color: WBColors.whiteA(.09)),
-              borderRadius: BorderRadius.circular(20),
+                const SizedBox(height: 14),
+                box(double.infinity, 56, 18),
+              ],
             ),
+          ),
+          const SizedBox(height: 12),
+
+          // 2. Rating chart card
+          WBCard(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 13),
             child: Column(
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    ShimmerBox(
-                      width: 90,
-                      height: 14,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    ShimmerBox(
-                      width: 42,
-                      height: 11,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ],
+                  children: [box(120, 18), box(64, 22, 11)],
                 ),
                 const SizedBox(height: 16),
-                // Chart area waveform placeholder bars
+                // Bars where the line will be
                 SizedBox(
-                  height: 80,
+                  height: 104,
                   width: double.infinity,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      for (final h in [30.0, 45.0, 38.0, 56.0, 48.0, 68.0, 60.0, 75.0])
+                      for (final h in [40.0, 60.0, 50.0, 74.0, 64.0, 90.0, 80.0, 100.0])
                         Expanded(
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 3),
-                            child: ShimmerBox(
-                              height: h,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: ShimmerBox(height: h, borderRadius: BorderRadius.circular(7)),
                           ),
                         ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 11),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    ShimmerBox(
-                      width: 32,
-                      height: 9,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                    ShimmerBox(
-                      width: 32,
-                      height: 9,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ],
+                  children: [box(46, 13), box(46, 13)],
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 16),
-
-          // 3. 2x2 Stat Cards
-          Row(
-            children: [
-              Expanded(child: _buildStatCardSkeleton()),
-              const SizedBox(width: 10),
-              Expanded(child: _buildStatCardSkeleton()),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(child: _buildStatCardSkeleton()),
-              const SizedBox(width: 10),
-              Expanded(child: _buildStatCardSkeleton()),
-            ],
           ),
           const SizedBox(height: 12),
 
-          // 4. History Row
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: WBColors.whiteA(.045),
-              border: Border.all(color: WBColors.whiteA(.09)),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // 3. 2x2 stat cards
+          for (var row = 0; row < 2; row++) ...[
+            if (row > 0) const SizedBox(height: 10),
+            Row(
               children: [
-                ShimmerBox(
-                  width: 110,
-                  height: 13,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                ShimmerBox(
-                  width: 14,
-                  height: 14,
-                  borderRadius: BorderRadius.circular(4),
+                for (var column = 0; column < 2; column++) ...[
+                  if (column > 0) const SizedBox(width: 10),
+                  Expanded(
+                    child: WBCard(
+                      padding: const EdgeInsets.fromLTRB(12, 13, 10, 13),
+                      child: Row(
+                        children: [
+                          box(40, 40, 12),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [box(52, 22), const SizedBox(height: 6), box(72, 12, 4)],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+
+          // 4. History row
+          WBCard(
+            padding: const EdgeInsets.fromLTRB(13, 12, 14, 12),
+            child: Row(
+              children: [
+                box(44, 44, 13),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [box(120, 16), const SizedBox(height: 7), box(180, 12, 4)],
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 26),
 
-          // 5. Badges Section Header & Grid
+          // 5. Badges section header & grid
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              ShimmerBox(
-                width: 70,
-                height: 14,
-                borderRadius: BorderRadius.circular(4),
-              ),
-              ShimmerBox(
-                width: 36,
-                height: 12,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ],
+            children: [box(104, 20), box(56, 24, 12)],
           ),
-          const SizedBox(height: 11),
-          const BadgesGridSkeleton(itemCount: 4),
-        ],
-      ),
-    );
-  }
-
-  static Widget _buildStatCardSkeleton() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(.045),
-        border: Border.all(color: WBColors.whiteA(.09)),
-        borderRadius: BorderRadius.circular(17),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ShimmerBox(
-            width: 48,
-            height: 22,
-            borderRadius: BorderRadius.circular(5),
-          ),
-          const SizedBox(height: 6),
-          ShimmerBox(
-            width: 72,
-            height: 10,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ],
+          const SizedBox(height: 12),
+          BadgesGridSkeleton(itemCount: 4),
+        ]),
       ),
     );
   }

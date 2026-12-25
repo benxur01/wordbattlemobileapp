@@ -12,14 +12,11 @@ import '../utils/transliteration.dart';
 import '../utils/word_combo_evaluator.dart';
 import '../widgets/chain_bubble.dart';
 import '../widgets/duel_chat_shell.dart';
-import '../widgets/flame_badge.dart';
+import '../widgets/duel_parts.dart';
 import '../widgets/floating_reaction_bubble.dart';
-import '../widgets/player_actions.dart';
 import '../widgets/primary_button.dart';
-import '../widgets/progress_ring.dart';
 import '../widgets/provisional_badge.dart';
-import '../widgets/reaction_picker_dock.dart';
-import '../widgets/stroke_glyph.dart';
+import '../widgets/wb_tiles.dart';
 import '../widgets/word_combo_badge.dart';
 
 /// The emoji a player can react with — fixed, same set the server accepts.
@@ -71,13 +68,13 @@ class DuelScreen extends StatefulWidget {
   final DuelPowerUps powerUps;
   final ValueChanged<DuelPowerUp> onPowerUp;
 
-  /// The exit button in [_SocialBar]. Walking out of a duel is a forfeit, so
+  /// The exit button in [DuelSocialBar]. Walking out of a duel is a forfeit, so
   /// this only asks to leave — `AppRoot` puts the question and acts on the
   /// answer, the same way it does for the Android back gesture.
   final VoidCallback onLeave;
 
   /// Opens the report-and-block sheet for the opponent: from the flag in
-  /// [_SocialBar] with null, or from a long press on one of their chat
+  /// [DuelSocialBar] with null, or from a long press on one of their chat
   /// messages with its text. Offered only against a person — the bot has no
   /// account to report or block.
   final ValueChanged<String?> onOpponentActions;
@@ -99,8 +96,8 @@ class _DuelScreenState extends State<DuelScreen> {
   // too, so the keyboard flaps shut and open on every turn instead.
   //
   // So the field is simply never disabled while a duel is live. Whose turn it
-  // is is said in words and colour — the turn pill, the hint, the border and
-  // the dimmed send button — and [_submit] is what enforces it.
+  // is is said in words and colour — the header, the hint, the field's border and
+  // the flat send button — and [_submit] is what enforces it.
   final _focus = FocusNode();
   final _controller = TextEditingController();
 
@@ -259,178 +256,35 @@ class _DuelScreenState extends State<DuelScreen> {
       return const SizedBox.shrink();
     }
 
-    final pct = (duel.timeLeftMs / (duel.turnSeconds * 1000)).clamp(0.0, 1.0);
-    final low = duel.secondsLeft <= 5;
-    final ringColor = low ? WBColors.red : WBColors.accent;
-    final timeText = duel.secondsLeft.ceil().toString().padLeft(2, '0');
-    final turnLabel = duel.yourTurn ? 'SENING NAVBATING' : 'RAQIB YOZMOQDA';
+    // `rated` is the server's own `!botOpponent`.
+    final bot = !duel.rated;
+    final foe = bot ? WBTone.purple : WBTone.rose;
+    final turn = duel.yourTurn ? WBTone.blue : foe;
 
     return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: WBColors.whiteA(.07))),
+        DuelHeader(
+          tone: turn,
+          progress: (duel.timeLeftMs / (duel.turnSeconds * 1000)).clamp(0.0, 1.0),
+          secondsLeft: duel.secondsLeft,
+          turnLabel: duel.yourTurn ? 'SENING NAVBATING' : 'RAQIB YOZMOQDA',
+          topic: duel.theme,
+          left: DuelPlayer(
+            initial: widget.me?.initial ?? '?',
+            tone: WBTone.blue,
+            name: 'Sen',
+            onTurn: duel.yourTurn,
+            detail: _Rating(user: widget.me),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 112,
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        gradient: wbPurpleGradient,
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        widget.me?.initial ?? '?',
-                        style: WBText.grotesk(size: 16, weight: FontWeight.w700, color: WBColors.purpleText),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Sen', style: WBText.grotesk(size: 13, weight: FontWeight.w600)),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '${widget.me?.rating ?? 0}',
-                              style: WBText.mono(size: 11.5, weight: FontWeight.w500, color: WBColors.accent),
-                            ),
-                            if (widget.me?.provisional ?? false) ...[
-                              const SizedBox(width: 5),
-                              ProvisionalBadge(size: 8),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  children: [
-                    SizedBox(
-                      width: 92,
-                      height: 92,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          ProgressRing(
-                            progress: pct,
-                            color: ringColor,
-                            trackColor: WBColors.whiteA(.09),
-                            strokeWidth: 7,
-                          ),
-                          Container(
-                            width: 78,
-                            height: 78,
-                            decoration: BoxDecoration(color: WBColors.bgPanel, shape: BoxShape.circle),
-                            alignment: Alignment.center,
-                            child: Text(
-                              timeText,
-                              style: WBText.mono(
-                                size: 30,
-                                weight: FontWeight.w700,
-                                color: low ? WBColors.red : WBColors.text,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: WBColors.whiteA(.06),
-                        border: Border.all(color: WBColors.whiteA(.1)),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Text(
-                        turnLabel,
-                        style: WBText.mono(
-                          size: 9,
-                          weight: FontWeight.w500,
-                          color: WBColors.textA(.6),
-                          letterSpacing: .12,
-                        ),
-                      ),
-                    ),
-                    // Under the turn pill, and only in a themed duel: without
-                    // it a player whose perfectly good word is refused has
-                    // nothing on screen to tell them why.
-                    if (duel.theme != null) ...[
-                      const SizedBox(height: 5),
-                      _ThemePill(name: duel.theme!),
-                    ],
-                  ],
-                ),
-              ),
-              SizedBox(
-                width: 112,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            duel.opponent.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WBText.grotesk(size: 13, weight: FontWeight.w600),
-                          ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (duel.opponent.provisional) ...[
-                                ProvisionalBadge(size: 8),
-                                const SizedBox(width: 5),
-                              ],
-                              Text(
-                                '${duel.opponent.rating}',
-                                style: WBText.mono(
-                                  size: 11.5,
-                                  weight: FontWeight.w500,
-                                  color: WBColors.textA(.5),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        gradient: wbRoseGradient,
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        duel.opponent.initial,
-                        style: WBText.grotesk(size: 16, weight: FontWeight.w700, color: WBColors.roseText),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          right: DuelPlayer(
+            initial: duel.opponent.initial,
+            tone: foe,
+            name: duel.opponent.label,
+            onTurn: !duel.yourTurn,
+            detail: _Rating(user: duel.opponent),
           ),
         ),
-        _SocialBar(
+        DuelSocialBar(
           chatOpen: _chatOpen,
           onToggleChat: () {
             SoundEffects.instance.playTap();
@@ -441,428 +295,163 @@ class _DuelScreenState extends State<DuelScreen> {
             widget.onSendReaction(emoji);
           },
           onLeave: widget.onLeave,
-          // `rated` is the server's own `!botOpponent`.
-          onReport: duel.rated ? () => widget.onOpponentActions(null) : null,
+          onReport: bot ? null : () => widget.onOpponentActions(null),
         ),
-        if (_chatOpen)
-          _ChatPanel(
-            messages: widget.chatLog,
-            scrollController: _chatScroll,
-            textController: _chatController,
-            focusNode: _chatFocus,
-            onSend: _sendChat,
-            onQuickSend: widget.onSendChat,
-            onReportLine: duel.rated ? widget.onOpponentActions : null,
-          ),
         Expanded(
-          child: Stack(
-            children: [
-              ListView(
-                controller: widget.scrollController,
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                children: [
-                  for (final word in duel.chain) ...[
-                    ChainBubble(word: word.word, isMe: word.mine, ms: word.spentLabel),
-                    const SizedBox(height: 10),
+          child: DuelBoardSpace(
+            chat: _chatOpen
+                ? _ChatPanel(
+                    messages: widget.chatLog,
+                    scrollController: _chatScroll,
+                    textController: _chatController,
+                    focusNode: _chatFocus,
+                    onSend: _sendChat,
+                    onQuickSend: widget.onSendChat,
+                    onReportLine: bot ? null : widget.onOpponentActions,
+                  )
+                : null,
+            chain: Stack(
+              children: [
+                ListView(
+                  controller: widget.scrollController,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  children: [
+                    for (final word in duel.chain) ...[
+                      ChainBubble(word: word.word, isMe: word.mine, ms: word.spentLabel, foeTone: foe),
+                      const SizedBox(height: 9),
+                    ],
+                    if (duel.opponentThinking)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: _ThinkingBubble(isBot: bot, tone: foe),
+                      ),
                   ],
-                  if (duel.opponentThinking)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: !duel.rated ? 14 : 18,
-                          vertical: !duel.rated ? 11 : 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: !duel.rated
-                              ? WBColors.amber.withValues(alpha: 0.08)
-                              : WBColors.whiteA(.05),
-                          border: Border.all(
-                            color: !duel.rated
-                                ? WBColors.amber.withValues(alpha: 0.28)
-                                : WBColors.whiteA(.1),
-                          ),
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(18),
-                            topRight: Radius.circular(18),
-                            bottomRight: Radius.circular(18),
-                            bottomLeft: Radius.circular(6),
-                          ),
-                          boxShadow: !duel.rated
-                              ? [
-                                  BoxShadow(
-                                    color: WBColors.amber.withValues(alpha: 0.12),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: _TypingDots(isBot: !duel.rated),
-                      ),
-                    ),
-                ],
-              ),
-              // The opponent's side of the board — see [ChainBubble], which
-              // aligns their words the same way.
-              if (_shownReaction != null)
-                Positioned(
-                  top: 10,
-                  left: 14,
-                  child: IgnorePointer(
-                    child: FloatingReactionBubble(
-                      key: ValueKey(_shownReaction!.id),
-                      emoji: _shownReaction!.emoji,
-                      enableSound: true,
-                    ),
-                  ),
                 ),
-              if (_activeCombo != null)
-                Positioned(
-                  bottom: 14,
-                  left: 0,
-                  right: 0,
-                  child: Center(
+                // The opponent's side of the board — see [ChainBubble], which
+                // aligns their words the same way.
+                if (_shownReaction != null)
+                  Positioned(
+                    top: 10,
+                    left: 14,
                     child: IgnorePointer(
-                      child: WordComboBadge(
-                        key: ValueKey(
-                          'combo_${_activeCombo!.type}_${_activeCombo!.wordLength}_${_activeCombo!.bonusPoints}',
-                        ),
-                        type: _activeCombo!.type,
-                        title: _activeCombo!.title,
-                        subtitle: _activeCombo!.subtitle,
-                        bonusPoints: _activeCombo!.bonusPoints,
-                        onComplete: () {
-                          if (mounted) setState(() => _activeCombo = null);
-                        },
+                      child: FloatingReactionBubble(
+                        key: ValueKey(_shownReaction!.id),
+                        emoji: _shownReaction!.emoji,
+                        enableSound: true,
                       ),
                     ),
                   ),
-                ),
-            ],
+                if (_activeCombo != null)
+                  Positioned(
+                    bottom: 14,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: IgnorePointer(
+                        child: WordComboBadge(
+                          key: ValueKey(
+                            'combo_${_activeCombo!.type}_${_activeCombo!.wordLength}_${_activeCombo!.bonusPoints}',
+                          ),
+                          type: _activeCombo!.type,
+                          title: _activeCombo!.title,
+                          subtitle: _activeCombo!.subtitle,
+                          bonusPoints: _activeCombo!.bonusPoints,
+                          onComplete: () {
+                            if (mounted) setState(() => _activeCombo = null);
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-          decoration: BoxDecoration(
-            color: WBColors.bg.withValues(alpha: .9),
-            border: Border(top: BorderSide(color: WBColors.whiteA(.07))),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Text("So'z", style: WBText.grotesk(size: 12.5, color: WBColors.textA(.5))),
-                      const SizedBox(width: 7),
-                      Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: WBColors.accentA(.16),
-                          border: Border.all(color: WBColors.accentA(.4)),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          duel.needLetter,
-                          style: WBText.mono(size: 13, weight: FontWeight.w700, color: WBColors.accent),
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Text('bilan boshlansin', style: WBText.grotesk(size: 12.5, color: WBColors.textA(.5))),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      FlameIcon(),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${duel.yourWords}',
-                        style: WBText.mono(size: 13, weight: FontWeight.w700, color: WBColors.flameText),
-                      ),
-                    ],
-                  ),
-                ],
+        DuelInputArea(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(child: NeedLetterLine(letter: duel.needLetter, tone: turn)),
+                const SizedBox(width: 10),
+                WordCount(words: duel.yourWords),
+              ],
+            ),
+            if (duel.substitutedFrom != null) ...[
+              const SizedBox(height: 6),
+              SubstitutionNote(
+                skipped: duel.substitutedFrom!,
+                needLetter: duel.needLetter,
+                byPowerUp: duel.substitutionReason == 'power_up',
               ),
-              if (duel.substitutedFrom != null) ...[
-                const SizedBox(height: 7),
-                _SubstitutionNote(
-                  skipped: duel.substitutedFrom!,
-                  needLetter: duel.needLetter,
-                  byPowerUp: duel.substitutionReason == 'power_up',
-                ),
-              ],
-              // Bot practice only. `rated` is the server's own `!botOpponent`,
-              // the same flag the ratings on this screen are drawn from, and
-              // the server refuses every one of these frames in a duel with a
-              // person on the other side of it.
-              if (!duel.rated) ...[
-                const SizedBox(height: 10),
-                _PowerUpBar(
-                  powerUps: widget.powerUps,
-                  yourTurn: duel.yourTurn,
-                  onUse: (pu) {
-                    SoundEffects.instance.playTap();
-                    widget.onPowerUp(pu);
-                  },
-                ),
-              ],
-              if (widget.error.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: WBColors.redA(.12),
-                    border: Border.all(color: WBColors.redA(.3)),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    widget.error,
-                    style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.redSoft),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 60,
-                      child: TextField(
-                        controller: _controller,
-                        focusNode: _focus,
-                        autofocus: true,
-                        onSubmitted: (_) => _submit(),
-                        // The chain only accepts [a-z]; Android's auto-capitalisation
-                        // and autocorrect would otherwise turn nearly every word into
-                        // a rejected one.
-                        textCapitalization: TextCapitalization.none,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        autofillHints: const [],
-                        inputFormatters: [
-                          CyrillicToLatinFormatter(onCyrillicDetected: _onCyrillicInputDetected),
-                        ],
-                        textInputAction: TextInputAction.send,
-                        style: WBText.grotesk(size: 19, weight: FontWeight.w600),
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: WBColors.whiteA(.05),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 18),
-                          hintText: duel.yourTurn
-                              ? "so'zni yoz…"
-                              : (!duel.rated ? "🤖 Bot o'ylayapti…" : "raqib o'ylayapti…"),
-                          hintStyle: WBText.grotesk(
-                            size: 19,
-                            weight: FontWeight.w600,
-                            color: WBColors.textA(.3),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(19),
-                            borderSide: BorderSide(color: WBColors.whiteA(.13)),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(19),
-                            borderSide: BorderSide(color: WBColors.whiteA(.13)),
-                          ),
-                          // The field is focused all duel long, so the amber
-                          // ring can no longer mean "focused" — it means the
-                          // turn is yours, which is the job `enabled:` used to
-                          // do. There is no disabled border any more because
-                          // there is no disabled state to draw.
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(19),
-                            borderSide: BorderSide(
-                              color: duel.yourTurn ? WBColors.accentA(.6) : WBColors.whiteA(.13),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Pressable(
-                    onTap: duel.yourTurn ? _submit : null,
-                    pressScale: .95,
-                    semanticLabel: 'Yuborish',
-                    child: Opacity(
-                      opacity: duel.yourTurn ? 1 : .45,
-                      child: Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          gradient: wbAccentGradient,
-                          borderRadius: BorderRadius.circular(19),
-                          boxShadow: [
-                            BoxShadow(
-                              color: WBColors.accentA(.26),
-                              blurRadius: 26,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        alignment: Alignment.center,
-                        child: StrokeGlyph.chevronRight(
-                          size: 15,
-                          thickness: 3,
-                          color: WBColors.accentInk,
-                          offset: const Offset(-4, 0),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (_showTransliterationHint) ...[
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: WBColors.accentA(.12),
-                        border: Border.all(color: WBColors.accentA(.3)),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.translate_rounded, size: 13, color: WBColors.accent),
-                          const SizedBox(width: 5),
-                          Text(
-                            "Kirill harflari avtomat lotinchaga o'tkazildi",
-                            style: WBText.grotesk(size: 11.5, weight: FontWeight.w500, color: WBColors.accent),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
             ],
-          ),
+            // Bot practice only: the server refuses every one of these frames
+            // in a duel with a person on the other side of it.
+            if (bot) ...[
+              const SizedBox(height: 9),
+              _PowerUpBar(
+                powerUps: widget.powerUps,
+                yourTurn: duel.yourTurn,
+                onUse: (pu) {
+                  SoundEffects.instance.playTap();
+                  widget.onPowerUp(pu);
+                },
+              ),
+            ],
+            if (widget.error.isNotEmpty) ...[
+              const SizedBox(height: 9),
+              DuelErrorStrip(message: widget.error),
+            ],
+            const SizedBox(height: 9),
+            DuelWordField(
+              controller: _controller,
+              focusNode: _focus,
+              yourTurn: duel.yourTurn,
+              hint: duel.yourTurn
+                  ? "so'zni yoz…"
+                  : (bot ? "🤖 Bot o'ylayapti…" : "raqib o'ylayapti…"),
+              formatters: [
+                CyrillicToLatinFormatter(onCyrillicDetected: _onCyrillicInputDetected),
+              ],
+              onSubmit: _submit,
+            ),
+            if (_showTransliterationHint) ...[
+              const SizedBox(height: 8),
+              TransliterationNote(),
+            ],
+          ],
         ),
       ],
     );
   }
 }
 
-/// The way out of the duel, the quick-reaction row, the report flag and the
-/// chat toggle, in one slim strip so none of them crowds the board above or the
-/// word field below.
-class _SocialBar extends StatelessWidget {
-  const _SocialBar({
-    required this.chatOpen,
-    required this.onToggleChat,
-    required this.onReact,
-    required this.onLeave,
-    required this.onReport,
-  });
+/// A player's rating under their name, marked while it is still unsettled.
+class _Rating extends StatelessWidget {
+  const _Rating({required this.user});
 
-  final bool chatOpen;
-  final VoidCallback onToggleChat;
-  final ValueChanged<String> onReact;
-  final VoidCallback onLeave;
-
-  /// Null against the bot, which takes the flag away.
-  final VoidCallback? onReport;
+  final UserDto? user;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: WBColors.whiteA(.07))),
-      ),
-      child: Row(
-        children: [
-          _LeaveButton(onTap: onLeave),
-          const SizedBox(width: 10),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              child: ReactionPickerDock(
-                onReact: onReact,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (onReport != null) ...[
-            PlayerReportButton(onTap: onReport!),
-            const SizedBox(width: 6),
-          ],
-          Pressable(
-            onTap: onToggleChat,
-            pressScale: .95,
-            borderRadius: BorderRadius.circular(10),
-            semanticLabel: 'Xabar',
-            child: Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: chatOpen ? WBColors.accentA(.16) : WBColors.whiteA(.05),
-                border: Border.all(color: chatOpen ? WBColors.accentA(.4) : WBColors.whiteA(.1)),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                Icons.chat_bubble_outline,
-                size: 16,
-                color: chatOpen ? WBColors.accent : WBColors.textA(.6),
-              ),
-            ),
-          ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${user?.rating ?? 0}',
+          style: WBText.mono(size: 13, weight: FontWeight.w600, color: WBColors.textA(.72), height: 1.2),
+        ),
+        if (user?.provisional ?? false) ...[
+          const SizedBox(width: 5),
+          ProvisionalBadge(size: 9),
         ],
-      ),
-    );
-  }
-}
-
-/// The board's own way out. Android's back gesture does the same thing, but
-/// iOS has no gesture to intercept and this screen is not a page route, so
-/// without this button a player there is stuck on the board until the duel
-/// ends. Tinted red because the tap forfeits, which [DuelScreen.onLeave] asks
-/// about before it happens.
-class _LeaveButton extends StatelessWidget {
-  const _LeaveButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: onTap,
-      pressScale: .95,
-      borderRadius: BorderRadius.circular(10),
-      semanticLabel: 'Jangdan chiqish',
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: WBColors.redA(.1),
-          border: Border.all(color: WBColors.redA(.28)),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: StrokeGlyph.chevronLeft(
-          size: 9,
-          thickness: 2,
-          color: WBColors.redSoft,
-          offset: const Offset(2, 0),
-        ),
-      ),
+      ],
     );
   }
 }
 
 /// The chat log for the duel now live, plus the field that adds to it. Opens
-/// under [_SocialBar] and disappears with the duel — nothing here is ever
+/// under [DuelSocialBar] and disappears with the duel — nothing here is ever
 /// saved.
 class _ChatPanel extends StatelessWidget {
   const _ChatPanel({
@@ -897,105 +486,14 @@ class _ChatPanel extends StatelessWidget {
       onQuickSend: onQuickSend,
       messageWidgets: [
         for (final message in messages) ...[
-          Align(
-            alignment: message.mine ? Alignment.centerRight : Alignment.centerLeft,
-            child: GestureDetector(
-              onLongPress: message.mine || onReportLine == null
-                  ? null
-                  : () => onReportLine!(message.text),
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 240),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: message.mine ? WBColors.accentA(.16) : WBColors.whiteA(.05),
-                  border: Border.all(
-                    color: message.mine ? WBColors.accentA(.34) : WBColors.whiteA(.1),
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  message.text,
-                  style: WBText.grotesk(size: 13, weight: FontWeight.w500),
-                ),
-              ),
-            ),
+          DuelChatLine(
+            text: message.text,
+            mine: message.mine,
+            onLongPress: message.mine || onReportLine == null ? null : () => onReportLine!(message.text),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
         ],
       ],
-    );
-  }
-}
-
-/// The topic a themed duel is played inside, named where the player can see
-/// it for the whole duel. Amber rather than the turn pill's grey: it is the
-/// rule that makes this duel different from every other one.
-class _ThemePill extends StatelessWidget {
-  const _ThemePill({required this.name});
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: WBColors.accentA(.14),
-        border: Border.all(color: WBColors.accentA(.34)),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(
-        name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: WBText.grotesk(size: 11, weight: FontWeight.w600, color: WBColors.accent),
-      ),
-    );
-  }
-}
-
-/// Why the required letter is not the last letter of the last word.
-///
-/// The rule fires perhaps once in a few duels, which is exactly why it needs
-/// saying: a player who meets it unannounced reads it as the server getting the
-/// letter wrong. It sits under the letter chip it explains, one muted line, and
-/// leaves with the turn — anything larger would be a banner about a detail.
-///
-/// The same line covers a letter the player skipped themselves, in the words
-/// that case wants: they know perfectly well why the letter changed, and being
-/// told it was a rare one would be the screen contradicting them.
-class _SubstitutionNote extends StatelessWidget {
-  const _SubstitutionNote({
-    required this.skipped,
-    required this.needLetter,
-    required this.byPowerUp,
-  });
-
-  /// The rare letter the chain skipped, and the one handed over instead.
-  final String skipped;
-  final String needLetter;
-
-  /// Whether the player skipped it with [DuelPowerUp.skipLetter], rather than
-  /// the chain stepping over a letter nobody can answer.
-  final bool byPowerUp;
-
-  @override
-  Widget build(BuildContext context) {
-    // Both letters are drawn like the amber chip above, so the eye connects
-    // the sentence to the letter it is talking about.
-    final letter = WBText.mono(size: 11.5, weight: FontWeight.w600, color: WBColors.accentA(.8));
-    return Text.rich(
-      TextSpan(
-        style: WBText.grotesk(size: 11.5, color: WBColors.textA(.45)),
-        children: [
-          TextSpan(text: '«$skipped»', style: letter),
-          TextSpan(text: byPowerUp ? " o'tkazib yuborildi — " : ' kam uchraydi — '),
-          TextSpan(text: '«$needLetter»', style: letter),
-          // "harfidan" rather than a case suffix hung off the quotes: it is
-          // how the rejection message already talks about a letter.
-          const TextSpan(text: ' harfidan davom et'),
-        ],
-      ),
     );
   }
 }
@@ -1023,6 +521,13 @@ class _PowerUpBar extends StatelessWidget {
     DuelPowerUp.pressure: Icons.bolt,
   };
 
+  static WBTone _tone(DuelPowerUp powerUp) => switch (powerUp) {
+        DuelPowerUp.addTime => WBTone.blue,
+        DuelPowerUp.skipLetter => WBTone.green,
+        DuelPowerUp.hint => WBTone.yellow,
+        DuelPowerUp.pressure => WBTone.orange,
+      };
+
   final DuelPowerUps powerUps;
 
   /// All four act on the turn being played, so all four wait for it — as the
@@ -1044,11 +549,11 @@ class _PowerUpBar extends StatelessWidget {
           ],
         ),
         if (powerUps.hints.isNotEmpty) ...[
-          const SizedBox(height: 7),
+          const SizedBox(height: 6),
           Text(
             powerUps.hints.join(' · '),
             textAlign: TextAlign.center,
-            style: WBText.mono(size: 12, weight: FontWeight.w500, color: WBColors.accentA(.85)),
+            style: WBText.grotesk(size: 15, weight: FontWeight.w700, color: WBTone.yellow.text),
           ),
         ],
       ],
@@ -1057,51 +562,50 @@ class _PowerUpBar extends StatelessWidget {
 
   Widget _button(DuelPowerUp powerUp) {
     final available = yourTurn && !powerUps.isSpent(powerUp);
-    return Pressable(
+    return WBButton.quiet(
       onTap: available ? () => onUse(powerUp) : null,
-      pressScale: .95,
-      borderRadius: BorderRadius.circular(12),
-      child: Opacity(
-        opacity: available ? 1 : .35,
-        child: Container(
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: WBColors.whiteA(.05),
-            border: Border.all(color: WBColors.whiteA(.1)),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(_icons[powerUp], size: 13, color: WBColors.accentA(.9)),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  _labels[powerUp]!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 11, weight: FontWeight.w600, color: WBColors.textA(.7)),
-                ),
+      tone: _tone(powerUp),
+      height: 40,
+      radius: 13,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      // A quarter of the board is not always enough for "Maslahat": it gets
+      // smaller there rather than losing its end.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(_icons[powerUp], size: 18),
+            const SizedBox(width: 4),
+            Text(
+              _labels[powerUp]!,
+              maxLines: 1,
+              style: WBText.grotesk(
+                size: 12.5,
+                weight: FontWeight.w700,
+                color: available ? WBColors.text : WBColors.textA(.5),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _TypingDots extends StatefulWidget {
-  const _TypingDots({this.isBot = false});
+/// Stands where the opponent's next word will: the same bubble, with dots in it
+/// instead of letters. The bot says that it is the bot.
+class _ThinkingBubble extends StatefulWidget {
+  const _ThinkingBubble({required this.isBot, required this.tone});
 
   final bool isBot;
+  final WBTone tone;
 
   @override
-  State<_TypingDots> createState() => _TypingDotsState();
+  State<_ThinkingBubble> createState() => _ThinkingBubbleState();
 }
 
-class _TypingDotsState extends State<_TypingDots> with SingleTickerProviderStateMixin {
+class _ThinkingBubbleState extends State<_ThinkingBubble> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1000),
@@ -1115,74 +619,52 @@ class _TypingDotsState extends State<_TypingDots> with SingleTickerProviderState
 
   @override
   Widget build(BuildContext context) {
-    final dotColor = widget.isBot ? WBColors.amber : WBColors.textA(.7);
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (widget.isBot) ...[
-          Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              gradient: wbAmberGradient,
-              borderRadius: BorderRadius.circular(7),
-              boxShadow: [
-                BoxShadow(
-                  color: WBColors.amber.withValues(alpha: 0.35),
-                  blurRadius: 6,
-                ),
-              ],
+    final tone = widget.tone;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: widget.isBot ? 9 : 16, vertical: widget.isBot ? 7 : 13),
+      decoration: BoxDecoration(
+        color: tone.tint,
+        border: Border.all(color: tone.edge, width: 2),
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(18),
+          topRight: Radius.circular(18),
+          bottomRight: Radius.circular(18),
+          bottomLeft: Radius.circular(6),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.isBot) ...[
+            WBIconTile(icon: Icons.smart_toy_rounded, tone: tone, size: 28),
+            const SizedBox(width: 8),
+            Text(
+              'Bot o\'ylayapti',
+              style: WBText.grotesk(size: 14.5, weight: FontWeight.w700, color: tone.text),
             ),
-            child: const Icon(
-              Icons.smart_toy_rounded,
-              size: 13,
-              color: Colors.black87,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            'Bot o\'ylayapti',
-            style: WBText.grotesk(
-              size: 12,
-              weight: FontWeight.w600,
-              color: WBColors.amber,
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(3, (i) {
-            return Padding(
-              padding: EdgeInsets.only(right: i == 2 ? 0 : 4),
+            const SizedBox(width: 9),
+          ],
+          for (var i = 0; i < 3; i++)
+            Padding(
+              padding: EdgeInsets.only(right: i == 2 ? 0 : 5),
               child: AnimatedBuilder(
                 animation: _c,
-                builder: (context, _) {
-                  final t = (_c.value + i * .2) % 1.0;
-                  final wave = math.sin(t * math.pi);
-                  final bounce = -3.0 * wave;
-                  final opacity = 0.35 + 0.65 * wave;
+                builder: (context, child) {
+                  final wave = math.sin((_c.value + i * .2) % 1.0 * math.pi);
                   return Transform.translate(
-                    offset: Offset(0, bounce),
-                    child: Opacity(
-                      opacity: opacity.clamp(0.0, 1.0),
-                      child: Container(
-                        width: 5.5,
-                        height: 5.5,
-                        decoration: BoxDecoration(
-                          color: dotColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
+                    offset: Offset(0, -3.0 * wave),
+                    child: Opacity(opacity: .35 + .65 * wave, child: child),
                   );
                 },
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: tone.text, shape: BoxShape.circle),
+                ),
               ),
-            );
-          }),
-        ),
-      ],
+            ),
+        ],
+      ),
     );
   }
 }

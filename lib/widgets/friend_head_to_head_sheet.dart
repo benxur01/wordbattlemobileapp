@@ -1,12 +1,9 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api_exception.dart';
 import '../api/models.dart';
 import '../audio/sound_effects.dart';
-import '../screens/board_screen.dart';
 import '../theme.dart';
 import '../utils/head_to_head_helper.dart';
 import '../utils/match_format.dart';
@@ -14,9 +11,13 @@ import 'player_actions.dart';
 import 'primary_button.dart';
 import 'shimmer.dart';
 import 'tug_of_war_ratio_bar.dart';
+import 'wb_card.dart';
+import 'wb_header.dart';
+import 'wb_sheet.dart';
+import 'wb_tiles.dart';
 
-/// Frosted-glass modal bottom sheet presenting the head-to-head tug-of-war
-/// scoreline, streak/chain highlights, and recent duels with one friend.
+/// Everything that has happened between the player and one friend: the score as
+/// a tug-of-war, the streak and the longest chain, and the latest duels.
 class FriendHeadToHeadSheet extends StatefulWidget {
   const FriendHeadToHeadSheet({
     super.key,
@@ -88,7 +89,6 @@ class _FriendHeadToHeadSheetState extends State<FriendHeadToHeadSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = WBTheme.isLight;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final maxH = MediaQuery.sizeOf(context).height * 0.82;
     final user = widget.friend.user;
@@ -97,125 +97,80 @@ class _FriendHeadToHeadSheetState extends State<FriendHeadToHeadSheet> {
       alignment: Alignment.bottomCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 420, maxHeight: maxH),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Container(
-              key: const ValueKey('friend_head_to_head_sheet'),
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
-              decoration: BoxDecoration(
-                color: isLight
-                    ? WBColors.bgSurface.withValues(alpha: .96)
-                    : WBColors.bgSurface.withValues(alpha: .94),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                border: Border(top: BorderSide(color: WBColors.hairlineStrong)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: WBSheet(
+          key: const ValueKey('friend_head_to_head_sheet'),
+          padding: EdgeInsets.fromLTRB(18, 10, 18, 18 + bottomInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: WBColors.hairlineStrong,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          gradient: BoardScreen.gradientFor(user.id),
-                          borderRadius: BorderRadius.circular(13),
+                  WBAvatar.of(user, size: 46),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: WBText.grotesk(size: 18, weight: FontWeight.w700),
                         ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          user.initial,
-                          style: WBText.grotesk(
-                            size: 16,
-                            weight: FontWeight.w700,
-                            color: BoardScreen.textColorFor(user.id),
+                        // Smaller rather than cut short, as on the friends
+                        // screen this opens from.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${user.rating} · ${widget.friend.status}',
+                            maxLines: 1,
+                            style: WBText.grotesk(
+                              size: 13,
+                              weight: FontWeight.w500,
+                              color: widget.friend.online ? WBColors.green : WBColors.textA(.62),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 11),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              user.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: WBText.grotesk(size: 16, weight: FontWeight.w700),
-                            ),
-                            Text(
-                              '${user.rating} · ${widget.friend.status}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: WBText.mono(
-                                size: 11,
-                                color: widget.friend.online ? WBColors.green : WBColors.textA(.5),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (widget.onPlayerActions != null) ...[
-                        PlayerReportButton(onTap: _triggerPlayerActions),
-                        const SizedBox(width: 8),
                       ],
-                      Pressable(
-                        onTap: () => Navigator.of(context).pop(),
-                        pressScale: .92,
-                        borderRadius: BorderRadius.circular(10),
-                        semanticLabel: 'Yopish',
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: WBColors.bgElevated,
-                            border: Border.all(color: WBColors.hairline),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(Icons.close_rounded, size: 17, color: WBColors.textA(.7)),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Flexible(
-                    child: FutureBuilder<HeadToHeadDto>(
-                      future: _future,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.waiting) {
-                          return const _HeadToHeadSkeleton();
-                        }
-                        if (snapshot.hasError) {
-                          final message = snapshot.error is ApiException
-                              ? (snapshot.error! as ApiException).message
-                              : "O'zaro statistika yuklanmadi";
-                          return _HeadToHeadError(message: message, onRetry: _retry);
-                        }
-                        final data = snapshot.data!;
-                        return _HeadToHeadContent(
-                          stats: data,
-                          onChallenge: widget.onChallenge != null ? _triggerChallenge : null,
-                        );
-                      },
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (widget.onPlayerActions != null) ...[
+                    PlayerReportButton(onTap: _triggerPlayerActions),
+                    const SizedBox(width: 8),
+                  ],
+                  WBSquareButton(
+                    icon: Icons.close_rounded,
+                    onTap: () => Navigator.of(context).pop(),
+                    semanticLabel: 'Yopish',
+                    size: 38,
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 16),
+              Flexible(
+                child: FutureBuilder<HeadToHeadDto>(
+                  future: _future,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return _HeadToHeadSkeleton();
+                    }
+                    if (snapshot.hasError) {
+                      final message = snapshot.error is ApiException
+                          ? (snapshot.error! as ApiException).message
+                          : "O'zaro statistika yuklanmadi";
+                      return _HeadToHeadError(message: message, onRetry: _retry);
+                    }
+                    final data = snapshot.data!;
+                    return _HeadToHeadContent(
+                      stats: data,
+                      onChallenge: widget.onChallenge != null ? _triggerChallenge : null,
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -231,7 +186,6 @@ class _HeadToHeadContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = WBTheme.isLight;
     final streakText = HeadToHeadHelper.streakLabel(stats);
 
     return SingleChildScrollView(
@@ -248,72 +202,76 @@ class _HeadToHeadContent extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _StatPill(
+                child: _StatTile(
                   label: 'JAMI',
                   value: '${stats.totalMatches} jang',
+                  tone: WBTone.blue,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
-                child: _StatPill(
+                child: _StatTile(
                   label: 'ENG UZUN',
                   value: '${stats.bestChain} zanjir',
+                  tone: WBTone.purple,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
-                child: _StatPill(
+                child: _StatTile(
                   label: 'SERIYA',
                   value: stats.myStreak > 0
                       ? '+${stats.myStreak}'
                       : stats.opponentStreak > 0
                           ? '-${stats.opponentStreak}'
                           : '0',
-                  accentColor: stats.myStreak > 0
-                      ? WBColors.green
+                  tone: stats.myStreak > 0
+                      ? WBTone.green
                       : stats.opponentStreak > 0
-                          ? WBColors.flameTop
+                          ? WBTone.rose
                           : null,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 9),
           Text(
             streakText,
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: WBText.grotesk(size: 11.5, color: WBColors.textA(.55)),
+            style: WBText.grotesk(size: 13, weight: FontWeight.w500, color: WBColors.textA(.68)),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (stats.totalMatches == 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-              decoration: BoxDecoration(
-                color: isLight ? WBColors.bgElevated : WBColors.whiteA(.04),
-                border: Border.all(color: WBColors.hairline),
-                borderRadius: BorderRadius.circular(16),
-              ),
+            WBCard(
+              tone: WBTone.green,
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.sports_esports_outlined, size: 28, color: WBColors.accent),
-                  const SizedBox(height: 8),
+                  WBIconTile(icon: Icons.sports_esports_rounded, tone: WBTone.green, size: 52),
+                  const SizedBox(height: 12),
                   Text(
                     "Birinchi o'zaro duelga tayyormisiz?",
                     textAlign: TextAlign.center,
-                    style: WBText.grotesk(size: 14, weight: FontWeight.w600),
+                    style: WBText.grotesk(size: 16.5, weight: FontWeight.w700),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     "Ushbu do'stingiz bilan hali jang qilmagansiz. Birinchi o'yin shu yerda tarix boshlaydi.",
                     textAlign: TextAlign.center,
-                    style: WBText.grotesk(size: 12, height: 1.45, color: WBColors.textA(.55)),
+                    style: WBText.grotesk(size: 13.5, height: 1.45, color: WBColors.textA(.7)),
                   ),
                   if (onChallenge != null) ...[
-                    const SizedBox(height: 12),
-                    _ChallengePill(label: 'Birinchi jangni boshlash', onTap: onChallenge!),
+                    const SizedBox(height: 14),
+                    WBButton(
+                      onTap: onChallenge,
+                      tone: WBTone.green,
+                      label: 'Birinchi jangni boshlash',
+                      height: 50,
+                      fontSize: 15.5,
+                    ),
                   ],
                 ],
               ),
@@ -321,39 +279,33 @@ class _HeadToHeadContent extends StatelessWidget {
           else ...[
             Row(
               children: [
-                Text(
-                  "OXIRGI O'ZARO JANGLAR",
-                  style: WBText.mono(
-                    size: 10,
-                    weight: FontWeight.w600,
-                    color: WBColors.textA(.45),
-                    letterSpacing: .12,
+                Expanded(
+                  child: Text(
+                    "OXIRGI O'ZARO JANGLAR",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: WBText.caps(),
                   ),
                 ),
-                const Spacer(),
-                if (onChallenge != null)
-                  Pressable(
+                if (onChallenge != null) ...[
+                  const SizedBox(width: 10),
+                  WBButton(
                     onTap: onChallenge,
-                    pressScale: .95,
-                    borderRadius: BorderRadius.circular(9),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      child: Text(
-                        'Revansh →',
-                        style: WBText.grotesk(
-                          size: 12,
-                          weight: FontWeight.w700,
-                          color: WBColors.accent,
-                        ),
-                      ),
-                    ),
+                    tone: WBTone.green,
+                    label: 'Revansh →',
+                    width: null,
+                    height: 42,
+                    radius: 13,
+                    fontSize: 14,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                   ),
+                ],
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             for (final match in stats.recentMatches) ...[
               _RecentDuelRow(match: match),
-              const SizedBox(height: 8),
+              const SizedBox(height: 9),
             ],
           ],
         ],
@@ -362,23 +314,19 @@ class _HeadToHeadContent extends StatelessWidget {
   }
 }
 
-class _StatPill extends StatelessWidget {
-  const _StatPill({required this.label, required this.value, this.accentColor});
+class _StatTile extends StatelessWidget {
+  const _StatTile({required this.label, required this.value, this.tone});
 
   final String label;
   final String value;
-  final Color? accentColor;
+  final WBTone? tone;
 
   @override
   Widget build(BuildContext context) {
-    final isLight = WBTheme.isLight;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: isLight ? WBColors.bgElevated : WBColors.whiteA(.04),
-        border: Border.all(color: WBColors.hairline),
-        borderRadius: BorderRadius.circular(13),
-      ),
+    return WBCard(
+      tone: tone,
+      radius: 15,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -387,18 +335,14 @@ class _StatPill extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: WBText.mono(size: 9, weight: FontWeight.w600, color: WBColors.textA(.42), letterSpacing: .08),
+            style: WBText.caps(size: 10, color: WBColors.textA(.7)),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: WBText.mono(
-              size: 12.5,
-              weight: FontWeight.w700,
-              color: accentColor ?? WBColors.text,
-            ),
+            style: WBText.grotesk(size: 15.5, weight: FontWeight.w700, color: tone?.text),
           ),
         ],
       ),
@@ -413,28 +357,20 @@ class _RecentDuelRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = WBTheme.isLight;
-    final accent = match.won ? WBColors.green : WBColors.redSoft;
+    final tone = match.won ? WBTone.green : WBTone.red;
     final deltaText = '${match.delta >= 0 ? '+' : ''}${match.delta}';
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: isLight ? WBColors.bgElevated : WBColors.whiteA(.04),
-        border: Border.all(color: WBColors.hairline),
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return WBCard(
+      radius: 16,
+      padding: const EdgeInsets.fromLTRB(11, 10, 14, 10),
       child: Row(
         children: [
-          Container(
-            width: 8,
-            height: 28,
-            decoration: BoxDecoration(
-              color: accent,
-              borderRadius: BorderRadius.circular(99),
-            ),
+          WBIconTile(
+            icon: match.won ? Icons.emoji_events_rounded : Icons.close_rounded,
+            tone: tone,
+            size: 34,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -443,14 +379,14 @@ class _RecentDuelRow extends StatelessWidget {
                   '${match.won ? "G'alaba" : "Mag'lubiyat"} · ${MatchFormat.endReason(match.endReason)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 13, weight: FontWeight.w600),
+                  style: WBText.grotesk(size: 14.5, weight: FontWeight.w700),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 Text(
                   '${match.chainLength} zanjir · ${MatchFormat.dateLabel(match.finishedAt)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: WBText.mono(size: 10.5, color: WBColors.textA(.48)),
+                  style: WBText.grotesk(size: 12.5, color: WBColors.textA(.62)),
                 ),
               ],
             ),
@@ -459,37 +395,9 @@ class _RecentDuelRow extends StatelessWidget {
           if (match.rated)
             Text(
               deltaText,
-              style: WBText.mono(size: 14, weight: FontWeight.w700, color: accent),
+              style: WBText.mono(size: 16, weight: FontWeight.w700, color: tone.text),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _ChallengePill extends StatelessWidget {
-  const _ChallengePill({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: onTap,
-      pressScale: .96,
-      borderRadius: BorderRadius.circular(13),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          gradient: wbAccentGradient,
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: WBText.grotesk(size: 13, weight: FontWeight.w700, color: WBColors.accentInk),
-        ),
       ),
     );
   }
@@ -503,40 +411,27 @@ class _HeadToHeadError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-      decoration: BoxDecoration(
-        color: WBColors.bannerFill,
-        border: Border.all(color: WBColors.redA(.28)),
-        borderRadius: BorderRadius.circular(16),
-      ),
+    final tone = WBTone.red;
+    return WBCard(
+      tone: tone,
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.wifi_off_rounded, size: 26, color: WBColors.redSoft),
-          const SizedBox(height: 8),
+          WBIconTile(icon: Icons.wifi_off_rounded, tone: tone, size: 48),
+          const SizedBox(height: 11),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: WBText.grotesk(size: 13, color: WBColors.redSoft),
+            style: WBText.grotesk(size: 14.5, weight: FontWeight.w600, color: tone.text),
           ),
-          const SizedBox(height: 12),
-          Pressable(
+          const SizedBox(height: 14),
+          WBButton.quiet(
             onTap: onRetry,
-            pressScale: .95,
-            borderRadius: BorderRadius.circular(11),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.08),
-                border: Border.all(color: WBColors.hairlineStrong),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Text(
-                'Qayta urinish',
-                style: WBText.grotesk(size: 12.5, weight: FontWeight.w600),
-              ),
-            ),
+            icon: Icons.refresh_rounded,
+            label: 'Qayta urinish',
+            height: 48,
+            fontSize: 15,
           ),
         ],
       ),
@@ -554,21 +449,21 @@ class _HeadToHeadSkeleton extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ShimmerBox(height: 126, borderRadius: BorderRadius.circular(18)),
+          ShimmerBox(height: 140, borderRadius: BorderRadius.circular(18)),
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: ShimmerBox(height: 52, borderRadius: BorderRadius.circular(13))),
-              const SizedBox(width: 8),
-              Expanded(child: ShimmerBox(height: 52, borderRadius: BorderRadius.circular(13))),
-              const SizedBox(width: 8),
-              Expanded(child: ShimmerBox(height: 52, borderRadius: BorderRadius.circular(13))),
+              Expanded(child: ShimmerBox(height: 58, borderRadius: BorderRadius.circular(15))),
+              const SizedBox(width: 9),
+              Expanded(child: ShimmerBox(height: 58, borderRadius: BorderRadius.circular(15))),
+              const SizedBox(width: 9),
+              Expanded(child: ShimmerBox(height: 58, borderRadius: BorderRadius.circular(15))),
             ],
           ),
           const SizedBox(height: 14),
-          ShimmerBox(height: 54, borderRadius: BorderRadius.circular(14)),
-          const SizedBox(height: 8),
-          ShimmerBox(height: 54, borderRadius: BorderRadius.circular(14)),
+          ShimmerBox(height: 56, borderRadius: BorderRadius.circular(16)),
+          const SizedBox(height: 9),
+          ShimmerBox(height: 56, borderRadius: BorderRadius.circular(16)),
         ],
       ),
     );

@@ -4,6 +4,10 @@ import '../api/models.dart';
 import '../theme.dart';
 import '../widgets/bot_difficulty_card.dart';
 import '../widgets/primary_button.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_controls.dart';
+import '../widgets/wb_header.dart';
+import '../widgets/wb_tiles.dart';
 
 export '../widgets/bot_difficulty_card.dart' show BotDifficultyTier;
 
@@ -48,234 +52,133 @@ class BotBattleScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tier = BotDifficultyTier.fromRating(rating);
+
     return Column(
       children: [
-        _header(),
-        Expanded(child: _body()),
+        WBScreenHeader(onBack: onBack, title: 'Bot bilan jang'),
+        Expanded(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _botCard(tier),
+                const SizedBox(height: 16),
+                Text("QAYSI DARAJADA O'YNAYSIZ?", style: WBText.caps()),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    for (final option in BotDifficultyTier.values) ...[
+                      if (option != BotDifficultyTier.values.first) const SizedBox(width: 9),
+                      BotDifficultyCard(
+                        tier: option,
+                        isSelected: option == tier,
+                        onTap: () => onRatingChanged(option.defaultRating),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _slider(tier),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final end in [minRating, maxRating])
+                        Text(
+                          '${end.round()}',
+                          style: WBText.grotesk(
+                            size: 12.5,
+                            weight: FontWeight.w600,
+                            color: WBColors.textA(.62),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _tierDescription(tier),
+                if (themes.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  _themes(),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: WBColors.border, width: 2)),
+          ),
+          child: WBButton(
+            onTap: onStart,
+            tone: WBTone.green,
+            label: 'Jangni boshlash',
+            height: 58,
+            fontSize: 18,
+          ),
+        ),
       ],
     );
   }
 
-  Widget _header() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(22, 16, 22, 13),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: WBColors.whiteA(.07))),
-      ),
+  /// Who the duel will be against. The bot wears the colour of its strength.
+  Widget _botCard(BotDifficultyTier tier) {
+    final tone = WBTone.purple;
+    return WBCard(
+      tone: tone,
+      solid: true,
+      radius: 24,
+      padding: const EdgeInsets.all(16),
       child: Row(
         children: [
-          Pressable(
-            onTap: onBack,
-            borderRadius: BorderRadius.circular(12),
-            semanticLabel: 'Orqaga',
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.1)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Icon(Icons.arrow_back_ios_new, size: 14, color: WBColors.textA(.7)),
-            ),
-          ),
+          WBIconTile(icon: Icons.smart_toy_rounded, tone: tier.tone, size: 84),
+          const SizedBox(width: 18),
           Expanded(
-            child: Text(
-              'Bot bilan jang',
-              textAlign: TextAlign.center,
-              style: WBText.grotesk(size: 15, weight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 38),
-        ],
-      ),
-    );
-  }
-
-  Widget _body() {
-    final activeTier = BotDifficultyTier.fromRating(rating);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
-      child: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                children: [
-                  const SizedBox(height: 12),
-                  // Bot Avatar with Tier aura and icon
-                  _botAvatar(activeTier),
-                  const SizedBox(height: 18),
-                  // Difficulty Level Tier Cards (Novice, Tactician, Master)
-                  _difficultyTiers(activeTier),
-                  const SizedBox(height: 16),
-                  // Bot Rating Display
-                  Text(
-                    'BOT REYTINGI',
-                    style: WBText.mono(
-                      size: 11,
-                      weight: FontWeight.w500,
-                      color: WBColors.textA(.35),
-                      letterSpacing: .2,
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('BOT REYTINGI', style: WBText.caps(color: tone.ink)),
+                Text(
+                  '$rating',
+                  style: WBText.grotesk(
+                    size: 48,
+                    weight: FontWeight.w700,
+                    color: tone.ink,
+                    height: 1.1,
+                    letterSpacing: -.02,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$rating',
-                    style: WBText.mono(size: 38, weight: FontWeight.w700, color: activeTier.color),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    myRating == null ? 'jang reytingsiz' : 'sizniki: $myRating · jang reytingsiz',
-                    style: WBText.grotesk(size: 12, color: WBColors.textA(.45)),
-                  ),
-                  const SizedBox(height: 12),
-                  _slider(activeTier),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${minRating.round()}',
-                          style: WBText.mono(size: 10.5, weight: FontWeight.w500, color: WBColors.textA(.3)),
-                        ),
-                        Text(
-                          '${maxRating.round()}',
-                          style: WBText.mono(size: 10.5, weight: FontWeight.w500, color: WBColors.textA(.3)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  // Tier Description Hint Box
-                  _tierDescription(activeTier),
-                  if (themes.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    _themes(),
-                  ],
-                  const SizedBox(height: 16),
-                ],
-              ),
-            ),
-          ),
-          Pressable(
-            onTap: onStart,
-            pressScale: .97,
-            borderRadius: BorderRadius.circular(19),
-            child: Container(
-              width: double.infinity,
-              height: 56,
-              decoration: BoxDecoration(
-                gradient: wbAccentGradient,
-                borderRadius: BorderRadius.circular(19),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                'Jangni boshlash',
-                style: WBText.grotesk(size: 16, weight: FontWeight.w600, color: WBColors.accentInk),
-              ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  myRating == null ? 'jang reytingsiz' : 'sizniki: $myRating · jang reytingsiz',
+                  style: WBText.grotesk(size: 13.5, weight: FontWeight.w500, color: tone.ink),
+                ),
+              ],
             ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _botAvatar(BotDifficultyTier tier) {
-    return Container(
-      width: 82,
-      height: 82,
-      decoration: BoxDecoration(
-        gradient: tier.gradient,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: tier.color.withValues(alpha: 0.35),
-            blurRadius: 18,
-            offset: const Offset(0, 4),
-          ),
-        ],
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.35),
-          width: 2.5,
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        tier.icon,
-        size: 38,
-        color: Colors.white,
-      ),
-    );
-  }
-
-  Widget _difficultyTiers(BotDifficultyTier activeTier) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 8),
-          child: Text(
-            'QAYSI DARAJADA O\'YNAYSIZ?',
-            style: WBText.mono(
-              size: 10.5,
-              weight: FontWeight.w600,
-              color: WBColors.textA(.4),
-              letterSpacing: .15,
-            ),
-          ),
-        ),
-        Row(
-          children: [
-            BotDifficultyCard(
-              tier: BotDifficultyTier.novice,
-              isSelected: activeTier == BotDifficultyTier.novice,
-              onTap: () => onRatingChanged(BotDifficultyTier.novice.defaultRating),
-            ),
-            const SizedBox(width: 8),
-            BotDifficultyCard(
-              tier: BotDifficultyTier.tactician,
-              isSelected: activeTier == BotDifficultyTier.tactician,
-              onTap: () => onRatingChanged(BotDifficultyTier.tactician.defaultRating),
-            ),
-            const SizedBox(width: 8),
-            BotDifficultyCard(
-              tier: BotDifficultyTier.master,
-              isSelected: activeTier == BotDifficultyTier.master,
-              onTap: () => onRatingChanged(BotDifficultyTier.master.defaultRating),
-            ),
-          ],
-        ),
-      ],
     );
   }
 
   Widget _tierDescription(BotDifficultyTier tier) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: tier.color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: tier.color.withValues(alpha: 0.22),
-        ),
-      ),
+    return WBCard(
+      tone: tier.tone,
+      radius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       child: Row(
         children: [
-          Icon(tier.icon, size: 16, color: tier.color),
-          const SizedBox(width: 9),
+          Icon(tier.icon, size: 20, color: tier.tone.text),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               '${tier.label}: ${tier.subtitle}',
-              style: WBText.grotesk(
-                size: 12.5,
-                weight: FontWeight.w500,
-                color: WBColors.textA(0.8),
-              ),
+              style: WBText.grotesk(size: 14, weight: FontWeight.w600),
             ),
           ),
         ],
@@ -286,19 +189,11 @@ class BotBattleScreen extends StatelessWidget {
   /// The topic row.
   Widget _themes() {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'MAVZU',
-          style: WBText.mono(
-            size: 11,
-            weight: FontWeight.w500,
-            color: WBColors.textA(.35),
-            letterSpacing: .2,
-          ),
-        ),
-        const SizedBox(height: 11),
+        Text('MAVZU', style: WBText.caps()),
+        const SizedBox(height: 10),
         Wrap(
-          alignment: WrapAlignment.center,
           spacing: 8,
           runSpacing: 8,
           children: [
@@ -308,52 +203,21 @@ class BotBattleScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 270),
-          child: Text(
-            "Mavzu tanlasangiz, siz ham, bot ham faqat o'sha mavzudagi "
-            "so'zlarni o'ynaysiz.",
-            textAlign: TextAlign.center,
-            style: WBText.grotesk(size: 12, height: 1.45, color: WBColors.textA(.4)),
-          ),
+        Text(
+          "Mavzu tanlasangiz, siz ham, bot ham faqat o'sha mavzudagi "
+          "so'zlarni o'ynaysiz.",
+          style: WBText.grotesk(size: 13.5, height: 1.45, color: WBColors.textA(.62)),
         ),
       ],
     );
   }
 
-  Widget _themeChip(String label, bool selected, VoidCallback onTap) {
-    return Pressable(
-      onTap: onTap,
-      pressScale: .96,
-      borderRadius: BorderRadius.circular(99),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        decoration: BoxDecoration(
-          color: selected ? WBColors.accentA(.16) : WBColors.whiteA(.05),
-          border: Border.all(color: selected ? WBColors.accentA(.45) : WBColors.whiteA(.1)),
-          borderRadius: BorderRadius.circular(99),
-        ),
-        child: Text(
-          label,
-          style: WBText.grotesk(
-            size: 13,
-            weight: FontWeight.w600,
-            color: selected ? WBColors.accent : WBColors.textA(.6),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _themeChip(String label, bool selected, VoidCallback onTap) =>
+      WBChoiceChip(label: label, selected: selected, onTap: onTap, tone: WBTone.purple);
 
   Widget _slider(BotDifficultyTier tier) {
     return SliderTheme(
-      data: SliderThemeData(
-        trackHeight: 6,
-        activeTrackColor: tier.color,
-        inactiveTrackColor: WBColors.whiteA(.09),
-        thumbColor: tier.color,
-        overlayColor: tier.color.withValues(alpha: .14),
-      ),
+      data: wbSliderTheme(tier.tone),
       child: Slider(
         value: rating.toDouble().clamp(minRating, maxRating),
         min: minRating,

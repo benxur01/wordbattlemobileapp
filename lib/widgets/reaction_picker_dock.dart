@@ -1,14 +1,15 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../audio/sound_effects.dart';
 import '../theme.dart';
 
 /// The default fixed reaction set accepted by the server.
 const List<String> kDefaultDuelReactions = ['🔥', '😂', '👏', '😮', '🤝', '😢'];
 
-/// An iOS-dock inspired floating reaction picker widget with liquid frosted
-/// glass aesthetics, magnifying spring physics, tactile haptics, and tap audio.
+/// The row of emoji a player reacts with. The one under the finger lifts out of
+/// the row and grows, the way a dock icon does, with a tick and a chime when it
+/// is let go.
 class ReactionPickerDock extends StatelessWidget {
   const ReactionPickerDock({
     super.key,
@@ -48,64 +49,41 @@ class ReactionPickerDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: WBColors.whiteA(.045),
-                  border: Border.all(color: WBColors.whiteA(.12)),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.18),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-              ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: WBColors.bgElevated,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < reactions.length; i++) ...[
+            _DockEmojiItem(
+              emoji: reactions[i],
+              size: itemSize,
+              onSelect: (emoji) {
+                if (enableHaptics) {
+                  if (onHapticFeedback != null) {
+                    onHapticFeedback!();
+                  } else {
+                    HapticFeedback.lightImpact();
+                  }
+                }
+                if (enableAudio) {
+                  if (onAudioFeedback != null) {
+                    onAudioFeedback!();
+                  } else {
+                    SoundEffects.instance.playReaction();
+                  }
+                }
+                onReact(emoji);
+              },
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (int i = 0; i < reactions.length; i++) ...[
-                _DockEmojiItem(
-                  emoji: reactions[i],
-                  size: itemSize,
-                  onSelect: (emoji) {
-                    if (enableHaptics) {
-                      if (onHapticFeedback != null) {
-                        onHapticFeedback!();
-                      } else {
-                        HapticFeedback.lightImpact();
-                      }
-                    }
-                    if (enableAudio) {
-                      if (onAudioFeedback != null) {
-                        onAudioFeedback!();
-                      } else {
-                        SoundEffects.instance.playReaction();
-                      }
-                    }
-                    onReact(emoji);
-                  },
-                ),
-                if (i < reactions.length - 1) SizedBox(width: spacing),
-              ],
-            ],
-          ),
-        ),
-      ],
+            if (i < reactions.length - 1) SizedBox(width: spacing),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -193,7 +171,8 @@ class _DockEmojiItemState extends State<_DockEmojiItem>
           builder: (context, child) {
             final lift = _liftAnimation.value;
             final scale = _scaleAnimation.value;
-            final t = _controller.value;
+            final held = _controller.value;
+            final tone = WBTone.blue;
 
             return Transform.translate(
               offset: Offset(0, lift),
@@ -204,34 +183,14 @@ class _DockEmojiItemState extends State<_DockEmojiItem>
                   height: widget.size,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: Color.lerp(
-                      WBColors.whiteA(.05),
-                      WBColors.accentA(.28),
-                      t,
-                    ),
-                    border: Border.all(
-                      color: Color.lerp(
-                        WBColors.whiteA(.1),
-                        WBColors.accentA(.55),
-                        t,
-                      )!,
-                    ),
+                    color: tone.tint.withValues(alpha: held),
+                    border: Border.all(color: tone.edge.withValues(alpha: held), width: 1.5),
                     borderRadius: BorderRadius.circular(10),
-                    boxShadow: t > 0.01
-                        ? [
-                            BoxShadow(
-                              color: WBColors.accentA(0.3 * t),
-                              blurRadius: 10 * t,
-                              spreadRadius: 1 * t,
-                              offset: const Offset(0, 2),
-                            ),
-                          ]
-                        : null,
                   ),
                   child: Text(
                     widget.emoji,
                     style: TextStyle(
-                      fontSize: widget.size * 0.5,
+                      fontSize: widget.size * 0.58,
                       height: 1.1,
                     ),
                   ),

@@ -3,6 +3,12 @@ import 'package:flutter/material.dart';
 import '../api/tournament_models.dart';
 import '../theme.dart';
 import '../widgets/primary_button.dart';
+import '../widgets/tournament_parts.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_controls.dart';
+import '../widgets/wb_empty_state.dart';
+import '../widgets/wb_header.dart';
+import '../widgets/wb_tiles.dart';
 
 /// The lobby's "Barchasini ko'rish": every tournament worth discovering,
 /// paginated — every `open` one a stranger may still self-join, and every
@@ -66,177 +72,123 @@ class TournamentsBrowseScreen extends StatelessWidget {
   }
 
   Widget _header() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(22, 16, 22, 13),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: WBColors.whiteA(.07)))),
-      child: Row(
-        children: [
-          Pressable(
-            onTap: onBack,
-            borderRadius: BorderRadius.circular(12),
-            semanticLabel: 'Orqaga',
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.1)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Icon(Icons.arrow_back_ios_new, size: 14, color: WBColors.textA(.7)),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              'Turnirlar',
-              textAlign: TextAlign.center,
-              style: WBText.grotesk(size: 15, weight: FontWeight.w600),
-            ),
-          ),
-          Pressable(
-            onTap: onRefresh,
-            borderRadius: BorderRadius.circular(12),
-            semanticLabel: 'Yangilash',
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.1)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Icon(Icons.refresh, size: 16, color: WBColors.textA(.7)),
-            ),
-          ),
-        ],
+    return WBScreenHeader(
+      onBack: onBack,
+      title: 'Turnirlar',
+      trailing: WBSquareButton(
+        icon: Icons.refresh_rounded,
+        iconSize: 22,
+        onTap: onRefresh,
+        semanticLabel: 'Yangilash',
       ),
     );
   }
 
   Widget _body() {
     if (tournaments.isEmpty) {
-      if (loading) return const Center(child: CircularProgressIndicator());
+      if (loading) return TournamentLoading();
       return Center(
-        child: Text("Hozircha ko'radigan turnir yo'q", style: WBText.grotesk(size: 14, color: WBColors.textA(.5))),
+        child: SingleChildScrollView(
+          child: WBEmptyState(
+            icon: Icons.emoji_events_rounded,
+            tone: WBTone.yellow,
+            title: "Hozircha ko'radigan turnir yo'q",
+          ),
+        ),
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 16, 22, 12),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       children: [
-        for (final t in tournaments) ...[_row(t), const SizedBox(height: 9)],
-        if (onLoadMore != null || loadingMore) _loadMoreButton(),
+        for (final t in tournaments) ...[_row(t), const SizedBox(height: 11)],
+        if (onLoadMore != null || loadingMore)
+          WBButton.quiet(
+            label: "Yana ko'rsatish",
+            loading: loadingMore,
+            onTap: onLoadMore,
+            tone: WBTone.blue,
+            height: 52,
+          ),
       ],
     );
   }
 
-  Widget _loadMoreButton() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Pressable(
-        onTap: onLoadMore,
-        pressScale: .98,
-        borderRadius: BorderRadius.circular(15),
-        child: Container(
-          width: double.infinity,
-          height: 46,
-          decoration: BoxDecoration(
-            color: WBColors.whiteA(.05),
-            border: Border.all(color: WBColors.whiteA(.1)),
-            borderRadius: BorderRadius.circular(15),
-          ),
-          alignment: Alignment.center,
-          child: loadingMore
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(
-                  "Yana ko'rsatish",
-                  style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: WBColors.textA(.7)),
-                ),
-        ),
-      ),
-    );
-  }
-
   Widget _row(TournamentSummary t) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(.045),
-        border: Border.all(color: WBColors.whiteA(.09)),
-        borderRadius: BorderRadius.circular(17),
-      ),
+    final (kind, tone) = _kind(t);
+    final live = t.status == 'in_progress';
+    return WBCard(
+      padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
       child: Row(
         children: [
+          WBIconTile(icon: Icons.emoji_events_rounded, tone: tone, size: 50),
+          const SizedBox(width: 13),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(
+                  t.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(size: 17, weight: FontWeight.w700, height: 1.2),
+                ),
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 5,
+                  children: [
+                    WBPill(label: kind, tone: tone),
+                    // A 2v2 bracket, marked so it is never mistaken for a 1v1
+                    // row nobody can join — see [_action] for why it has no
+                    // "Qo'shilish" of its own.
+                    if (t.isTeam) WBPill(label: '2v2', tone: WBTone.indigo),
+                  ],
+                ),
+                const SizedBox(height: 7),
                 Row(
                   children: [
-                    _kindBadge(t),
-                    if (t.isTeam) ...[const SizedBox(width: 6), _teamBadge()],
-                    const SizedBox(width: 8),
-                    Expanded(
+                    if (live) ...[
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(color: WBTone.green.text, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
                       child: Text(
-                        t.name,
+                        '${t.statusLabel} · ${t.acceptedCount}/${t.size}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: WBText.grotesk(size: 15, weight: FontWeight.w600),
+                        style: WBText.grotesk(
+                          size: 14,
+                          weight: FontWeight.w600,
+                          color: live ? WBTone.green.text : WBColors.textA(.72),
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 7),
-                Text(
-                  '${t.statusLabel} · ${t.acceptedCount}/${t.size}',
-                  style: WBText.mono(size: 11.5, weight: FontWeight.w500, color: WBColors.textA(.5)),
-                ),
+                if (t.status == 'open' && t.size > 0) ...[
+                  const SizedBox(height: 7),
+                  WBProgressBar(value: t.acceptedCount / t.size, tone: tone, height: 10),
+                ],
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          _action(t),
+          ..._action(t),
         ],
       ),
     );
   }
 
-  Widget _kindBadge(TournamentSummary tournament) {
-    final (label, color) = tournament.kind == 'global'
-        ? ('Global', WBColors.amber)
-        : tournament.isPublic
-            ? ('Ommaviy', WBColors.blue)
-            : tournament.kind == 'admin'
-                ? ('Admin', WBColors.blue)
-                : ("Do'stlar", WBColors.purple);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .14),
-        border: Border.all(color: color.withValues(alpha: .4)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(label, style: WBText.mono(size: 9.5, weight: FontWeight.w600, color: color, letterSpacing: .04)),
-    );
-  }
-
-  /// A 2v2 bracket, marked so it is never mistaken for a 1v1 row nobody can
-  /// join — see [_action] for why it has no "Qo'shilish" of its own.
-  Widget _teamBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: WBColors.indigoA(.14),
-        border: Border.all(color: WBColors.indigoA(.4)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        '2v2',
-        style: WBText.mono(size: 9.5, weight: FontWeight.w600, color: WBColors.indigo, letterSpacing: .04),
-      ),
-    );
-  }
+  (String, WBTone) _kind(TournamentSummary tournament) => tournament.kind == 'global'
+      ? ('Global', WBTone.yellow)
+      : tournament.isPublic
+          ? ('Ommaviy', WBTone.green)
+          : tournament.kind == 'admin'
+              ? ('Admin', WBTone.purple)
+              : ("Do'stlar", WBTone.blue);
 
   /// "Kirish" to spectate a live or finished bracket; "Qo'shilish" to
   /// self-join an open public/global one, greyed with the rating floor
@@ -245,50 +197,67 @@ class TournamentsBrowseScreen extends StatelessWidget {
   /// bracket offers neither while it is open: its seats take two people the
   /// organizer names themselves, so there is nothing here for a stranger to
   /// tap — see [TournamentSummary.isJoinable].
-  Widget _action(TournamentSummary t) {
+  List<Widget> _action(TournamentSummary t) {
+    const gap = SizedBox(width: 11);
     if (t.status == 'in_progress' || t.status == 'completed') {
-      return _pillButton(label: 'Kirish', onTap: () => onSpectate(t.id));
+      return [
+        gap,
+        WBButton.quiet(
+          label: 'Kirish',
+          onTap: () => onSpectate(t.id),
+          tone: WBTone.blue,
+          width: null,
+          height: 46,
+          radius: 14,
+          fontSize: 15,
+          padding: const EdgeInsets.symmetric(horizontal: 15),
+        ),
+      ];
     }
-    if (t.status != 'open' || !t.isJoinable) return const SizedBox.shrink();
+    if (t.status != 'open' || !t.isJoinable) return const [];
 
     final floor = t.minRating;
     final ratingTooLow = t.isGlobal && floor != null && meRating != null && meRating! < floor;
     if (ratingTooLow) {
-      return _pillButton(label: "Kamida ${_formatRating(floor)} reyting kerak", onTap: null, muted: true);
-    }
-    return _pillButton(
-      label: busy ? 'Yuborilmoqda…' : "Qo'shilish",
-      onTap: busy ? null : () => onJoin(t.id),
-    );
-  }
-
-  Widget _pillButton({required String label, required VoidCallback? onTap, bool muted = false}) {
-    final enabled = onTap != null;
-    return Pressable(
-      onTap: onTap,
-      pressScale: .96,
-      borderRadius: BorderRadius.circular(13),
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 108),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-        decoration: BoxDecoration(
-          gradient: enabled && !muted ? wbAccentGradient : null,
-          color: enabled && !muted ? null : WBColors.whiteA(.06),
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: WBText.grotesk(
-            size: 12.5,
-            weight: FontWeight.w600,
-            color: enabled && !muted ? WBColors.accentInk : WBColors.textA(.4),
+      return [
+        gap,
+        Semantics(
+          button: true,
+          enabled: false,
+          child: Container(
+            width: 104,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+            decoration: BoxDecoration(color: WBColors.bgPressed, borderRadius: BorderRadius.circular(14)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                "Kamida ${_formatRating(floor)}\nreyting kerak",
+                textAlign: TextAlign.center,
+                style: WBText.grotesk(
+                  size: 13,
+                  weight: FontWeight.w600,
+                  height: 1.25,
+                  color: WBColors.textA(.72),
+                ),
+              ),
+            ),
           ),
         ),
+      ];
+    }
+    return [
+      gap,
+      WBButton(
+        label: busy ? 'Yuborilmoqda…' : "Qo'shilish",
+        onTap: busy ? null : () => onJoin(t.id),
+        tone: WBTone.green,
+        width: 104,
+        height: 46,
+        radius: 14,
+        fontSize: 15,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
       ),
-    );
+    ];
   }
 
   String _formatRating(double value) => value % 1 == 0 ? value.toInt().toString() : value.toStringAsFixed(1);

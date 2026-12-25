@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../audio/sound_effects.dart';
 import '../theme.dart';
 import '../utils/quick_chat_catalog.dart';
+import 'primary_button.dart';
 
 /// Horizontal one-tap canned chat bubbles strip for live duels, featuring
 /// tactile click haptics, tap audio feedback, and client-side send throttling.
@@ -158,25 +159,9 @@ class _QuickChatPillState extends State<_QuickChatPill> {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = WBTheme.isLight;
-    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final bgColor = isLight
-        ? (widget.sent
-            ? WBColors.accent.withValues(alpha: .14)
-            : _hovered
-                ? WBColors.bgElevated
-                : WBColors.bgSurface)
-        : (widget.sent
-            ? WBColors.accentA(.22)
-            : _hovered
-                ? WBColors.whiteA(.10)
-                : WBColors.whiteA(.06));
-    final borderColor = isLight
-        ? (widget.sent ? WBColors.accent.withValues(alpha: .65) : WBColors.hairlineStrong)
-        : (widget.sent ? WBColors.accentA(.62) : WBColors.whiteA(.12));
-    final textColor = widget.sent
-        ? WBColors.accent
-        : (isLight ? WBColors.text : WBColors.textA(.86));
+    final still = reducedMotion(context);
+    final tone = WBTone.blue;
+    final sent = widget.sent;
 
     return Semantics(
       button: true,
@@ -192,46 +177,36 @@ class _QuickChatPillState extends State<_QuickChatPill> {
             onTapUp: (_) => setState(() => _pressed = false),
             onTapCancel: () => setState(() => _pressed = false),
             child: AnimatedScale(
-              scale: reduceMotion ? 1.0 : (_pressed ? 0.93 : (widget.sent ? 1.03 : 1.0)),
-              duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 140),
+              scale: still ? 1.0 : (_pressed ? 0.93 : (sent ? 1.03 : 1.0)),
+              duration: still ? Duration.zero : const Duration(milliseconds: 140),
               curve: Curves.easeOutBack,
               child: AnimatedOpacity(
                 opacity: widget.dimmed ? 0.58 : 1.0,
-                duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 140),
+                duration: still ? Duration.zero : const Duration(milliseconds: 140),
                 child: AnimatedContainer(
-                  duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
+                  duration: still ? Duration.zero : const Duration(milliseconds: 160),
                   curve: Curves.easeOutCubic,
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
                   decoration: BoxDecoration(
-                    color: bgColor,
-                    border: Border.all(color: borderColor),
+                    color: sent
+                        ? tone.tint
+                        : _hovered
+                            ? WBColors.bgPressed
+                            : WBColors.bgSurface,
+                    border: Border.all(color: sent ? tone.edge : WBColors.border, width: 2),
                     borderRadius: BorderRadius.circular(99),
-                    boxShadow: [
-                      if (widget.sent)
-                        BoxShadow(
-                          color: WBColors.accentA(isLight ? .20 : .24),
-                          blurRadius: 10,
-                          offset: const Offset(0, 2),
-                        )
-                      else if (isLight)
-                        BoxShadow(
-                          color: WBColors.shadow.withValues(alpha: .35),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                    ],
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(widget.phrase.emoji, style: const TextStyle(fontSize: 13)),
+                      Text(widget.phrase.emoji, style: const TextStyle(fontSize: 14)),
                       const SizedBox(width: 5),
                       Text(
                         widget.phrase.message,
                         style: WBText.grotesk(
-                          size: 12,
-                          weight: FontWeight.w600,
-                          color: textColor,
+                          size: 13,
+                          weight: FontWeight.w700,
+                          color: sent ? tone.text : WBColors.text,
                         ),
                       ),
                     ],

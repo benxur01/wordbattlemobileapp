@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-/// Ports the `conic-gradient(color X deg, track 0deg)` rings used for the
-/// duel countdown and the incoming-invite countdown.
+/// The thick, round-ended ring that empties as time runs out: the duel
+/// countdown and the incoming-invite countdown.
 class ProgressRing extends StatelessWidget {
   const ProgressRing({
     super.key,
@@ -51,7 +51,8 @@ class _RingPainter extends CustomPainter {
       final arc = Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth;
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round;
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         -math.pi / 2,
@@ -64,5 +65,8 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RingPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.color != color;
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.strokeWidth != strokeWidth;
 }

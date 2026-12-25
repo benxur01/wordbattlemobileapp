@@ -6,6 +6,10 @@ import '../theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/leaderboard_skeleton.dart';
 import '../widgets/provisional_badge.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_controls.dart';
+import '../widgets/wb_empty_state.dart';
+import '../widgets/wb_tiles.dart';
 
 class BoardScreen extends StatelessWidget {
   const BoardScreen({
@@ -34,31 +38,13 @@ class BoardScreen extends StatelessWidget {
   /// Which tab the previous screen highlighted, so the bar can animate.
   final WBTab? previousTab;
 
-  /// Avatar tint, picked from the player id so the same person keeps the same
-  /// colour everywhere. The design hand-picked one per row; with live data the
-  /// palette has to be derived from something stable.
-  static List<Gradient> get _gradients => [
-        wbRoseGradient,
-        wbTealGradient,
-        wbPurpleGradient,
-        wbAmber8Gradient,
-        wbBlueGradient,
-        wbGreyGradient,
-      ];
-  static List<Color> get _textColors => [
-        WBColors.roseText,
-        WBColors.tealText,
-        WBColors.purpleText,
-        WBColors.amber8Text,
-        WBColors.blueText,
-        WBColors.greyText,
-      ];
-
-  static int paletteIndex(int userId) => userId.abs() % _gradients.length;
-
-  static Gradient gradientFor(int userId) => _gradients[paletteIndex(userId)];
-
-  static Color textColorFor(int userId) => _textColors[paletteIndex(userId)];
+  /// Gold, silver and bronze, for the three places that earn a medal.
+  static WBTone? _medal(int rank) => switch (rank) {
+        1 => WBTone.yellow,
+        2 => WBTone.silver,
+        3 => WBTone.bronze,
+        _ => null,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -69,52 +55,62 @@ class BoardScreen extends StatelessWidget {
         Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Liderlar taxtasi',
-                    style: WBText.grotesk(size: 26, weight: FontWeight.w700, letterSpacing: -.01),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Liderlar taxtasi',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: WBText.title(),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      WBIconTile(icon: Icons.emoji_events_rounded, tone: WBTone.yellow),
+                    ],
                   ),
                   const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: WBColors.whiteA(.05),
-                      border: Border.all(color: WBColors.whiteA(.08)),
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Row(
-                      children: [
-                        _Tab(label: 'Global', active: tabGlobal, onTap: onGlobalTab),
-                        _Tab(label: "Do'stlar", active: !tabGlobal, onTap: onClassTab),
-                      ],
-                    ),
+                  WBSegmentedBar(
+                    children: [
+                      WBSegment(label: 'Global', active: tabGlobal, onTap: _switchTo(onGlobalTab)),
+                      WBSegment(label: "Do'stlar", active: !tabGlobal, onTap: _switchTo(onClassTab)),
+                    ],
                   ),
                 ],
               ),
             ),
             Expanded(
               child: data == null
-                  ? const LeaderboardSkeletonLoader()
+                  ? LeaderboardSkeletonLoader()
                   : data.rows.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 40),
-                        child: Text(
-                          tabGlobal ? "Hali hech kim jang qilmagan" : "Do'stlaringiz yo'q — avval do'st qo'shing",
-                          textAlign: TextAlign.center,
-                          style: WBText.grotesk(size: 14, height: 1.5, color: WBColors.textA(.45)),
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: BottomNav.height),
+                            child: WBEmptyState(
+                              icon: tabGlobal ? Icons.emoji_events_rounded : Icons.people_alt_rounded,
+                              tone: tabGlobal ? WBTone.yellow : WBTone.blue,
+                              title: tabGlobal
+                                  ? "Hali hech kim jang qilmagan"
+                                  : "Do'stlaringiz yo'q — avval do'st qo'shing",
+                            ),
+                          ),
+                        )
+                      : ListView(
+                          // The pinned row, when there is one, stands on the
+                          // tab bar and takes this much more.
+                          padding: EdgeInsets.fromLTRB(
+                            18,
+                            14,
+                            18,
+                            BottomNav.height + 14 + (data.me != null ? 86 : 0),
+                          ),
+                          children: [
+                            for (final row in data.rows) ...[_row(row), const SizedBox(height: 9)],
+                          ],
                         ),
-                      ),
-                    )
-                  : ListView(
-                      padding: EdgeInsets.fromLTRB(22, 14, 22, data.me != null ? 150 : 85),
-                      children: [
-                        for (final row in data.rows) ...[_row(row), const SizedBox(height: 8)],
-                      ],
-                    ),
             ),
           ],
         ),
@@ -127,12 +123,12 @@ class BoardScreen extends StatelessWidget {
             children: [
               if (data?.me != null)
                 Container(
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 8),
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
                   decoration: BoxDecoration(
-                    color: WBColors.bg.withValues(alpha: .92),
-                    border: Border(top: BorderSide(color: WBColors.whiteA(.08))),
+                    color: WBColors.bg,
+                    border: Border(top: BorderSide(color: WBColors.border, width: 2)),
                   ),
-                  child: _row(data!.me!, pinned: true),
+                  child: _row(data!.me!),
                 ),
               BottomNav(
                 active: WBTab.board,
@@ -150,71 +146,50 @@ class BoardScreen extends StatelessWidget {
     );
   }
 
-  Widget _row(LeaderboardRow row, {bool pinned = false}) {
-    final podium = row.rank <= 3;
-    final highlight = row.rank == 1;
-    final dim = !podium && !row.self;
+  VoidCallback _switchTo(VoidCallback tab) => () {
+        SoundEffects.instance.playTap();
+        tab();
+      };
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-      decoration: BoxDecoration(
-        gradient: highlight
-            ? LinearGradient(
-                colors: [WBColors.amberA(.16), WBColors.amberA(.04)],
-              )
-            : null,
-        // The player's own row carries a faint amber tint in the design.
-        color: highlight
-            ? null
-            : (row.self
-                  ? WBColors.accentA(pinned ? .11 : .07)
-                  : (dim ? WBColors.whiteA(.03) : WBColors.whiteA(.045))),
-        border: Border.all(
-          color: highlight
-              ? WBColors.accentA(.32)
-              : (row.self
-                    ? WBColors.accentA(pinned ? .34 : .22)
-                    : (dim ? WBColors.whiteA(.07) : WBColors.whiteA(.09))),
-        ),
-        borderRadius: BorderRadius.circular(17),
-      ),
+  Widget _row(LeaderboardRow row) {
+    final medal = _medal(row.rank);
+    // A medal is worth more than being told which row is yours, which the name
+    // says as well.
+    final tone = medal ?? (row.self ? WBTone.blue : null);
+
+    return WBCard(
+      tone: tone,
+      padding: const EdgeInsets.fromLTRB(12, 10, 15, 10),
       child: Row(
         children: [
-          // The design's column fits two digits. A longer rank widens it instead
-          // of running under the avatar, the padding keeping the two apart.
+          // Wide enough for three digits. A longer rank widens the column
+          // instead of running under the avatar.
           ConstrainedBox(
-            constraints: BoxConstraints(minWidth: pinned ? 34 : 26),
-            child: Padding(
-              padding: const EdgeInsets.only(right: 5),
-              child: Text(
-                '${row.rank}',
-                maxLines: 1,
-                style: WBText.mono(
-                  size: dim ? 15 : 16,
-                  weight: dim ? FontWeight.w500 : FontWeight.w700,
-                  color: highlight || (row.self && pinned) ? WBColors.accent : WBColors.textA(dim ? .45 : .8),
-                ),
-              ),
+            constraints: const BoxConstraints(minWidth: 32),
+            child: Center(
+              child: medal != null
+                  ? WBTile(
+                      tone: medal,
+                      size: 32,
+                      child: Text(
+                        '${row.rank}',
+                        style: WBText.grotesk(size: 17, weight: FontWeight.w700, color: medal.ink, height: 1),
+                      ),
+                    )
+                  : Text(
+                      '${row.rank}',
+                      maxLines: 1,
+                      style: WBText.mono(
+                        size: 15.5,
+                        weight: FontWeight.w700,
+                        color: tone?.text ?? WBColors.textA(.62),
+                      ),
+                    ),
             ),
           ),
-          Container(
-            width: pinned ? 38 : 40,
-            height: pinned ? 38 : 40,
-            decoration: BoxDecoration(
-              gradient: gradientFor(row.user.id),
-              borderRadius: BorderRadius.circular(pinned ? 12 : 13),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              row.user.initial,
-              style: WBText.grotesk(
-                size: pinned ? 14 : 15,
-                weight: FontWeight.w700,
-                color: textColorFor(row.user.id),
-              ),
-            ),
-          ),
-          const SizedBox(width: 13),
+          const SizedBox(width: 11),
+          WBAvatar.of(row.user),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,10 +198,15 @@ class BoardScreen extends StatelessWidget {
                   row.self ? '${row.user.label} · sen' : row.user.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: pinned ? 14.5 : 15, weight: FontWeight.w600),
+                  style: WBText.grotesk(size: 16, weight: FontWeight.w700),
                 ),
                 if (row.user.city != null)
-                  Text(row.user.city!, style: WBText.grotesk(size: 11.5, color: WBColors.textA(.45))),
+                  Text(
+                    row.user.city!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: WBText.grotesk(size: 12.5, color: WBColors.textA(.62)),
+                  ),
               ],
             ),
           ),
@@ -237,53 +217,9 @@ class BoardScreen extends StatelessWidget {
           ],
           Text(
             '${row.user.rating}',
-            style: WBText.mono(
-              size: 16,
-              weight: dim ? FontWeight.w600 : FontWeight.w700,
-              color: highlight || (row.self && pinned)
-                  ? WBColors.accent
-                  : (row.self ? WBColors.text : WBColors.textA(dim ? .7 : .8)),
-            ),
+            style: WBText.mono(size: 16.5, weight: FontWeight.w700, color: tone?.text),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _Tab extends StatelessWidget {
-  const _Tab({required this.label, required this.active, required this.onTap});
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: active
-            ? null
-            : () {
-                SoundEffects.instance.playTap();
-                onTap();
-              },
-        child: Container(
-          height: 40,
-          decoration: BoxDecoration(
-            color: active ? WBColors.accentA(.16) : Colors.transparent,
-            border: Border.all(color: active ? WBColors.accentA(.34) : Colors.transparent),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: WBText.grotesk(
-              size: 14,
-              weight: active ? FontWeight.w600 : FontWeight.w500,
-              color: active ? WBColors.accent : WBColors.textA(.55),
-            ),
-          ),
-        ),
       ),
     );
   }

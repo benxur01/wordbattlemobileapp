@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../api/models.dart';
 import '../theme.dart';
 import 'primary_button.dart';
+import 'wb_header.dart';
+import 'wb_sheet.dart';
+import 'wb_tiles.dart';
 
 /// Which of the two things the player asked to do about somebody.
 enum PlayerAction { report, block }
@@ -19,27 +22,27 @@ typedef ReportDraft = ({ReportReason reason, String details});
 Future<(UserDto, PlayerAction)?> pickPlayerAction(BuildContext context, List<UserDto> players) {
   return showModalBottomSheet<(UserDto, PlayerAction)>(
     context: context,
-    backgroundColor: WBColors.bgPanel,
+    backgroundColor: Colors.transparent,
     barrierColor: WBColors.scrim,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-    builder: (context) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final player in players) ...[
-              _PlayerSection(player: player),
-              const SizedBox(height: 18),
+    builder: (context) => WBSheet(
+      child: SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final player in players) ...[
+                _PlayerSection(player: player),
+                const SizedBox(height: 20),
+              ],
+              Text(
+                "Shikoyatni moderator ko'rib chiqadi. Bloklangan o'yinchi bilan o'rtangizda chat, "
+                "chaqiruv va do'stlik yopiladi.",
+                style: WBText.grotesk(size: 13, height: 1.45, color: WBColors.textA(.62)),
+              ),
             ],
-            Text(
-              "Shikoyatni moderator ko'rib chiqadi. Bloklangan o'yinchi bilan o'rtangizda chat, "
-              "chaqiruv va do'stlik yopiladi.",
-              style: WBText.grotesk(size: 12, height: 1.45, color: WBColors.textA(.5)),
-            ),
-          ],
+          ),
         ),
       ),
     ),
@@ -63,32 +66,26 @@ Future<ReportDraft?> askReport(BuildContext context, UserDto player, {String det
 Future<bool> confirmBlock(BuildContext context, UserDto player) async {
   final answer = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      backgroundColor: WBColors.bgPanel,
-      title: Text('${player.label} bloklansinmi?', style: WBText.grotesk(size: 16, weight: FontWeight.w700)),
-      content: Text(
+    builder: (context) => WBDialog(
+      title: '${player.label} bloklansinmi?',
+      actions: [
+        WBButton(
+          onTap: () => Navigator.of(context).pop(true),
+          tone: WBTone.red,
+          label: 'Bloklash',
+          height: 52,
+        ),
+        WBButton.quiet(
+          onTap: () => Navigator.of(context).pop(false),
+          label: 'Bekor qilish',
+          height: 52,
+        ),
+      ],
+      child: WBDialog.message(
         "O'rtangizda chat va reaksiyalar yetkazilmaydi, bir-biringizni jangga chaqira, jamoaga taklif "
         "qila va do'stlik so'rovi yubora olmaysiz, navbat sizni raqib qilib juftlamaydi. Do'stligingiz "
         "bekor qilinadi. Blokni Profil → «Bloklangan o'yinchilar» bo'limida olib tashlash mumkin.",
-        style: WBText.grotesk(size: 13, height: 1.45, color: WBColors.textA(.72)),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(
-            'Bekor qilish',
-            style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: WBColors.textA(.75)),
-          ),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          style: TextButton.styleFrom(backgroundColor: WBColors.redA(.14)),
-          child: Text(
-            'Bloklash',
-            style: WBText.grotesk(size: 13, weight: FontWeight.w700, color: WBColors.redSoft),
-          ),
-        ),
-      ],
     ),
   );
   return answer ?? false;
@@ -102,29 +99,12 @@ class PlayerReportButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: onTap,
-      pressScale: .95,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: WBColors.whiteA(.05),
-          border: Border.all(color: WBColors.whiteA(.1)),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(
-          Icons.flag_outlined,
-          size: 16,
-          color: WBColors.textA(.6),
-          semanticLabel: 'Shikoyat qilish yoki bloklash',
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => WBSquareButton(
+        icon: Icons.flag_rounded,
+        onTap: onTap,
+        semanticLabel: 'Shikoyat qilish yoki bloklash',
+        size: 38,
+      );
 }
 
 class _PlayerSection extends StatelessWidget {
@@ -138,86 +118,48 @@ class _PlayerSection extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          player.label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: WBText.grotesk(size: 16, weight: FontWeight.w700),
+        Row(
+          children: [
+            WBAvatar.of(player),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                player.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: WBText.grotesk(size: 18, weight: FontWeight.w700),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 13),
         Row(
           children: [
             Expanded(
-              child: _SheetButton(
-                icon: Icons.flag_outlined,
-                label: 'Shikoyat qilish',
-                color: WBColors.textA(.85),
-                border: WBColors.whiteA(.14),
+              child: WBButton.quiet(
                 onTap: () => Navigator.of(context).pop((player, PlayerAction.report)),
+                icon: Icons.flag_rounded,
+                label: 'Shikoyat qilish',
+                height: 50,
+                fontSize: 14.5,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
               ),
             ),
-            const SizedBox(width: 9),
+            const SizedBox(width: 10),
             Expanded(
-              child: _SheetButton(
-                icon: Icons.block,
-                label: 'Bloklash',
-                color: WBColors.redSoft,
-                border: WBColors.redA(.35),
+              child: WBButton.quiet(
                 onTap: () => Navigator.of(context).pop((player, PlayerAction.block)),
+                tone: WBTone.red,
+                icon: Icons.block_rounded,
+                label: 'Bloklash',
+                height: 50,
+                fontSize: 14.5,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
               ),
             ),
           ],
         ),
       ],
-    );
-  }
-}
-
-class _SheetButton extends StatelessWidget {
-  const _SheetButton({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.border,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final Color border;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: onTap,
-      pressScale: .97,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        height: 46,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: WBColors.whiteA(.04),
-          border: Border.all(color: border),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: color),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -251,77 +193,58 @@ class _ReportDialogState extends State<_ReportDialog> {
   Widget build(BuildContext context) {
     final reason = _reason;
     final outline = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: WBColors.whiteA(.13)),
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: WBColors.border, width: 2),
     );
-    return AlertDialog(
-      backgroundColor: WBColors.bgPanel,
-      title: Text(
-        'Shikoyat: ${widget.player.label}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: WBText.grotesk(size: 16, weight: FontWeight.w700),
-      ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final option in ReportReason.values)
-              _ReasonOption(
-                label: option.label,
-                selected: option == reason,
-                onTap: () => setState(() => _reason = option),
-              ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _details,
-              maxLength: 500,
-              minLines: 2,
-              maxLines: 4,
-              textCapitalization: TextCapitalization.sentences,
-              style: WBText.grotesk(size: 13.5),
-              decoration: InputDecoration(
-                isDense: true,
-                filled: true,
-                fillColor: WBColors.whiteA(.05),
-                hintText: "Nima bo'ldi? (ixtiyoriy)",
-                hintStyle: WBText.grotesk(size: 13.5, color: WBColors.textA(.35)),
-                counterStyle: WBText.mono(size: 10, color: WBColors.textA(.4)),
-                border: outline,
-                enabledBorder: outline,
-                focusedBorder: outline.copyWith(borderSide: BorderSide(color: WBColors.accentA(.6))),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return WBDialog(
+      title: 'Shikoyat: ${widget.player.label}',
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            'Bekor qilish',
-            style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: WBColors.textA(.75)),
-          ),
-        ),
-        TextButton(
-          onPressed: reason == null
+        WBButton(
+          onTap: reason == null
               ? null
               : () => Navigator.of(context).pop((reason: reason, details: _details.text.trim())),
-          style: TextButton.styleFrom(
-            backgroundColor: WBColors.accentA(.16),
-            disabledBackgroundColor: WBColors.whiteA(.04),
-          ),
-          child: Text(
-            'Yuborish',
-            style: WBText.grotesk(
-              size: 13,
-              weight: FontWeight.w700,
-              color: reason == null ? WBColors.textA(.35) : WBColors.accent,
-            ),
-          ),
+          tone: WBTone.blue,
+          label: 'Yuborish',
+          height: 52,
+        ),
+        WBButton.quiet(
+          onTap: () => Navigator.of(context).pop(),
+          label: 'Bekor qilish',
+          height: 52,
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final option in ReportReason.values)
+            _ReasonOption(
+              label: option.label,
+              selected: option == reason,
+              onTap: () => setState(() => _reason = option),
+            ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _details,
+            maxLength: 500,
+            minLines: 2,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.sentences,
+            style: WBText.grotesk(size: 14.5),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: WBColors.bgElevated,
+              hintText: "Nima bo'ldi? (ixtiyoriy)",
+              hintStyle: WBText.grotesk(size: 14.5, color: WBColors.textA(.55)),
+              counterStyle: WBText.mono(size: 11, color: WBColors.textA(.55)),
+              border: outline,
+              enabledBorder: outline,
+              focusedBorder: outline.copyWith(borderSide: BorderSide(color: WBTone.blue.fill, width: 2)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -345,22 +268,25 @@ class _ReasonOption extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
           child: Row(
             children: [
               Container(
-                width: 18,
-                height: 18,
+                width: 22,
+                height: 22,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: selected ? WBColors.accent : WBColors.textA(.35), width: 2),
+                  border: Border.all(
+                    color: selected ? WBTone.blue.fill : WBColors.borderStrong,
+                    width: 2.5,
+                  ),
                 ),
                 child: selected
                     ? Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(color: WBColors.accent, shape: BoxShape.circle),
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(color: WBTone.blue.fill, shape: BoxShape.circle),
                       )
                     : null,
               ),
@@ -368,7 +294,7 @@ class _ReasonOption extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: WBText.grotesk(size: 14, weight: selected ? FontWeight.w600 : FontWeight.w400),
+                  style: WBText.grotesk(size: 15, weight: selected ? FontWeight.w700 : FontWeight.w500),
                 ),
               ),
             ],

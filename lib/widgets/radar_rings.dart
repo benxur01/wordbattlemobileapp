@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Ports the `wbRadar` keyframe animation: three expanding, fading rings,
-/// staggered 0.8s apart, used on the matchmaking screen.
+import 'primary_button.dart';
+
+/// Three expanding, fading rings, staggered 0.8s apart, used on the two
+/// matchmaking screens. They stand still when the phone asks for less motion.
 class RadarRings extends StatefulWidget {
   const RadarRings({super.key, required this.size, required this.color});
 
@@ -14,7 +16,13 @@ class RadarRings extends StatefulWidget {
 
 class _RadarRingsState extends State<RadarRings> with SingleTickerProviderStateMixin {
   late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))..repeat();
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    reducedMotion(context) ? _c.stop() : _c.repeat();
+  }
 
   @override
   void dispose() {
@@ -36,7 +44,7 @@ class _RadarRingsState extends State<RadarRings> with SingleTickerProviderStateM
             height: widget.size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: widget.color.withValues(alpha: opacity.clamp(0, 1)), width: 1.5),
+              border: Border.all(color: widget.color.withValues(alpha: opacity.clamp(0, 1)), width: 3),
             ),
           ),
         );

@@ -52,7 +52,7 @@ ThemeData _theme() {
     colorScheme: ColorScheme.fromSeed(seedColor: WBColors.accent, brightness: brightness),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: WBColors.accent,
-      selectionColor: WBColors.amberA(.3),
+      selectionColor: WBColors.accentA(.3),
       selectionHandleColor: WBColors.accent,
     ),
   );

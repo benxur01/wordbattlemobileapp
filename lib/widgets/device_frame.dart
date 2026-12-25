@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// Wraps the mobile screen in a photorealistic modern flagship mobile device shell
-/// when viewed on desktop web or wide screens, while staying 100% native edge-to-edge
-/// on actual mobile devices.
+/// Stands the mobile screen in a phone when it is viewed on desktop web or a
+/// wide screen, while staying 100% native edge-to-edge on actual mobile
+/// devices. The phone is drawn like everything else in the app: flat, with a
+/// thick lower edge.
 class DeviceFrameWrapper extends StatelessWidget {
   const DeviceFrameWrapper({
     super.key,
@@ -14,6 +15,10 @@ class DeviceFrameWrapper extends StatelessWidget {
     required this.screenHeight,
     required this.isDesktop,
   });
+
+  /// The phone itself: the same in either palette, like the notch in it.
+  static const _body = Color(0xFF3A4C56);
+  static const _bodyEdge = Color(0xFF26343B);
 
   final Widget child;
   final double screenWidth;
@@ -29,7 +34,7 @@ class DeviceFrameWrapper extends StatelessWidget {
     return Container(
       width: double.infinity,
       height: double.infinity,
-      color: const Color(0xFF0A0B0E),
+      color: WBColors.bgDeep,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
@@ -48,39 +53,11 @@ class DeviceFrameWrapper extends StatelessWidget {
     final frameH = math.max(screenHeight, 820.0);
 
     return Container(
-      padding: const EdgeInsets.all(8.5), // Outer bezel thickness
+      padding: const EdgeInsets.all(9.6), // Outer bezel thickness
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF2F323A), // Subtle top chamfer reflection
-            Color(0xFF1D1F25), // Graphite titanium midtone
-            Color(0xFF16181D),
-            Color(0xFF262830), // Bottom subtle chamfer
-          ],
-          stops: [0.0, 0.35, 0.72, 1.0],
-        ),
+        color: _body,
         borderRadius: BorderRadius.circular(50),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.11),
-          width: 1.1,
-        ),
-        boxShadow: [
-          // Restrained studio drop shadow
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.62),
-            blurRadius: 48,
-            spreadRadius: 2,
-            offset: const Offset(0, 20),
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 72,
-            spreadRadius: 0,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        boxShadow: const [BoxShadow(color: _bodyEdge, offset: Offset(0, 7))],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(42),
@@ -111,13 +88,6 @@ class DeviceFrameWrapper extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Colors.black,
                       borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.6),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,

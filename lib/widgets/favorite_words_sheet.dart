@@ -5,7 +5,12 @@ import '../api/models.dart';
 import '../theme.dart';
 import '../utils/favorite_words_store.dart';
 import 'favorite_bookmark_button.dart';
-import 'primary_button.dart';
+import 'wb_card.dart';
+import 'wb_controls.dart';
+import 'wb_empty_state.dart';
+import 'wb_header.dart';
+import 'wb_sheet.dart';
+import 'wb_tiles.dart';
 
 /// Personal dictionary modal sheet listing a player's bookmarked favorite
 /// words with instant client-side search, optional "sinab ko'rish" fill, and
@@ -32,6 +37,7 @@ class FavoriteWordsSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: WBColors.scrim,
       builder: (_) => FavoriteWordsSheet(
         favorites: favorites,
         onRemove: onRemove,
@@ -81,152 +87,71 @@ class _FavoriteWordsSheetState extends State<FavoriteWordsSheet> {
       alignment: Alignment.bottomCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 420, maxHeight: maxH),
-        child: Container(
-          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
-          decoration: BoxDecoration(
-            color: WBColors.bgSurface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: WBColors.hairlineStrong)),
-          ),
+        child: WBSheet(
+          padding: EdgeInsets.fromLTRB(18, 10, 18, 18 + bottomInset),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: WBColors.hairlineStrong,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
               Row(
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: WBColors.red.withValues(alpha: .14),
-                      border: Border.all(color: WBColors.red.withValues(alpha: .35)),
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(Icons.favorite_rounded, size: 18, color: WBColors.red),
-                  ),
-                  const SizedBox(width: 11),
+                  WBIconTile(icon: Icons.favorite_rounded, tone: WBTone.rose, size: 46),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           "Sevimli so'zlar",
-                          style: WBText.grotesk(size: 16.5, weight: FontWeight.w700),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: WBText.grotesk(size: 19, weight: FontWeight.w700),
                         ),
                         Text(
                           '${_items.length} ta saqlangan so\'z',
-                          style: WBText.mono(size: 11, color: WBColors.textA(.5)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: WBText.grotesk(size: 13.5, weight: FontWeight.w500, color: WBColors.textA(.68)),
                         ),
                       ],
                     ),
                   ),
-                  Pressable(
+                  const SizedBox(width: 10),
+                  WBSquareButton(
+                    icon: Icons.close_rounded,
+                    iconSize: 21,
                     onTap: () => Navigator.of(context).pop(),
-                    pressScale: .92,
-                    borderRadius: BorderRadius.circular(10),
                     semanticLabel: 'Yopish',
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: WBColors.bgElevated,
-                        border: Border.all(color: WBColors.hairline),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(Icons.close_rounded, size: 17, color: WBColors.textA(.7)),
-                    ),
                   ),
                 ],
               ),
               if (_items.isNotEmpty) ...[
                 const SizedBox(height: 14),
-                Container(
-                  height: 42,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: WBColors.bgElevated,
-                    border: Border.all(color: WBColors.hairline),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.search_rounded, size: 17, color: WBColors.textA(.45)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (v) => setState(() => _query = v),
-                          style: WBText.grotesk(size: 13.5, weight: FontWeight.w500),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            border: InputBorder.none,
-                            hintText: "Lug'atdan qidirish...",
-                            hintStyle: WBText.grotesk(
-                              size: 13.5,
-                              color: WBColors.textA(.4),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_query.isNotEmpty)
-                        Pressable(
-                          onTap: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                          borderRadius: BorderRadius.circular(8),
-                          semanticLabel: 'Qidiruvni tozalash',
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(Icons.close_rounded, size: 15, color: WBColors.textA(.55)),
-                          ),
-                        ),
-                    ],
-                  ),
+                WBSearchField(
+                  controller: _searchController,
+                  hint: "Lug'atdan qidirish...",
+                  onChanged: (v) => setState(() => _query = v),
                 ),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               if (_items.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 28),
-                  child: Column(
-                    children: [
-                      Icon(Icons.bookmarks_outlined, size: 34, color: WBColors.textA(.32)),
-                      const SizedBox(height: 10),
-                      Text(
-                        "Hali sevimli so'zlar saqlanmagan",
-                        textAlign: TextAlign.center,
-                        style: WBText.grotesk(size: 14.5, weight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        "Mashq ekranida yoqqan so'zlaringizdagi yurakcha tugmasini bosing.",
-                        textAlign: TextAlign.center,
-                        style: WBText.grotesk(size: 12.5, color: WBColors.textA(.52)),
-                      ),
-                    ],
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: WBEmptyState(
+                      icon: Icons.bookmarks_rounded,
+                      tone: WBTone.rose,
+                      title: "Hali sevimli so'zlar saqlanmagan",
+                      body: "Mashq ekranida yoqqan so'zlaringizdagi yurakcha tugmasini bosing.",
+                    ),
                   ),
                 )
               else if (visible.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 22),
+                  padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(
                     "«$_query» bo'yicha sevimli so'z topilmadi",
                     textAlign: TextAlign.center,
-                    style: WBText.grotesk(size: 13, color: WBColors.textA(.52)),
+                    style: WBText.grotesk(size: 15, weight: FontWeight.w500, color: WBColors.textA(.68)),
                   ),
                 )
               else
@@ -271,13 +196,9 @@ class _FavoriteWordTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-      decoration: BoxDecoration(
-        color: WBColors.bgElevated,
-        border: Border.all(color: WBColors.hairline),
-        borderRadius: BorderRadius.circular(15),
-      ),
+    return WBCard(
+      onTap: onTryWord,
+      padding: const EdgeInsets.fromLTRB(15, 11, 10, 11),
       child: Row(
         children: [
           Expanded(
@@ -291,49 +212,37 @@ class _FavoriteWordTile extends StatelessWidget {
                   children: [
                     Text(
                       entry.word,
-                      style: WBText.grotesk(
-                        size: 16,
-                        weight: FontWeight.w700,
-                        color: WBColors.text,
-                      ),
+                      style: WBText.grotesk(size: 18, weight: FontWeight.w700, color: WBColors.text),
                     ),
                     if (entry.ipa.isNotEmpty)
                       Text(
                         entry.ipa,
-                        style: WBText.mono(size: 11.5, color: WBColors.textA(.46)),
+                        style: WBText.mono(size: 13, color: WBColors.textA(.62)),
                       ),
                   ],
                 ),
                 if (entry.meaning.isNotEmpty) ...[
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
                     entry.meaning,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: WBText.grotesk(size: 12.5, color: WBColors.textA(.68)),
+                    style: WBText.grotesk(size: 14, color: WBColors.textA(.74)),
                   ),
                 ],
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           FavoriteBookmarkButton(
             isFavorite: true,
             wordLabel: entry.word,
-            size: 32,
+            size: 42,
             compact: true,
             onTap: onRemove,
           ),
         ],
       ),
-    );
-
-    if (onTryWord == null) return content;
-    return Pressable(
-      onTap: onTryWord,
-      pressScale: .98,
-      borderRadius: BorderRadius.circular(15),
-      child: content,
     );
   }
 }

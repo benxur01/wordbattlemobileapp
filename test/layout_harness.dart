@@ -49,7 +49,10 @@ Widget canvas(Widget screen, {double keyboardInset = 0}) {
       textDirection: TextDirection.ltr,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: WBColors.bg),
+        theme: ThemeData(
+          brightness: WBTheme.isLight ? Brightness.light : Brightness.dark,
+          scaffoldBackgroundColor: WBColors.bg,
+        ),
         home: Scaffold(
           resizeToAvoidBottomInset: false,
           body: SafeArea(

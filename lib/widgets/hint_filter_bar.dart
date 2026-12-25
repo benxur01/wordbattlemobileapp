@@ -4,12 +4,11 @@ import 'package:flutter/services.dart';
 import '../audio/sound_effects.dart';
 import '../theme.dart';
 import '../utils/hint_filter.dart';
-
 import 'primary_button.dart';
+import 'wb_controls.dart';
 
-/// Interactive practice hints filter panel featuring a horizontal A–Z starting
-/// letter strip and a segmented word-length selector with a smoothly sliding
-/// indicator pill and tactile haptic clicks.
+/// Narrows the practice hints down: a strip of letters to begin with, and a
+/// word-length selector whose pill slides to the choice.
 class HintFilterBar extends StatefulWidget {
   const HintFilterBar({
     super.key,
@@ -73,32 +72,25 @@ class _HintFilterBarState extends State<HintFilterBar> {
     final def = HintFilterHelper.normalizeLetter(widget.defaultLetter);
     final active = HintFilterHelper.normalizeLetter(widget.selectedLetter) ?? def;
     final showResetLetter = def != null && active != null && active != def;
-    final isLight = WBTheme.isLight;
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: WBColors.bgSurface,
-        border: Border.all(color: WBColors.hairline),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          // The same height with and without the way back in it.
+          constraints: const BoxConstraints(minHeight: 36),
+          child: Row(
             children: [
-              Text(
-                'FILTR · BOSHLANISH HARFI',
-                style: WBText.mono(
-                  size: 9.5,
-                  weight: FontWeight.w600,
-                  color: WBColors.textA(.52),
-                  letterSpacing: .11,
+              Expanded(
+                child: Text(
+                  'FILTR · BOSHLANISH HARFI',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.caps(color: WBColors.textA(.7)),
                 ),
               ),
-              const Spacer(),
               if (showResetLetter)
-                Pressable(
+                WBTextLink(
                   onTap: () {
                     if (_letterScroll.hasClients) {
                       _letterScroll.animateTo(
@@ -109,82 +101,65 @@ class _HintFilterBarState extends State<HintFilterBar> {
                     }
                     _selectLetter(def);
                   },
-                  pressScale: .94,
-                  borderRadius: BorderRadius.circular(8),
+                  size: 13.5,
+                  label: 'Asl harf (${def.toUpperCase()})',
                   semanticLabel: "Asl harf ${def.toUpperCase()} ga qaytarish",
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    child: Text(
-                      'Asl harf (${def.toUpperCase()})',
-                      style: WBText.grotesk(
-                        size: 11,
-                        weight: FontWeight.w600,
-                        color: WBColors.textA(.72),
-                      ),
-                    ),
-                  ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          _buildStartingLetterStrip(active: active, defaultNorm: def, isLight: isLight),
-          const SizedBox(height: 10),
-          _buildLengthSegmentedBar(isLight: isLight),
-        ],
-      ),
+        ),
+        _buildStartingLetterStrip(active: active, defaultNorm: def),
+        const SizedBox(height: 10),
+        _buildLengthSegmentedBar(),
+      ],
     );
   }
 
-  Widget _buildStartingLetterStrip({
-    required String? active,
-    required String? defaultNorm,
-    required bool isLight,
-  }) {
+  Widget _buildStartingLetterStrip({required String? active, required String? defaultNorm}) {
     final letters = _orderedLetters;
+    final tone = WBTone.teal;
     return SizedBox(
-      height: 34,
+      height: 44,
       child: ListView.separated(
         controller: _letterScroll,
         scrollDirection: Axis.horizontal,
         itemCount: letters.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        separatorBuilder: (_, _) => const SizedBox(width: 7),
         itemBuilder: (context, index) {
           final letter = letters[index];
           final selected = letter == active;
+          // The letter the word of the day leaves behind stays marked after
+          // another has been picked.
           final isWordDefault = letter == defaultNorm;
           final upper = letter.toUpperCase();
+          final edge = selected ? tone.lip : (isWordDefault ? tone.edge : WBColors.border);
 
           return Semantics(
             selected: selected,
             button: true,
             label: "$upper harfi bilan boshlanadigan maslahatlar",
-            child: Pressable(
+            child: Pressable.builder(
               onTap: () => _selectLetter(letter),
-              pressScale: .92,
-              borderRadius: BorderRadius.circular(10),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                constraints: const BoxConstraints(minWidth: 34),
-                padding: const EdgeInsets.symmetric(horizontal: 9),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? WBColors.text : WBColors.bgElevated,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: selected
-                        ? WBColors.text
-                        : (isWordDefault ? WBColors.hairlineStrong : WBColors.hairline),
-                  ),
-                ),
-                child: Text(
-                  upper,
-                  style: WBText.mono(
-                    size: 12.5,
-                    weight: selected ? FontWeight.w700 : FontWeight.w600,
-                    color: selected
-                        ? WBColors.bg
-                        : (isWordDefault ? WBColors.text : WBColors.textA(.68)),
+              builder: (context, pressed, _) => ChunkyFace(
+                face: selected ? tone.fill : WBColors.bgSurface,
+                border: selected ? null : edge,
+                lip: edge,
+                pressed: pressed,
+                radius: 13,
+                depth: 3,
+                child: SizedBox(
+                  width: 42,
+                  child: Center(
+                    child: Text(
+                      upper,
+                      style: WBText.grotesk(
+                        size: 17,
+                        weight: FontWeight.w700,
+                        color: selected
+                            ? tone.ink
+                            : (isWordDefault ? tone.text : WBColors.textA(.76)),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -195,17 +170,17 @@ class _HintFilterBarState extends State<HintFilterBar> {
     );
   }
 
-  Widget _buildLengthSegmentedBar({required bool isLight}) {
+  Widget _buildLengthSegmentedBar() {
     const filters = HintLengthFilter.values;
     final activeIndex = filters.indexOf(widget.selectedLength);
 
     return Container(
-      height: 44,
-      padding: const EdgeInsets.all(3),
+      height: 50,
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: WBColors.bgDeep,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: WBColors.hairline),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: WBColors.border, width: 2),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -222,16 +197,9 @@ class _HintFilterBarState extends State<HintFilterBar> {
                 width: segmentWidth,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: isLight ? Colors.white : WBColors.bgPressed,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: WBColors.hairlineStrong),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isLight ? .08 : .22),
-                        blurRadius: 6,
-                        offset: const Offset(0, 1.5),
-                      ),
-                    ],
+                    color: WBTheme.isLight ? Colors.white : WBColors.bgPressed,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: WBTone.teal.edge, width: 2),
                   ),
                 ),
               ),
@@ -246,36 +214,12 @@ class _HintFilterBarState extends State<HintFilterBar> {
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => _selectLength(filter),
+                          // Shrunk to fit when the phone's own text size is set
+                          // large: the bar's height is not up to it.
                           child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  filter.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: WBText.grotesk(
-                                    size: 11.5,
-                                    weight: filter == widget.selectedLength
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: filter == widget.selectedLength
-                                        ? WBColors.text
-                                        : WBColors.textA(.58),
-                                  ),
-                                ),
-                                if (filter.rangeBadge != null)
-                                  Text(
-                                    filter.rangeBadge!,
-                                    style: WBText.mono(
-                                      size: 9,
-                                      weight: FontWeight.w600,
-                                      color: filter == widget.selectedLength
-                                          ? WBColors.textA(.68)
-                                          : WBColors.textA(.42),
-                                    ),
-                                  ),
-                              ],
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: _lengthLabel(filter, active: filter == widget.selectedLength),
                             ),
                           ),
                         ),
@@ -287,6 +231,35 @@ class _HintFilterBarState extends State<HintFilterBar> {
           );
         },
       ),
+    );
+  }
+
+  Widget _lengthLabel(HintLengthFilter filter, {required bool active}) {
+    final tone = WBTone.teal;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          filter.label,
+          maxLines: 1,
+          style: WBText.grotesk(
+            size: 13.5,
+            weight: active ? FontWeight.w700 : FontWeight.w600,
+            color: active ? tone.text : WBColors.textA(.68),
+            height: 1.2,
+          ),
+        ),
+        if (filter.rangeBadge != null)
+          Text(
+            filter.rangeBadge!,
+            style: WBText.mono(
+              size: 11.5,
+              weight: FontWeight.w600,
+              color: WBColors.textA(active ? .76 : .62),
+              height: 1.2,
+            ),
+          ),
+      ],
     );
   }
 }

@@ -213,7 +213,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> with Admi
               onPressed: loading ? null : () => _ban(user),
               icon: const Icon(Icons.block, size: 16),
               label: const Text('Bloklash'),
-              style: FilledButton.styleFrom(backgroundColor: WBColors.red, foregroundColor: WBColors.text),
+              style: FilledButton.styleFrom(backgroundColor: WBTone.red.fill, foregroundColor: WBTone.red.ink),
             ),
           OutlinedButton.icon(
             onPressed: loading ? null : () => _rename(user),

@@ -7,23 +7,31 @@ import '../audio/sound_effects.dart';
 import '../theme.dart';
 import 'primary_button.dart';
 
-/// Tactile bookmark / favorite heart toggle featuring an elastic spring bounce,
-/// radial fill bloom, and subtle spark particles on activation.
+/// The heart that keeps a word: it fills in, springs and throws off a few sparks
+/// when it is turned on.
 class FavoriteBookmarkButton extends StatefulWidget {
   const FavoriteBookmarkButton({
     super.key,
     required this.isFavorite,
     required this.onTap,
     this.wordLabel,
-    this.size = 36,
+    this.size = 40,
     this.compact = false,
+    this.white = false,
   });
 
   final bool isFavorite;
   final VoidCallback? onTap;
   final String? wordLabel;
   final double size;
+
+  /// Draws nothing around the heart until it is filled — for a row that already
+  /// has an outline of its own.
   final bool compact;
+
+  /// For a card painted in a colour of its own: white whichever palette is
+  /// behind it.
+  final bool white;
 
   @override
   State<FavoriteBookmarkButton> createState() => _FavoriteBookmarkButtonState();
@@ -84,7 +92,7 @@ class _FavoriteBookmarkButtonState extends State<FavoriteBookmarkButton>
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = WBColors.red;
+    final tone = WBTone.rose;
     final wordDesc = widget.wordLabel != null && widget.wordLabel!.isNotEmpty
         ? "${widget.wordLabel} so'zini"
         : "So'zni";
@@ -100,40 +108,40 @@ class _FavoriteBookmarkButtonState extends State<FavoriteBookmarkButton>
       child: Pressable(
         onTap: _handleTap,
         pressScale: .9,
-        borderRadius: BorderRadius.circular(widget.size * 0.34),
+        borderRadius: BorderRadius.circular(widget.size * .32),
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, child) {
             final burst = _controller.isAnimating ? _controller.value : 0.0;
+            final edge = widget.isFavorite ? tone.edge : WBColors.border;
+            final heart = widget.white
+                ? tone.onWhite
+                : (widget.isFavorite ? tone.text : WBColors.textA(.68));
             return CustomPaint(
               painter: burst > 0 && burst < 1
-                  ? _BookmarkSparkPainter(progress: burst, color: activeColor)
+                  ? _BookmarkSparkPainter(progress: burst, color: tone.fill)
                   : null,
               child: Container(
                 width: widget.size,
                 height: widget.size,
                 decoration: BoxDecoration(
-                  color: widget.isFavorite
-                      ? activeColor.withValues(alpha: WBTheme.isLight ? .12 : .16)
-                      : (widget.compact ? Colors.transparent : WBColors.bgElevated),
-                  border: widget.compact && !widget.isFavorite
+                  color: widget.white
+                      ? Colors.white
+                      : widget.isFavorite
+                          ? tone.tint
+                          : (widget.compact ? Colors.transparent : WBColors.bgSurface),
+                  border: widget.white || (widget.compact && !widget.isFavorite)
                       ? null
-                      : Border.all(
-                          color: widget.isFavorite
-                              ? activeColor.withValues(alpha: .42)
-                              : WBColors.hairlineStrong,
-                        ),
-                  borderRadius: BorderRadius.circular(widget.size * 0.34),
+                      : Border.all(color: edge, width: 2),
+                  borderRadius: BorderRadius.circular(widget.size * .32),
                 ),
                 alignment: Alignment.center,
                 child: Transform.scale(
                   scale: _controller.isAnimating ? _bounceScale.value : 1.0,
                   child: Icon(
-                    widget.isFavorite
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    size: widget.size * 0.5,
-                    color: widget.isFavorite ? activeColor : WBColors.textA(.58),
+                    widget.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    size: widget.size * .54,
+                    color: heart,
                   ),
                 ),
               ),

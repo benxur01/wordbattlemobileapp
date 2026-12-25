@@ -21,13 +21,13 @@ class ProvisionalBadge extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: size * .44, vertical: size * .14),
       decoration: BoxDecoration(
-        color: WBColors.bgElevated,
-        border: Border.all(color: WBColors.hairline),
+        color: WBTone.yellow.tint,
+        border: Border.all(color: WBTone.yellow.edge),
         borderRadius: BorderRadius.circular(99),
       ),
       child: Text(
         '?',
-        style: WBText.mono(size: size, weight: FontWeight.w700, color: WBColors.amber, height: 1.2),
+        style: WBText.mono(size: size, weight: FontWeight.w700, color: WBTone.yellow.text, height: 1.2),
       ),
     );
   }

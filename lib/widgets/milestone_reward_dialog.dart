@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,8 +9,10 @@ import '../theme.dart';
 import 'animated_flame.dart';
 import 'confetti_cannon.dart';
 import 'primary_button.dart';
+import 'wb_card.dart';
+import 'wb_tiles.dart';
 
-/// Rotating volumetric sunburst light rays painted behind the milestone reward chest.
+/// Flat rays turning slowly behind the milestone's medal.
 class SunburstGlow extends StatefulWidget {
   const SunburstGlow({
     super.key,
@@ -52,7 +55,7 @@ class _SunburstGlowState extends State<SunburstGlow>
 
   @override
   Widget build(BuildContext context) {
-    final rayColor = widget.color ?? WBColors.amber;
+    final rayColor = widget.color ?? WBTone.yellow.fill;
 
     if (!widget.animate) {
       return SizedBox(
@@ -103,18 +106,9 @@ class _SunburstPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2;
     final angleStep = (2 * math.pi) / rayCount;
-    final halfRay = angleStep * 0.45;
-
-    final rayPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          color.withValues(alpha: 0.38),
-          color.withValues(alpha: 0.18),
-          Colors.transparent,
-        ],
-        stops: const [0.15, 0.65, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: radius))
-      ..style = PaintingStyle.fill;
+    // Half of every step is ray, the other half the gap to the next one.
+    final halfRay = angleStep * 0.25;
+    final rayPaint = Paint()..color = color;
 
     for (var i = 0; i < rayCount; i++) {
       final baseAngle = rotation + (i * angleStep);
@@ -175,7 +169,7 @@ class MilestoneRewardDialog extends StatefulWidget {
   /// Whether to run continuous entrance and sunburst animations.
   final bool animate;
 
-  /// Launches the [MilestoneRewardDialog] as a modal with blur backdrop.
+  /// Opens the dialog with its fanfare; it springs in over the screen.
   static Future<void> show(
     BuildContext context, {
     int milestoneDays = 7,
@@ -191,7 +185,7 @@ class MilestoneRewardDialog extends StatefulWidget {
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Yopish',
-      barrierColor: Colors.black.withValues(alpha: 0.72),
+      barrierColor: WBColors.scrim,
       transitionDuration: const Duration(milliseconds: 320),
       pageBuilder: (ctx, anim1, anim2) {
         return MilestoneRewardDialog(
@@ -240,8 +234,15 @@ class _MilestoneRewardDialogState extends State<MilestoneRewardDialog>
       ),
     );
 
-    if (widget.animate) {
-      _bounceController.repeat(reverse: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.animate && !reducedMotion(context)) {
+      if (!_bounceController.isAnimating) _bounceController.repeat(reverse: true);
+    } else {
+      _bounceController.stop();
     }
   }
 
@@ -281,7 +282,6 @@ class _MilestoneRewardDialogState extends State<MilestoneRewardDialog>
 
     return Stack(
       children: [
-        // Full screen 60 FPS Confetti Cannon Particle Emitter
         Positioned.fill(
           child: ConfettiCannon(
             key: _confettiKey,
@@ -290,281 +290,189 @@ class _MilestoneRewardDialogState extends State<MilestoneRewardDialog>
             particleCount: 60,
           ),
         ),
-
-        // Centered Celebration Card
         Center(
           child: Material(
             color: Colors.transparent,
             child: Container(
               width: 340,
-              margin: const EdgeInsets.symmetric(horizontal: 24),
+              margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
               decoration: BoxDecoration(
-                color: WBColors.bgPanel.withValues(alpha: 0.95),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: WBColors.amber.withValues(alpha: 0.45),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: WBColors.amber.withValues(alpha: 0.25),
-                    blurRadius: 36,
-                    spreadRadius: 2,
-                  ),
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    blurRadius: 28,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                color: WBColors.bgPanel,
+                borderRadius: BorderRadius.circular(28),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // 1. Rotating Sunburst Rays
-                    Positioned(
-                      top: -40,
-                      child: SunburstGlow(
-                        size: 280,
-                        animate: widget.animate,
-                        color: WBColors.amber,
+              // On top of the content, so the yellow head is outlined too.
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: WBTone.yellow.fill, width: 3),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildHead(),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(titleText, textAlign: TextAlign.center, style: WBText.title(size: 24)),
+                          const SizedBox(height: 7),
+                          Text(
+                            subtitleText,
+                            textAlign: TextAlign.center,
+                            style: WBText.grotesk(size: 14.5, color: WBColors.textA(.76), height: 1.4),
+                          ),
+                          const SizedBox(height: 16),
+                          _buildReward(
+                            icon: Icons.star_rounded,
+                            tone: WBTone.yellow,
+                            label: '+50 Reyting Balli',
+                            subtitle: 'Umumiy reytingingizga qo‘shiladi',
+                          ),
+                          const SizedBox(height: 8),
+                          _buildReward(
+                            icon: Icons.local_fire_department_rounded,
+                            tone: WBTone.orange,
+                            label: 'Olovli Profil Ramkasi',
+                            subtitle: '7 kun davomida faol unvon',
+                          ),
+                          const SizedBox(height: 8),
+                          _buildReward(
+                            icon: Icons.ac_unit_rounded,
+                            tone: WBTone.blue,
+                            label: '1x Streak Himoyasi',
+                            subtitle: 'Kutilmagan o‘tkazib yuborishdan himoya',
+                          ),
+                        ],
                       ),
                     ),
-
-                // 2. Foreground Card Content
-                SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Floating Reward Trophy/Chest
-                      AnimatedBuilder(
-                        animation: _bounceAnimation,
-                        builder: (context, child) {
-                          return Transform.translate(
-                            offset: Offset(0, widget.animate ? _bounceAnimation.value : 0.0),
-                            child: child,
-                          );
-                        },
-                        child: _buildTrophyBadge(),
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // Title
-                      Text(
-                        titleText,
-                        textAlign: TextAlign.center,
-                        style: WBText.grotesk(
-                          size: 20,
-                          weight: FontWeight.w800,
-                          color: WBColors.text,
-                          letterSpacing: -0.01,
-                        ),
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      // Subtitle
-                      Text(
-                        subtitleText,
-                        textAlign: TextAlign.center,
-                        style: WBText.grotesk(
-                          size: 12.5,
-                          weight: FontWeight.w400,
-                          color: WBColors.textA(0.8),
-                          height: 1.38,
-                        ),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      // Rewards Breakdown List
-                      _buildRewardsList(),
-
-                      const SizedBox(height: 22),
-
-                      // Claim CTA Button
-                      _buildClaimButton(context),
-                    ],
                   ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  ],
-);
-  }
-
-  Widget _buildTrophyBadge() {
-    return Container(
-      width: 76,
-      height: 76,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            WBColors.amber,
-            WBColors.flameTop,
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: WBColors.amber.withValues(alpha: 0.5),
-            blurRadius: 20,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          const Icon(
-            Icons.workspace_premium_rounded,
-            size: 44,
-            color: Colors.white,
-          ),
-          Positioned(
-            right: 12,
-            bottom: 12,
-            child: LiveStreakFlame(
-              size: 22,
-              tier: StreakFlameTier.blazing,
-              animate: widget.animate,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRewardsList() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(0.04),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: WBColors.whiteA(0.09)),
-      ),
-      child: Column(
-        children: [
-          _buildRewardRow(
-            icon: Icons.star_rounded,
-            iconColor: WBColors.amber,
-            label: '+50 Reyting Balli',
-            subtitle: 'Umumiy reytingingizga qo‘shiladi',
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Divider(height: 1, color: Colors.white12),
-          ),
-          _buildRewardRow(
-            icon: Icons.local_fire_department_rounded,
-            iconColor: WBColors.flameTop,
-            label: 'Olovli Profil Ramkasi',
-            subtitle: '7 kun davomida faol unvon',
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Divider(height: 1, color: Colors.white12),
-          ),
-          _buildRewardRow(
-            icon: Icons.ac_unit_rounded,
-            iconColor: WBColors.tealText,
-            label: '1x Streak Himoyasi',
-            subtitle: 'Kutilmagan o‘tkazib yuborishdan himoya',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRewardRow({
-    required IconData icon,
-    required Color iconColor,
-    required String label,
-    required String subtitle,
-  }) {
-    return Row(
-      children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, size: 18, color: iconColor),
-        ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: WBText.grotesk(
-                  size: 13,
-                  weight: FontWeight.w700,
-                  color: WBColors.text,
-                ),
+                  Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 20), child: _buildClaimButton()),
+                ],
               ),
-              const SizedBox(height: 1),
-              Text(
-                subtitle,
-                style: WBText.grotesk(
-                  size: 10.5,
-                  weight: FontWeight.w400,
-                  color: WBColors.textA(0.65),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildClaimButton(BuildContext context) {
-    return Pressable(
-      onTap: _claimed ? null : _handleClaim,
-      pressScale: 0.96,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: _claimed
-                ? [WBColors.green, const Color(0xFF0B7A42)]
-                : [WBColors.amber, WBColors.flameTop],
-          ),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: (_claimed ? WBColors.green : WBColors.amber).withValues(alpha: 0.45),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+  /// The medal in front of its rays, across the top of the card.
+  Widget _buildHead() {
+    final tone = WBTone.yellow;
+    return Container(
+      height: 148,
+      width: double.infinity,
+      color: tone.fill,
+      child: Stack(
         alignment: Alignment.center,
-        child: Text(
-          _claimed ? 'MUKOFOT QABUL QILINDI!' : 'QABUL QILISH',
-          style: WBText.grotesk(
-            size: 14,
-            weight: FontWeight.w800,
-            color: _claimed ? Colors.white : Colors.black87,
-            letterSpacing: 0.04,
+        children: [
+          Positioned(
+            left: -60,
+            right: -60,
+            top: -160,
+            bottom: -160,
+            child: FittedBox(
+              fit: BoxFit.cover,
+              child: SunburstGlow(
+                size: 460,
+                animate: widget.animate && !reducedMotion(context),
+                color: Colors.white.withValues(alpha: .34),
+              ),
+            ),
           ),
+          AnimatedBuilder(
+            animation: _bounceAnimation,
+            builder: (context, child) =>
+                Transform.translate(offset: Offset(0, _bounceAnimation.value + 4), child: child),
+            child: SizedBox(
+              width: 112,
+              height: 104,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Transform.rotate(
+                    angle: -.07,
+                    child: WBIconTile(icon: Icons.workspace_premium_rounded, tone: WBTone.orange, size: 92),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      alignment: Alignment.center,
+                      child: LiveStreakFlame(
+                        size: 21,
+                        tier: StreakFlameTier.blazing,
+                        animate: widget.animate,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReward({
+    required IconData icon,
+    required WBTone tone,
+    required String label,
+    required String subtitle,
+  }) {
+    return WBCard(
+      tone: tone,
+      radius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      child: Row(
+        children: [
+          WBIconTile(icon: icon, tone: tone, size: 38),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: WBText.grotesk(size: 15, weight: FontWeight.w700, height: 1.25)),
+                Text(
+                  subtitle,
+                  style: WBText.grotesk(size: 12.5, height: 1.3, color: WBColors.textA(.72)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildClaimButton() {
+    const height = 56.0;
+    if (!_claimed) {
+      return WBButton(onTap: _handleClaim, tone: WBTone.green, label: 'QABUL QILISH', height: height);
+    }
+    // Lies flat in the button's place until the dialog closes itself.
+    final tone = WBTone.green;
+    return Container(
+      height: height,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: tone.tint,
+        border: Border.all(color: tone.edge, width: 2),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          'MUKOFOT QABUL QILINDI!',
+          style: WBText.grotesk(size: 16, weight: FontWeight.w700, color: tone.text),
         ),
       ),
     );

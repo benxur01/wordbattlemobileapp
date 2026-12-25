@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,6 +7,9 @@ import '../audio/sound_effects.dart';
 import '../theme.dart';
 import '../utils/word_definition_service.dart';
 import 'primary_button.dart';
+import 'wb_card.dart';
+import 'wb_sheet.dart';
+import 'wb_tiles.dart';
 
 /// Modal bottom sheet displaying dictionary definition, word class, syllables,
 /// and usage examples for a word played in a duel or viewed in the app.
@@ -28,7 +31,8 @@ class WordDefinitionSheet extends StatefulWidget {
   final String? syllables;
   final String? ipa;
 
-  /// Opens [WordDefinitionSheet] as a frosted glass spring modal sheet.
+  /// Opens the sheet, with whatever is not given looked up in the built-in
+  /// dictionary.
   static Future<void> show(
     BuildContext context, {
     required String word,
@@ -47,7 +51,7 @@ class WordDefinitionSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.55),
+      barrierColor: WBColors.scrim,
       builder: (context) => WordDefinitionSheet(
         word: word,
         meaning: meaning ?? def.meaning,
@@ -120,387 +124,96 @@ class _WordDefinitionSheetState extends State<WordDefinitionSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final maxH = media.size.height * 0.85;
-
     final wordUpper = _normalizedWord;
     final def = WordDefinitionService.getDefinition(wordUpper);
-    final effectiveMeaning = widget.meaning ?? def.meaning;
-    final effectivePartOfSpeech = widget.partOfSpeech ?? def.partOfSpeech;
-    final effectiveExample = widget.example ?? def.example;
-    final effectiveSyllables = widget.syllables ?? def.syllables;
-    final effectiveIpa = widget.ipa ?? def.ipa;
 
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          constraints: BoxConstraints(maxHeight: maxH),
-          decoration: BoxDecoration(
-            color: const Color(0xFF131722).withValues(alpha: 0.94),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(
-              color: WBColors.whiteA(.12),
-              width: 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
-                blurRadius: 36,
-                offset: const Offset(0, -8),
-              ),
-            ],
-          ),
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 420, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+        child: WBSheet(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Grab Handle
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 8),
-                child: Container(
-                  width: 38,
-                  height: 4.5,
-                  decoration: BoxDecoration(
-                    color: WBColors.whiteA(.24),
-                    borderRadius: BorderRadius.circular(3),
+              Row(
+                children: [
+                  WBPill(
+                    label: "SO'Z IZOHI",
+                    tone: WBTone.teal,
+                    icon: Icons.menu_book_rounded,
+                    size: 13,
+                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
                   ),
-                ),
+                  const Spacer(),
+                  WBButton.quiet(
+                    onTap: () => Navigator.of(context).pop(),
+                    width: 44,
+                    height: 44,
+                    radius: 14,
+                    padding: EdgeInsets.zero,
+                    semanticLabel: 'Yopish',
+                    child: Text('✕', style: TextStyle(fontSize: 16, height: 1, color: WBColors.text)),
+                  ),
+                ],
               ),
-
-              // Top Bar with Tag and Close button
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 6),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: WBColors.accentA(.14),
-                        border: Border.all(color: WBColors.accentA(.32)),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.menu_book_rounded, size: 13, color: WBColors.accent),
-                          const SizedBox(width: 5),
-                          Text(
-                            "SO'Z IZOHI",
-                            style: WBText.mono(
-                              size: 10.5,
-                              weight: FontWeight.w700,
-                              color: WBColors.accent,
-                              letterSpacing: .12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    Pressable(
-                      onTap: () => Navigator.of(context).pop(),
-                      pressScale: .92,
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: WBColors.whiteA(.06),
-                          border: Border.all(color: WBColors.whiteA(.12)),
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '✕',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: WBColors.textA(.65),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Scrollable Body
+              const SizedBox(height: 12),
               Flexible(
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(22, 10, 22, 24),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Word Header & Badges Card
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: WBColors.whiteA(.045),
-                          border: Border.all(color: WBColors.whiteA(.09)),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        wordUpper,
-                                        style: WBText.grotesk(
-                                          size: 28,
-                                          weight: FontWeight.w800,
-                                          letterSpacing: .5,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        effectiveSyllables,
-                                        style: WBText.mono(
-                                          size: 13,
-                                          weight: FontWeight.w500,
-                                          color: WBColors.accent,
-                                          letterSpacing: .3,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Pressable(
-                                  onTap: _copyWord,
-                                  pressScale: .94,
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: _copied ? WBColors.greenA(.2) : WBColors.whiteA(.07),
-                                      border: Border.all(
-                                        color: _copied ? WBColors.greenA(.4) : WBColors.whiteA(.12),
-                                      ),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          _copied ? Icons.check_rounded : Icons.copy_rounded,
-                                          size: 13,
-                                          color: _copied ? WBColors.green : WBColors.textA(.75),
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          _copied ? 'Nusxa olindi' : 'Nusxa',
-                                          style: WBText.grotesk(
-                                            size: 11.5,
-                                            weight: FontWeight.w600,
-                                            color: _copied ? WBColors.green : WBColors.textA(.75),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-
-                            // Badges Row
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                _buildBadge(
-                                  label: effectivePartOfSpeech,
-                                  color: WBColors.indigoText,
-                                  bgColor: WBColors.indigoA(.18),
-                                  borderColor: WBColors.indigoA(.35),
-                                ),
-                                _buildBadge(
-                                  label: '${wordUpper.length} harf',
-                                  color: WBColors.textA(.8),
-                                  bgColor: WBColors.whiteA(.06),
-                                  borderColor: WBColors.whiteA(.12),
-                                ),
-                                _buildBadge(
-                                  label: '+$_wordScore ball',
-                                  color: WBColors.green,
-                                  bgColor: WBColors.greenA(.14),
-                                  borderColor: WBColors.greenA(.3),
-                                ),
-                                if (effectiveIpa != null && effectiveIpa.isNotEmpty)
-                                  _buildBadge(
-                                    label: effectiveIpa,
-                                    color: WBColors.textA(.65),
-                                    bgColor: WBColors.whiteA(.05),
-                                    borderColor: WBColors.whiteA(.1),
-                                  ),
-                              ],
-                            ),
-                          ],
+                      _buildWordCard(
+                        word: wordUpper,
+                        syllables: widget.syllables ?? def.syllables,
+                        facts: [
+                          widget.partOfSpeech ?? def.partOfSpeech,
+                          '${wordUpper.length} harf',
+                          '+$_wordScore ball',
+                          if ((widget.ipa ?? def.ipa) case final ipa? when ipa.isNotEmpty) ipa,
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _Section(
+                        icon: Icons.lightbulb_rounded,
+                        tone: WBTone.yellow,
+                        title: "MA'NOSI",
+                        child: Text(
+                          widget.meaning ?? def.meaning,
+                          style: WBText.grotesk(size: 16, height: 1.5, weight: FontWeight.w500),
                         ),
                       ),
-
-                      const SizedBox(height: 16),
-
-                      // Meaning Card
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: WBColors.whiteA(.04),
-                          border: Border.all(color: WBColors.whiteA(.08)),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.info_outline_rounded, size: 14, color: WBColors.accent),
-                                const SizedBox(width: 7),
-                                Text(
-                                  "MA'NOSI",
-                                  style: WBText.mono(
-                                    size: 11,
-                                    weight: FontWeight.w600,
-                                    color: WBColors.textA(.5),
-                                    letterSpacing: .12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              effectiveMeaning,
-                              style: WBText.grotesk(
-                                size: 15,
-                                height: 1.55,
-                                weight: FontWeight.w400,
-                                color: WBColors.textA(.92),
-                              ),
-                            ),
-                          ],
+                      const SizedBox(height: 10),
+                      _Section(
+                        icon: Icons.format_quote_rounded,
+                        tone: WBTone.purple,
+                        title: "MISOL VA QO'LLANISHI",
+                        child: Text(
+                          widget.example ?? def.example,
+                          style: WBText.grotesk(
+                            size: 15.5,
+                            height: 1.5,
+                            color: WBColors.textA(.8),
+                          ).copyWith(fontStyle: FontStyle.italic),
                         ),
                       ),
-
-                      const SizedBox(height: 14),
-
-                      // Example Sentence Card
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: WBColors.whiteA(.035),
-                          border: Border.all(color: WBColors.whiteA(.07)),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.format_quote_rounded, size: 15, color: WBColors.green),
-                                const SizedBox(width: 6),
-                                Text(
-                                  "MISOL VA QO'LLANISHI",
-                                  style: WBText.mono(
-                                    size: 11,
-                                    weight: FontWeight.w600,
-                                    color: WBColors.textA(.5),
-                                    letterSpacing: .12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 9),
-                            Text(
-                              effectiveExample,
-                              style: WBText.grotesk(
-                                size: 14,
-                                height: 1.5,
-                                color: WBColors.textA(.75),
-                              ).copyWith(fontStyle: FontStyle.italic),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 14),
-
-                      // Word Statistics Bar
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: WBColors.whiteA(.025),
-                          border: Border.all(color: WBColors.whiteA(.06)),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            _buildMiniStat(
-                              label: 'Bosh / Oxir',
-                              value: '${wordUpper[0]} → ${wordUpper[wordUpper.length - 1]}',
-                            ),
-                            Container(width: 1, height: 26, color: WBColors.whiteA(.08)),
-                            _buildMiniStat(
-                              label: 'Unlilar',
-                              value: '$_vowelCount ta',
-                            ),
-                            Container(width: 1, height: 26, color: WBColors.whiteA(.08)),
-                            _buildMiniStat(
-                              label: 'Undoshlar',
-                              value: '$_consonantCount ta',
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 22),
-
-                      // Action Button
-                      Pressable(
-                        onTap: () {
-                          SoundEffects.instance.playTap();
-                          Navigator.of(context).pop();
-                        },
-                        pressScale: .98,
-                        child: Container(
-                          width: double.infinity,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            gradient: wbAccentGradient,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: WBColors.accentA(.2),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Tushunarli',
-                            style: WBText.grotesk(
-                              size: 16,
-                              weight: FontWeight.w700,
-                              color: WBColors.accentInk,
-                            ),
-                          ),
-                        ),
-                      ),
+                      const SizedBox(height: 10),
+                      _buildStats(wordUpper),
                     ],
                   ),
                 ),
               ),
+              const SizedBox(height: 14),
+              WBButton(
+                onTap: () {
+                  SoundEffects.instance.playTap();
+                  Navigator.of(context).pop();
+                },
+                tone: WBTone.green,
+                label: 'Tushunarli',
+              ),
             ],
           ),
         ),
@@ -508,48 +221,143 @@ class _WordDefinitionSheetState extends State<WordDefinitionSheet> {
     );
   }
 
-  Widget _buildBadge({
-    required String label,
-    required Color color,
-    required Color bgColor,
-    required Color borderColor,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-      decoration: BoxDecoration(
-        color: bgColor,
-        border: Border.all(color: borderColor),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Text(
-        label,
-        style: WBText.mono(
-          size: 11,
-          weight: FontWeight.w600,
-          color: color,
-        ),
+  Widget _buildWordCard({required String word, required String syllables, required List<String> facts}) {
+    final tone = WBTone.teal;
+    return WBCard(
+      tone: tone,
+      solid: true,
+      radius: 24,
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(word, style: WBText.title(size: 34, color: tone.ink)),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      syllables,
+                      style: WBText.grotesk(size: 15.5, weight: FontWeight.w600, color: tone.ink),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              WBButton.white(
+                onTap: _copyWord,
+                tone: tone,
+                icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
+                label: _copied ? 'Nusxa olindi' : 'Nusxa',
+                width: null,
+                height: 42,
+                radius: 14,
+                fontSize: 13.5,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final fact in facts)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .42),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    fact,
+                    style: WBText.grotesk(size: 13, weight: FontWeight.w700, color: tone.ink),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildMiniStat({required String label, required String value}) {
+  Widget _buildStats(String word) {
+    return WBCard(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: _Stat(
+              label: 'Bosh / Oxir',
+              value: '${word[0]} → ${word[word.length - 1]}',
+              tone: WBTone.blue,
+            ),
+          ),
+          Expanded(child: _Stat(label: 'Unlilar', value: '$_vowelCount ta', tone: WBTone.rose)),
+          Expanded(child: _Stat(label: 'Undoshlar', value: '$_consonantCount ta', tone: WBTone.orange)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.icon, required this.tone, required this.title, required this.child});
+
+  final IconData icon;
+  final WBTone tone;
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return WBCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              WBIconTile(icon: icon, tone: tone, size: 30),
+              const SizedBox(width: 10),
+              Expanded(child: Text(title, style: WBText.caps(color: tone.text))),
+            ],
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.label, required this.value, required this.tone});
+
+  final String label;
+  final String value;
+  final WBTone tone;
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(
-          value,
-          style: WBText.mono(
-            size: 13.5,
-            weight: FontWeight.w700,
-            color: WBColors.text,
-          ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, style: WBText.mono(size: 17, weight: FontWeight.w700, color: tone.text)),
         ),
         const SizedBox(height: 2),
         Text(
           label,
-          style: WBText.grotesk(
-            size: 10.5,
-            color: WBColors.textA(.45),
-          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: WBText.grotesk(size: 13, weight: FontWeight.w500, color: WBColors.textA(.68)),
         ),
       ],
     );

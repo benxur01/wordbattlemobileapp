@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,12 +6,15 @@ import '../theme.dart';
 import 'animated_flame.dart';
 import 'milestone_reward_dialog.dart';
 import 'primary_button.dart';
+import 'wb_card.dart';
+import 'wb_controls.dart';
+import 'wb_sheet.dart';
+import 'wb_tiles.dart';
 
 export 'milestone_reward_dialog.dart';
 
-/// Interactive modal sheet and gamification view displaying the player's
-/// daily streak fire, 7-day milestone progression nodes, reward chest,
-/// and streak freeze status.
+/// The streak in full: the flame and the number, how far into the week it has
+/// got, the chest at the end of it, and whether a missed day is covered.
 class StreakMilestoneTracker extends StatefulWidget {
   const StreakMilestoneTracker({
     super.key,
@@ -34,7 +36,7 @@ class StreakMilestoneTracker extends StatefulWidget {
   /// Callback when the sheet is closed.
   final VoidCallback? onClose;
 
-  /// Displays the [StreakMilestoneTracker] as a frosted glass bottom modal sheet.
+  /// Opens the tracker as a bottom sheet.
   static Future<void> show(
     BuildContext context, {
     required int streakDays,
@@ -48,7 +50,7 @@ class StreakMilestoneTracker extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
+      barrierColor: WBColors.scrim,
       builder: (ctx) => StreakMilestoneTracker(
         streakDays: streakDays,
         hasFreeze: hasFreeze,
@@ -66,7 +68,6 @@ class _StreakMilestoneTrackerState extends State<StreakMilestoneTracker>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulseController;
   late final Animation<double> _pulseScale;
-  late final Animation<double> _glowPulse;
   bool _claimed = false;
 
   static const List<String> _dayNames = [
@@ -85,15 +86,21 @@ class _StreakMilestoneTrackerState extends State<StreakMilestoneTracker>
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1600),
-    )..repeat(reverse: true);
+    );
 
     _pulseScale = Tween<double>(begin: 0.96, end: 1.04).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOutSine),
     );
+  }
 
-    _glowPulse = Tween<double>(begin: 0.35, end: 0.85).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOutSine),
-    );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reducedMotion(context)) {
+      _pulseController.stop();
+    } else if (!_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -134,7 +141,6 @@ class _StreakMilestoneTrackerState extends State<StreakMilestoneTracker>
     });
     widget.onClaim?.call();
 
-    // Trigger celebration dialog with sunburst glow, fanfare, and confetti
     MilestoneRewardDialog.show(
       context,
       milestoneDays: widget.streakDays == 0 ? 7 : widget.streakDays,
@@ -143,72 +149,38 @@ class _StreakMilestoneTrackerState extends State<StreakMilestoneTracker>
 
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final maxHeight = mq.size.height * 0.88;
-
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          decoration: BoxDecoration(
-            color: WBColors.bgPanel.withValues(alpha: 0.94),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(color: WBColors.whiteA(0.12)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
-                blurRadius: 32,
-                offset: const Offset(0, -8),
-              ),
-            ],
-          ),
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 420, maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+        child: WBSheet(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
           child: SafeArea(
             top: false,
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: const EdgeInsets.only(bottom: 18),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Drag Handle
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4.5,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      decoration: BoxDecoration(
-                        color: WBColors.whiteA(0.24),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ),
-
-                  // Hero Flame & Streak Count
-                  _buildHeroSection(),
-
-                  const SizedBox(height: 22),
-
-                  // 7-Day Nodes Track
-                  _buildMilestoneNodesTrack(),
-
-                  const SizedBox(height: 20),
-
-                  // Milestone Reward Card
-                  _buildMilestoneChestCard(),
-
+                  _buildHero(),
+                  const SizedBox(height: 12),
+                  _buildWeek(),
+                  const SizedBox(height: 12),
+                  _buildChest(),
+                  const SizedBox(height: 12),
+                  _buildFreeze(),
                   const SizedBox(height: 16),
-
-                  // Streak Freeze (Saver) Card
-                  _buildFreezeCard(),
-
-                  const SizedBox(height: 22),
-
-                  // Close Button
-                  _buildCloseButton(context),
-
-                  const SizedBox(height: 8),
+                  WBButton.quiet(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      SoundEffects.instance.playTap();
+                      widget.onClose != null ? widget.onClose!() : Navigator.of(context).pop();
+                    },
+                    label: 'TUSHUNARLI',
+                    height: 54,
+                  ),
                 ],
               ),
             ),
@@ -218,425 +190,242 @@ class _StreakMilestoneTrackerState extends State<StreakMilestoneTracker>
     );
   }
 
-  Widget _buildHeroSection() {
-    return AnimatedBuilder(
-      animation: _pulseController,
-      builder: (context, _) {
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                _tier.primaryColor.withValues(alpha: 0.16 * _glowPulse.value),
-                WBColors.whiteA(0.02),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: _tier.primaryColor.withValues(alpha: 0.28 * _glowPulse.value),
-            ),
-          ),
-          child: Column(
-            children: [
-              // Flame Tier Badge
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _tier.primaryColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: _tier.primaryColor.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.local_fire_department_rounded,
-                      size: 14,
-                      color: _tier.primaryColor,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _tier == StreakFlameTier.blazing
-                          ? 'ALANGALI SERIYA'
-                          : (_tier == StreakFlameTier.vibrant
-                              ? 'QIZG‘IN SERIYA'
-                              : 'YANGI SERIYA'),
-                      style: WBText.mono(
-                        size: 10.5,
-                        weight: FontWeight.w700,
-                        color: _tier.primaryColor,
-                        letterSpacing: 0.05,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Animated Living Flame
-              Transform.scale(
-                scale: _pulseScale.value,
-                child: LiveStreakFlame(
-                  size: 68,
-                  tier: _tier,
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // Streak Count
-              Text(
-                '${widget.streakDays}',
-                style: WBText.grotesk(
-                  size: 42,
-                  weight: FontWeight.w800,
-                  color: WBColors.text,
-                  letterSpacing: -0.02,
-                ),
-              ),
-              Text(
-                'KUNLIK SERIYA',
-                style: WBText.mono(
-                  size: 12,
-                  weight: FontWeight.w600,
-                  color: WBColors.textA(0.65),
-                  letterSpacing: 0.08,
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              // Motivational text
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  _motivationalQuote,
-                  textAlign: TextAlign.center,
-                  style: WBText.grotesk(
-                    size: 13,
-                    weight: FontWeight.w400,
-                    color: WBColors.textA(0.85),
-                    height: 1.35,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildMilestoneNodesTrack() {
-    final completed = _cycleCompleted;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(0.04),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: WBColors.whiteA(0.08)),
-      ),
+  Widget _buildHero() {
+    final tone = WBTone.orange;
+    return WBCard(
+      tone: tone,
+      solid: true,
+      radius: 24,
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '7 KUNLIK MARRA',
-                style: WBText.mono(
-                  size: 11,
-                  weight: FontWeight.w700,
-                  color: WBColors.textA(0.6),
-                  letterSpacing: 0.06,
+              // An orange flame needs a plate of its own on an orange card.
+              Transform.rotate(
+                angle: -.07,
+                child: Container(
+                  width: 104,
+                  height: 104,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border(bottom: BorderSide(color: tone.lip, width: 6)),
+                  ),
+                  alignment: Alignment.center,
+                  child: ScaleTransition(
+                    scale: _pulseScale,
+                    child: LiveStreakFlame(size: 56, tier: _tier),
+                  ),
                 ),
               ),
-              Text(
-                '$completed / 7 kun',
-                style: WBText.mono(
-                  size: 12,
-                  weight: FontWeight.w700,
-                  color: WBColors.amber,
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _tier == StreakFlameTier.blazing
+                              ? 'ALANGALI SERIYA'
+                              : (_tier == StreakFlameTier.vibrant ? 'QIZG‘IN SERIYA' : 'YANGI SERIYA'),
+                          style: WBText.caps(color: tone.onWhite),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${widget.streakDays}',
+                        style: WBText.title(size: 56, color: tone.ink).copyWith(height: 1.05),
+                      ),
+                    ),
+                    Text('KUNLIK SERIYA', style: WBText.caps(size: 14, color: tone.ink)),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-
-          // 7 visual nodes connected by lines
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(7, (index) {
-              final dayNum = index + 1;
-              final isDone = dayNum <= completed;
-              final isToday = dayNum == (widget.streakDays == 0 ? 1 : completed);
-              final isMilestoneDay = dayNum == 7;
-
-              return Expanded(
-                child: Row(
-                  children: [
-                    // Node
-                    _buildDayNode(
-                      dayIndex: index,
-                      dayNum: dayNum,
-                      dayName: _dayNames[index],
-                      isDone: isDone,
-                      isToday: isToday,
-                      isMilestone: isMilestoneDay,
-                    ),
-
-                    // Connector line between nodes (if not last)
-                    if (index < 6)
-                      Expanded(
-                        child: Container(
-                          height: 2.5,
-                          color: isDone && (dayNum < completed || completed == 7)
-                              ? WBColors.amber
-                              : WBColors.whiteA(0.12),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            }),
+          const SizedBox(height: 14),
+          Text(
+            _motivationalQuote,
+            textAlign: TextAlign.center,
+            style: WBText.grotesk(size: 15, weight: FontWeight.w600, color: tone.ink, height: 1.35),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildDayNode({
-    required int dayIndex,
-    required int dayNum,
-    required String dayName,
-    required bool isDone,
-    required bool isToday,
-    required bool isMilestone,
-  }) {
-    Color nodeBg;
-    Color nodeBorder;
-    Widget icon;
+  Widget _buildWeek() {
+    final completed = _cycleCompleted;
+    const node = 38.0;
 
-    if (isDone) {
-      nodeBg = WBColors.amber.withValues(alpha: 0.22);
-      nodeBorder = WBColors.amber;
-      icon = isMilestone
-          ? const Icon(Icons.workspace_premium_rounded, size: 16, color: Colors.amber)
-          : const Icon(Icons.check_rounded, size: 16, color: Colors.amber);
-    } else if (isToday) {
-      nodeBg = WBColors.flameTop.withValues(alpha: 0.16);
-      nodeBorder = WBColors.flameTop;
-      icon = const LiveStreakFlame(size: 16, tier: StreakFlameTier.gentle);
-    } else {
-      nodeBg = WBColors.whiteA(0.04);
-      nodeBorder = WBColors.whiteA(0.12);
-      icon = isMilestone
-          ? Icon(Icons.lock_rounded, size: 14, color: WBColors.textA(0.35))
-          : Text(
-              '$dayNum',
-              style: WBText.mono(
-                size: 11,
-                weight: FontWeight.w600,
-                color: WBColors.textA(0.4),
+    return WBCard(
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 13),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                Expanded(child: Text('7 KUNLIK MARRA', style: WBText.caps(color: WBColors.textA(.7)))),
+                const SizedBox(width: 8),
+                Text(
+                  '$completed / 7 kun',
+                  style: WBText.grotesk(size: 14.5, weight: FontWeight.w700, color: WBTone.orange.text),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Stack(
+            children: [
+              // The road the days stand on, from the middle of the first to the
+              // middle of the last.
+              Positioned.fill(
+                bottom: null,
+                child: SizedBox(
+                  height: node,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final step = constraints.maxWidth / 7;
+                      Widget road(int days, Color color) => Positioned(
+                            left: step / 2,
+                            top: node / 2 - 4,
+                            width: step * (days - 1),
+                            height: 8,
+                            child: ColoredBox(color: color),
+                          );
+                      return Stack(
+                        children: [
+                          road(7, WBColors.border),
+                          if (completed > 1) road(completed, WBTone.orange.fill),
+                        ],
+                      );
+                    },
+                  ),
+                ),
               ),
-            );
+              Row(
+                children: [
+                  for (final (i, name) in _dayNames.indexed)
+                    Expanded(child: _buildDay(day: i + 1, name: name, completed: completed, size: node)),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDay({required int day, required String name, required int completed, required double size}) {
+    final done = day <= completed;
+    final today = day == (widget.streakDays == 0 ? 1 : completed);
+    final milestone = day == 7;
+
+    final Widget node;
+    if (done) {
+      final tone = milestone ? WBTone.yellow : WBTone.orange;
+      node = WBIconTile(
+        icon: milestone ? Icons.workspace_premium_rounded : Icons.check_rounded,
+        tone: tone,
+        size: size,
+        radius: size / 2,
+      );
+    } else {
+      node = Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: today ? WBTone.orange.tint : WBColors.bgElevated,
+          border: Border.all(color: today ? WBTone.orange.edge : WBColors.border, width: 2),
+        ),
+        alignment: Alignment.center,
+        child: today
+            ? const LiveStreakFlame(size: 17, tier: StreakFlameTier.gentle)
+            : milestone
+                ? Icon(Icons.lock_rounded, size: 18, color: WBColors.textA(.6))
+                : Text(
+                    '$day',
+                    style: WBText.grotesk(size: 14.5, weight: FontWeight.w700, color: WBColors.textA(.6)),
+                  ),
+      );
     }
 
     return Column(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: nodeBg,
-            border: Border.all(
-              color: nodeBorder,
-              width: isToday || isDone ? 1.8 : 1.0,
-            ),
-            boxShadow: isDone || isToday
-                ? [
-                    BoxShadow(
-                      color: (isDone ? WBColors.amber : WBColors.flameTop)
-                          .withValues(alpha: 0.35),
-                      blurRadius: 8,
-                      spreadRadius: 1,
-                    ),
-                  ]
-                : null,
-          ),
-          alignment: Alignment.center,
-          child: icon,
-        ),
+        node,
         const SizedBox(height: 6),
         Text(
-          dayName,
-          style: WBText.mono(
-            size: 9.5,
-            weight: isDone || isToday ? FontWeight.w700 : FontWeight.w500,
-            color: isDone || isToday ? WBColors.text : WBColors.textA(0.45),
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.clip,
+          softWrap: false,
+          style: WBText.grotesk(
+            size: 12.5,
+            weight: done || today ? FontWeight.w700 : FontWeight.w500,
+            color: done || today ? WBColors.text : WBColors.textA(.62),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildMilestoneChestCard() {
+  Widget _buildChest() {
     final completed = _cycleCompleted;
-    final progress = (completed / 7.0).clamp(0.0, 1.0);
+    final tone = WBTone.yellow;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            WBColors.amber.withValues(alpha: 0.14),
-            WBColors.flameBottom.withValues(alpha: 0.08),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: _isMilestoneReady
-              ? WBColors.amber.withValues(alpha: 0.6)
-              : WBColors.amber.withValues(alpha: 0.25),
-          width: _isMilestoneReady ? 1.8 : 1.0,
-        ),
-      ),
+    return WBCard(
+      tone: tone,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: WBColors.amber.withValues(alpha: 0.18),
-                  border: Border.all(color: WBColors.amber.withValues(alpha: 0.45)),
-                ),
-                child: Icon(
-                  Icons.military_tech_rounded,
-                  size: 26,
-                  color: WBColors.amber,
-                ),
-              ),
-              const SizedBox(width: 12),
+              WBIconTile(icon: Icons.military_tech_rounded, tone: tone, size: 52),
+              const SizedBox(width: 13),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       '7 Kunlik Chempion Sandig‘i',
-                      style: WBText.grotesk(
-                        size: 15,
-                        weight: FontWeight.w700,
-                        color: WBColors.text,
-                      ),
+                      style: WBText.grotesk(size: 17, weight: FontWeight.w700, height: 1.25),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '+50 Reyting • Olovli Profil • Himoya',
-                      style: WBText.grotesk(
-                        size: 11.5,
-                        weight: FontWeight.w400,
-                        color: WBColors.textA(0.7),
-                      ),
+                      style: WBText.grotesk(size: 13.5, color: WBColors.textA(.76)),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-
           const SizedBox(height: 14),
-
-          // Linear progress bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: Container(
-              height: 6,
-              width: double.infinity,
-              color: WBColors.whiteA(0.08),
-              child: FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: progress,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [WBColors.amber, WBColors.flameTop],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
+          WBProgressBar(value: completed / 7, tone: tone, track: tone.edge.withValues(alpha: .5)),
           const SizedBox(height: 14),
-
-          // Claim or Status Button
           if (_isMilestoneReady)
-            Pressable(
-              onTap: _handleClaim,
-              pressScale: 0.97,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [WBColors.amber, WBColors.flameTop],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: WBColors.amber.withValues(alpha: 0.45),
-                      blurRadius: 14,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  'MUKOFOTNI OLISH',
-                  style: WBText.grotesk(
-                    size: 13.5,
-                    weight: FontWeight.w800,
-                    color: Colors.black87,
-                    letterSpacing: 0.04,
-                  ),
-                ),
-              ),
-            )
+            WBButton(onTap: _handleClaim, tone: WBTone.green, label: 'MUKOFOTNI OLISH')
           else
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(0.05),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: WBColors.whiteA(0.08)),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                _claimed
-                    ? 'Mukofot qabul qilindi'
-                    : 'Yana ${7 - completed} kunlik seriya kerak',
-                style: WBText.grotesk(
-                  size: 12,
-                  weight: FontWeight.w600,
-                  color: _claimed ? WBColors.green : WBColors.textA(0.65),
-                ),
+            Text(
+              _claimed ? 'Mukofot qabul qilindi' : 'Yana ${7 - completed} kunlik seriya kerak',
+              textAlign: TextAlign.center,
+              style: WBText.grotesk(
+                size: 15,
+                weight: FontWeight.w700,
+                color: _claimed ? WBTone.green.text : tone.text,
               ),
             ),
         ],
@@ -644,113 +433,36 @@ class _StreakMilestoneTrackerState extends State<StreakMilestoneTracker>
     );
   }
 
-  Widget _buildFreezeCard() {
-    return Container(
+  Widget _buildFreeze() {
+    final tone = widget.hasFreeze ? WBTone.blue : null;
+    return WBCard(
+      tone: tone,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: widget.hasFreeze
-            ? WBColors.teal.withValues(alpha: 0.12)
-            : WBColors.whiteA(0.03),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: widget.hasFreeze
-              ? WBColors.teal.withValues(alpha: 0.35)
-              : WBColors.whiteA(0.08),
-        ),
-      ),
       child: Row(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: widget.hasFreeze
-                  ? WBColors.teal.withValues(alpha: 0.2)
-                  : WBColors.whiteA(0.06),
-            ),
-            child: Icon(
-              Icons.ac_unit_rounded,
-              size: 20,
-              color: widget.hasFreeze ? WBColors.tealText : WBColors.textA(0.4),
-            ),
-          ),
-          const SizedBox(width: 12),
+          WBIconTile(icon: Icons.ac_unit_rounded, tone: tone ?? WBTone.silver, size: 44),
+          const SizedBox(width: 13),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Streak Muzlatgich (Himoya)',
-                  style: WBText.grotesk(
-                    size: 13,
-                    weight: FontWeight.w600,
-                    color: WBColors.text,
-                  ),
+                  style: WBText.grotesk(size: 15.5, weight: FontWeight.w700, height: 1.25),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   widget.hasFreeze
                       ? 'Faol: seriyangiz 1 kun o‘tkazib yuborilsa ham saqlanadi.'
                       : 'O‘tkazib yuborilgan kunlarda seriyani saqlab qoladi.',
-                  style: WBText.grotesk(
-                    size: 11,
-                    weight: FontWeight.w400,
-                    color: WBColors.textA(0.65),
-                  ),
+                  style: WBText.grotesk(size: 13, height: 1.35, color: WBColors.textA(.72)),
                 ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: widget.hasFreeze
-                  ? WBColors.teal.withValues(alpha: 0.25)
-                  : WBColors.whiteA(0.06),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              widget.hasFreeze ? 'FAOL' : 'YO‘Q',
-              style: WBText.mono(
-                size: 9.5,
-                weight: FontWeight.w700,
-                color: widget.hasFreeze ? WBColors.tealText : WBColors.textA(0.4),
-              ),
-            ),
-          ),
+          const SizedBox(width: 10),
+          WBPill(label: widget.hasFreeze ? 'FAOL' : 'YO‘Q', tone: tone, solid: widget.hasFreeze),
         ],
-      ),
-    );
-  }
-
-  Widget _buildCloseButton(BuildContext context) {
-    return Pressable(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        SoundEffects.instance.playTap();
-        widget.onClose != null ? widget.onClose!() : Navigator.of(context).pop();
-      },
-      pressScale: 0.98,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: WBColors.whiteA(0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: WBColors.whiteA(0.12)),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          'TUSHUNARLI',
-          style: WBText.grotesk(
-            size: 14,
-            weight: FontWeight.w700,
-            color: WBColors.text,
-            letterSpacing: 0.04,
-          ),
-        ),
       ),
     );
   }

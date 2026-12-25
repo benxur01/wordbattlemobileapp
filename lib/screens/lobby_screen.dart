@@ -11,12 +11,15 @@ import '../widgets/flame_badge.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/provisional_badge.dart';
 import '../widgets/streak_milestone_tracker.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_tiles.dart';
 
-/// Clean, restrained Obsidian Dark Lobby Screen for Word Battle.
+/// The home screen: who is playing, the one big green card that starts a duel,
+/// the week's streak, and a card for every other way to play.
 ///
-/// Features a flush identity strip, sculpted Hero Duel Card CTA,
-/// 7-day streak progress tracker, and unified matte action tiles for
-/// Bot Battle, Friends Duel, Solo Practice, and Tournaments.
+/// Each way to play has a colour of its own, and keeps it on the screen it
+/// opens: green for the duel, purple for the bot, blue for friends, teal for
+/// practice, yellow for tournaments, orange for the streak.
 class LobbyScreen extends StatelessWidget {
   const LobbyScreen({
     super.key,
@@ -53,7 +56,7 @@ class LobbyScreen extends StatelessWidget {
   final int friendRequestCount;
   final int friendsOnlineCount;
 
-  /// A live challenge from a friend, shown as the green strip above the tab bar.
+  /// A live challenge from a friend, shown as a card under the ways to play.
   final PendingInvite? incoming;
 
   /// A tournament invite waiting for Accept/Decline.
@@ -98,27 +101,26 @@ class LobbyScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        // 1. Clean Neutral Dark Background (no colored glows)
         Positioned.fill(
           child: ColoredBox(color: WBColors.bg),
         ),
 
-        // 2. Main Foreground Content (Scrollable for zero overflow on any phone)
+        // Everything under the header scrolls, so no phone is too short for it.
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
           child: Column(
             children: [
               _buildHeader(context),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               Expanded(
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
                   child: Column(
                     children: [
-                      const SizedBox(height: 8),
-                      _buildHeroArenaCard(),
+                      const SizedBox(height: 6),
+                      _buildHeroCard(),
                       const SizedBox(height: 12),
-                      _buildStreakQuestCard(context),
+                      _buildStreakCard(context),
                       const SizedBox(height: 12),
                       _buildModeCards(),
                       if (incoming != null) ...[
@@ -156,8 +158,9 @@ class LobbyScreen extends StatelessWidget {
                           onTap: onOpenTournamentBracket,
                         ),
                       ],
+                      const SizedBox(height: 12),
                       _TournamentsBrowseLink(onTap: onOpenTournamentsBrowse),
-                      const SizedBox(height: 85), // Padding for floating bottom nav
+                      const SizedBox(height: BottomNav.height + 16),
                     ],
                   ),
                 ),
@@ -166,7 +169,6 @@ class LobbyScreen extends StatelessWidget {
           ),
         ),
 
-        // 4. Floating Bottom Navigation Bar
         Positioned(
           left: 0,
           right: 0,
@@ -174,7 +176,6 @@ class LobbyScreen extends StatelessWidget {
           child: BottomNav(
             active: WBTab.home,
             previous: previousTab,
-            horizontalMargin: 36,
             friendRequestCount: friendRequestCount,
             onHome: () {},
             onFriends: onFriends,
@@ -186,7 +187,7 @@ class LobbyScreen extends StatelessWidget {
     );
   }
 
-  /// Upgraded Player Profile Header with glowing avatar frame, rank title, and stats pills.
+  /// Who is playing, and the two numbers they come back for.
   Widget _buildHeader(BuildContext context) {
     final label = user?.label ?? '…';
     final initial = user?.initial ?? '?';
@@ -198,44 +199,23 @@ class LobbyScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          // Matte obsidian avatar with subtle presence indicator
           Pressable(
             onTap: onProfile,
             pressScale: 0.94,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: WBColors.bgSurface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: WBColors.hairlineStrong),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    initial,
-                    style: WBText.grotesk(
-                      size: 17,
-                      weight: FontWeight.w700,
-                      color: WBColors.text,
-                    ),
-                  ),
-                ),
+                WBAvatar(initial: initial, tone: WBTone.blue, size: 46),
                 Positioned(
-                  right: -2,
-                  bottom: -2,
+                  right: -3,
+                  bottom: -3,
                   child: Container(
-                    width: 11,
-                    height: 11,
+                    width: 15,
+                    height: 15,
                     decoration: BoxDecoration(
-                      color: WBColors.green,
+                      color: WBTone.green.fill,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: WBColors.bg,
-                        width: 2,
-                      ),
+                      border: Border.all(color: WBColors.bg, width: 3),
                     ),
                   ),
                 ),
@@ -243,7 +223,6 @@ class LobbyScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          // User Name & City / Rank
           Expanded(
             child: GestureDetector(
               onTap: onProfile,
@@ -256,44 +235,28 @@ class LobbyScreen extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: WBText.grotesk(
-                      size: 16,
-                      weight: FontWeight.w700,
-                      letterSpacing: -0.02,
-                    ),
+                    style: WBText.grotesk(size: 18, weight: FontWeight.w700, letterSpacing: -.01),
                   ),
-                  const SizedBox(height: 1.5),
+                  const SizedBox(height: 1),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (city != null) ...[
-                        Icon(
-                          Icons.location_on_outlined,
-                          size: 11.5,
-                          color: WBColors.textA(0.45),
-                        ),
+                        Icon(Icons.location_on_rounded, size: 13, color: WBTone.rose.text),
                         const SizedBox(width: 3),
-                        Flexible(
-                          child: Text(
-                            city,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WBText.mono(
-                              size: 11,
-                              weight: FontWeight.w500,
-                              color: WBColors.textA(0.5),
-                            ),
-                          ),
-                        ),
-                      ] else
-                        Text(
-                          'Jangchi',
-                          style: WBText.mono(
-                            size: 11,
+                      ],
+                      Flexible(
+                        child: Text(
+                          city ?? 'Jangchi',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: WBText.grotesk(
+                            size: 12.5,
                             weight: FontWeight.w500,
-                            color: WBColors.textA(0.48),
+                            color: WBColors.textA(.6),
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ],
@@ -301,99 +264,81 @@ class LobbyScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          // Compact neutral stat chips
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Rating chip (calm obsidian surface — no loud blue halo)
-              _StatChip(
-                color: WBColors.text,
-                bg: WBColors.bgSurface,
-                border: WBColors.hairline,
-                icon: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: WBColors.accent,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                  transform: Matrix4.rotationZ(math.pi / 4),
-                  transformAlignment: Alignment.center,
-                ),
-                value: '$rating',
-                trailing: (user?.provisional ?? false) ? const ProvisionalBadge(size: 8.5) : null,
-                onTap: onProfile,
+          _StatChip(
+            tone: WBTone.blue,
+            icon: Container(
+              width: 11,
+              height: 11,
+              decoration: BoxDecoration(
+                color: WBTone.blue.fill,
+                borderRadius: BorderRadius.circular(2.5),
               ),
-              const SizedBox(width: 7),
-              // Streak Flame Badge (calm obsidian surface)
-              _StatChip(
-                color: WBColors.text,
-                bg: WBColors.bgSurface,
-                border: (streak > 0 && streak % 7 == 0)
-                    ? WBColors.amber.withValues(alpha: 0.45)
-                    : WBColors.hairline,
-                icon: FlameIcon(
-                  width: 12.5,
-                  height: 14.5,
-                  tier: StreakFlameTier.fromDays(streak),
-                ),
-                value: '$streak',
-                onTap: () => StreakMilestoneTracker.show(
-                  context,
-                  streakDays: streak,
-                ),
-              ),
-            ],
+              transform: Matrix4.rotationZ(math.pi / 4),
+              transformAlignment: Alignment.center,
+            ),
+            value: '$rating',
+            trailing: (user?.provisional ?? false) ? ProvisionalBadge(size: 9) : null,
+            onTap: onProfile,
+          ),
+          const SizedBox(width: 7),
+          _StatChip(
+            tone: WBTone.orange,
+            icon: FlameIcon(
+              width: 13,
+              height: 16,
+              tier: StreakFlameTier.fromDays(streak),
+            ),
+            value: '$streak',
+            onTap: () => StreakMilestoneTracker.show(context, streakDays: streak),
           ),
         ],
       ),
     );
   }
 
-  /// Tactile Hero Arena Card unifying live online presence and primary 1v1 CTA.
-  Widget _buildHeroArenaCard() {
-    return Container(
+  /// The way into a duel, and how many people are there to have it with.
+  Widget _buildHeroCard() {
+    final tone = WBTone.green;
+    return WBCard(
+      tone: tone,
+      solid: true,
+      radius: 24,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-      decoration: BoxDecoration(
-        color: WBColors.bgSurface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: WBColors.hairline),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: WBColors.bgElevated,
+                    color: tone.lip,
                     borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: WBColors.hairline),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        width: 6.5,
-                        height: 6.5,
-                        decoration: BoxDecoration(
-                          color: WBColors.green,
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
                           shape: BoxShape.circle,
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 7),
                       Flexible(
                         child: Text(
                           'ONLAYN · $onlineCount',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: WBText.mono(
-                            size: 10.5,
-                            weight: FontWeight.w600,
-                            color: WBColors.textA(0.72),
-                            letterSpacing: 0.04,
+                          style: WBText.grotesk(
+                            size: 12,
+                            weight: FontWeight.w700,
+                            color: tone.ink,
+                            letterSpacing: .03,
                           ),
                         ),
                       ),
@@ -401,324 +346,192 @@ class LobbyScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Flexible(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '1v1 TEZKOR DUEL',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: WBText.mono(
-                      size: 10.5,
-                      weight: FontWeight.w600,
-                      color: WBColors.textA(0.42),
-                      letterSpacing: 0.05,
-                    ),
-                  ),
+                child: Text(
+                  '1v1 TEZKOR DUEL',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.caps(size: 12, color: tone.ink),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            "So'z jangiga kiring",
-            style: WBText.grotesk(
-              size: 22,
-              weight: FontWeight.w700,
-              color: WBColors.text,
-              letterSpacing: -0.025,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Teng darajali raqib bilan jonli 15 soniyali navbat',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: WBText.grotesk(
-              size: 13,
-              color: WBColors.textA(0.54),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Pressable(
-            onTap: onStartMatch,
-            pressScale: 0.975,
-            borderRadius: BorderRadius.circular(15),
-            child: Container(
-              height: 52,
-              decoration: BoxDecoration(
-                gradient: wbCtaGradient,
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.14),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: WBColors.ctaLip,
-                    offset: const Offset(0, 3),
-                    blurRadius: 0,
-                  ),
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.26),
-                    blurRadius: 14,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              alignment: Alignment.center,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.bolt_rounded,
-                    color: WBColors.ctaInk,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    'JANG BOSHLASH',
-                    style: WBText.grotesk(
-                      size: 15,
-                      weight: FontWeight.w700,
-                      color: WBColors.ctaInk,
-                      letterSpacing: 0.03,
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "So'z jangiga kiring",
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: WBText.grotesk(
+                        size: 28,
+                        weight: FontWeight.w700,
+                        color: tone.ink,
+                        height: 1.06,
+                        letterSpacing: -.025,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 7),
+                    Text(
+                      'Teng darajali raqib bilan jonli 15 soniyali navbat',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: WBText.grotesk(
+                        size: 13.5,
+                        weight: FontWeight.w500,
+                        color: tone.ink,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              LetterPile.word(width: 116, height: 106),
+            ],
+          ),
+          const SizedBox(height: 14),
+          WBButton.white(
+            onTap: onStartMatch,
+            tone: tone,
+            icon: Icons.bolt_rounded,
+            label: 'JANG BOSHLASH',
+            height: 58,
+            fontSize: 18,
           ),
         ],
       ),
     );
   }
 
-  /// Restrained 7-Day Streak & Milestone Quest Card.
-  Widget _buildStreakQuestCard(BuildContext context) {
+  /// How far into the week the streak has got.
+  Widget _buildStreakCard(BuildContext context) {
     final streak = user?.streakDays ?? 0;
     final progressInTier = streak > 0 ? (streak % 7 == 0 ? 7 : streak % 7) : 0;
 
-    return Pressable(
-      onTap: () => StreakMilestoneTracker.show(
-        context,
-        streakDays: streak,
-      ),
-      pressScale: 0.98,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: WBColors.bgSurface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: WBColors.hairline),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: WBColors.bgElevated,
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: WBColors.hairline),
-              ),
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.local_fire_department_rounded,
-                color: WBColors.flameTop,
-                size: 19,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
+    return WBCard(
+      onTap: () => StreakMilestoneTracker.show(context, streakDays: streak),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          WBIconTile(icon: Icons.local_fire_department_rounded, tone: WBTone.orange, size: 46),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '7 KUNLIK SERIYA',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: WBText.caps(color: WBColors.textA(.7)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$progressInTier / 7 KUN',
+                      style: WBText.grotesk(size: 13, weight: FontWeight.w700, color: WBTone.orange.text),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (var i = 0; i < 7; i++) ...[
+                      if (i > 0) const SizedBox(width: 5),
                       Expanded(
-                        child: Text(
-                          '7 KUNLIK SERIYA',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: WBText.mono(
-                            size: 10.5,
-                            weight: FontWeight.w600,
-                            color: WBColors.textA(0.55),
-                            letterSpacing: 0.04,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '$progressInTier / 7 KUN',
-                        style: WBText.mono(
-                          size: 10.5,
-                          weight: FontWeight.w700,
-                          color: WBColors.text,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: List.generate(7, (i) {
-                      final isDone = i < progressInTier;
-                      final isRewardDay = i == 6;
-                      return Expanded(
                         child: Container(
-                          height: 4.5,
-                          margin: EdgeInsets.only(right: i < 6 ? 4 : 0),
+                          height: 11,
                           decoration: BoxDecoration(
-                            color: isDone
-                                ? (isRewardDay ? WBColors.amber : WBColors.flameTop)
-                                : WBColors.bgPressed,
+                            // The seventh day is the one that pays out.
+                            color: i >= progressInTier
+                                ? WBColors.border
+                                : (i == 6 ? WBTone.yellow : WBTone.orange).fill,
                             borderRadius: BorderRadius.circular(99),
                           ),
                         ),
-                      );
-                    }),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: WBColors.textA(0.34),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Modern Game Mode Cards (Bot Battle, Friends Duel, Solo Practice).
-  Widget _buildModeCards() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // 1. Bot Battle Action Tile (Full Width Matte Card)
-        Pressable(
-          onTap: onBotBattle,
-          hoverColor: WBColors.bgPressed,
-          pressScale: 0.98,
-          borderRadius: BorderRadius.circular(18),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            decoration: BoxDecoration(
-              color: WBColors.bgSurface,
-              border: Border.all(color: WBColors.hairline),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: WBColors.bgElevated,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: WBColors.hairline),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.smart_toy_rounded,
-                    size: 20,
-                    color: WBColors.amber,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Bot bilan jang',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: WBText.grotesk(
-                          size: 15,
-                          weight: FontWeight.w700,
-                          color: WBColors.text,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'AI daraja · oson / qiyin',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: WBText.grotesk(
-                          size: 12,
-                          color: WBColors.textA(0.52),
-                        ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: WBColors.bgElevated,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: WBColors.hairline),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Tanlash',
-                        style: WBText.grotesk(
-                          size: 11.5,
-                          weight: FontWeight.w600,
-                          color: WBColors.textA(0.8),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 15,
-                        color: WBColors.textA(0.45),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
+          Icon(Icons.chevron_right_rounded, size: 24, color: WBColors.textA(.5)),
+        ],
+      ),
+    );
+  }
+
+  /// The other ways to play: the bot across the full width, then friends and
+  /// practice side by side.
+  Widget _buildModeCards() {
+    final bot = WBTone.purple;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        WBCard(
+          tone: bot,
+          onTap: onBotBattle,
+          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+          child: Row(
+            children: [
+              WBIconTile(icon: Icons.smart_toy_rounded, tone: bot, size: 52),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Bot bilan jang',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: WBText.grotesk(size: 17.5, weight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'AI daraja · oson / qiyin',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: WBText.grotesk(size: 13, weight: FontWeight.w500, color: WBColors.textA(.7)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _ActionTag(label: 'Tanlash', tone: bot),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
-        // 2. Split Row: Friends Duel & Solo Practice
+        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
               child: _SplitModeCard(
                 icon: Icons.people_alt_rounded,
-                iconColor: WBColors.green,
+                tone: WBTone.blue,
                 title: "Do'stlar",
-                subtitleLeading: Container(
-                  width: 5.5,
-                  height: 5.5,
-                  decoration: BoxDecoration(
-                    color: WBColors.green,
-                    shape: BoxShape.circle,
-                  ),
-                ),
                 subtitle: '$friendsOnlineCount onlayn',
+                live: friendsOnlineCount > 0,
                 onTap: onFriends,
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: _SplitModeCard(
                 icon: Icons.menu_book_rounded,
-                iconColor: WBColors.indigoText,
+                tone: WBTone.teal,
                 title: 'Mashq',
                 subtitle: 'Solo rejim',
                 onTap: onPractice,
@@ -730,176 +543,73 @@ class LobbyScreen extends StatelessWidget {
     );
   }
 
-  /// Incoming 1v1 Challenge Banner.
+  /// A friend asking for a duel right now.
   Widget _buildIncomingInvite() {
     return _LobbyBannerCard(
       onTap: onIncoming,
-      avatar: _BannerAvatar.initial(incoming!.user.initial, accent: WBColors.green),
+      tone: WBTone.green,
+      leading: WBAvatar(initial: incoming!.user.initial, tone: WBTone.green),
       title: '${incoming!.user.label} seni chaqirmoqda',
       subtitle: "do'stlik jangi · javob ber",
-      trailing: _BannerActionPill(
-        label: "Ko'rish",
-        bg: WBColors.green,
-        fg: WBColors.greenInk,
-      ),
+      trailing: _ActionTag(label: "Ko'rish", tone: WBTone.green),
     );
   }
 
-  /// Incoming 2v2 Team Challenge Banner.
+  /// A friend asking for a partner in a 2v2.
   Widget _buildIncomingTeamInvite() {
     return _LobbyBannerCard(
       onTap: onIncomingTeam,
-      avatar: _BannerAvatar.initial(incomingTeam!.user.initial, accent: WBColors.cta),
+      tone: WBTone.indigo,
+      leading: WBAvatar(initial: incomingTeam!.user.initial, tone: WBTone.indigo),
       title: '${incomingTeam!.user.label} jamoaga taklif qilmoqda',
       subtitle: '2v2 jamoa taklifi · javob ber',
-      trailing: _BannerActionPill(
-        label: "Ko'rish",
-        bg: WBColors.cta,
-        fg: WBColors.ctaInk,
-      ),
+      trailing: _ActionTag(label: "Ko'rish", tone: WBTone.indigo),
     );
   }
 }
 
+/// One of the numbers in the header, with the thing it counts drawn beside it.
 class _StatChip extends StatelessWidget {
   const _StatChip({
-    required this.color,
-    required this.bg,
-    required this.border,
+    required this.tone,
     required this.icon,
     required this.value,
     this.trailing,
-    this.onTap,
+    required this.onTap,
   });
-  final Color color;
-  final Color bg;
-  final Color border;
+  final WBTone tone;
   final Widget icon;
   final String value;
   final Widget? trailing;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final chip = Container(
-      height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 11),
-      decoration: BoxDecoration(
-        color: bg,
-        border: Border.all(color: border),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          icon,
-          const SizedBox(width: 6),
-          Text(
-            value,
-            style: WBText.mono(size: 13.5, weight: FontWeight.w700, color: color),
-          ),
-          if (trailing != null) ...[
-            const SizedBox(width: 5),
-            trailing!,
-          ],
-        ],
-      ),
-    );
-
-    if (onTap == null) return chip;
     return Pressable(
       onTap: onTap,
       pressScale: 0.95,
-      borderRadius: BorderRadius.circular(12),
-      child: chip,
-    );
-  }
-}
-
-class _SplitModeCard extends StatelessWidget {
-  const _SplitModeCard({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.subtitleLeading,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String subtitle;
-  final Widget? subtitleLeading;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: onTap,
-      hoverColor: WBColors.bgPressed,
-      pressScale: 0.975,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(
           color: WBColors.bgSurface,
-          border: Border.all(color: WBColors.hairline),
-          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: WBColors.border, width: 2),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: WBColors.bgElevated,
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: WBColors.hairline),
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, size: 19, color: iconColor),
+            icon,
+            const SizedBox(width: 6),
+            Text(
+              value,
+              style: WBText.grotesk(size: 15, weight: FontWeight.w700, color: tone.text),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: WBText.grotesk(
-                      size: 14.5,
-                      weight: FontWeight.w700,
-                      color: WBColors.text,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      if (subtitleLeading != null) ...[
-                        subtitleLeading!,
-                        const SizedBox(width: 5),
-                      ],
-                      Flexible(
-                        child: Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: WBText.mono(
-                            size: 11,
-                            weight: FontWeight.w500,
-                            color: WBColors.textA(0.52),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 5),
+              trailing!,
+            ],
           ],
         ),
       ),
@@ -907,9 +617,81 @@ class _SplitModeCard extends StatelessWidget {
   }
 }
 
+/// Half a row: a coloured tile with its name under it.
+class _SplitModeCard extends StatelessWidget {
+  const _SplitModeCard({
+    required this.icon,
+    required this.tone,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.live = false,
+  });
+
+  final IconData icon;
+  final WBTone tone;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  /// Puts the green "someone is there" dot before [subtitle].
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    return WBCard(
+      tone: tone,
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              WBIconTile(icon: icon, tone: tone, size: 48),
+              Icon(Icons.chevron_right_rounded, size: 24, color: tone.text),
+            ],
+          ),
+          const SizedBox(height: 11),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: WBText.grotesk(size: 17.5, weight: FontWeight.w700),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              if (live) ...[
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: WBTone.green.fill, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(size: 13, weight: FontWeight.w500, color: WBColors.textA(.7)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Something that wants an answer, washed in the colour of what it is about.
 class _LobbyBannerCard extends StatelessWidget {
   const _LobbyBannerCard({
-    required this.avatar,
+    required this.tone,
+    required this.leading,
     required this.title,
     required this.subtitle,
     required this.trailing,
@@ -917,7 +699,8 @@ class _LobbyBannerCard extends StatelessWidget {
     this.onTap,
   });
 
-  final Widget avatar;
+  final WBTone tone;
+  final Widget leading;
   final String title;
   final String subtitle;
   final String? extraLine;
@@ -926,39 +709,39 @@ class _LobbyBannerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = Container(
+    return WBCard(
+      tone: tone,
+      onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: WBColors.bgSurface,
-        border: Border.all(color: WBColors.hairline),
-        borderRadius: BorderRadius.circular(18),
-      ),
       child: Row(
         children: [
-          avatar,
-          const SizedBox(width: 11),
+          leading,
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  maxLines: 1,
+                  // The name comes first and what they want second, so a single
+                  // line would cut off the half that says why this card is here.
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 13.5, weight: FontWeight.w600),
+                  style: WBText.grotesk(size: 15, weight: FontWeight.w700, height: 1.2),
                 ),
+                const SizedBox(height: 1),
                 Text(
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 11.5, color: WBColors.textA(.5)),
+                  style: WBText.grotesk(size: 12.5, color: WBColors.textA(.7)),
                 ),
                 if (extraLine != null)
                   Text(
                     extraLine!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: WBText.grotesk(size: 11.5, color: WBColors.textA(.42)),
+                    style: WBText.grotesk(size: 12.5, color: WBColors.textA(.7)),
                   ),
               ],
             ),
@@ -968,65 +751,29 @@ class _LobbyBannerCard extends StatelessWidget {
         ],
       ),
     );
-
-    if (onTap == null) return content;
-    return Pressable(
-      onTap: onTap,
-      hoverColor: WBColors.bgPressed,
-      pressScale: 0.98,
-      borderRadius: BorderRadius.circular(18),
-      child: content,
-    );
   }
 }
 
-class _BannerAvatar extends StatelessWidget {
-  const _BannerAvatar._({required this.child});
-
-  factory _BannerAvatar.initial(String text, {required Color accent}) => _BannerAvatar._(
-        child: Text(
-          text,
-          style: WBText.grotesk(size: 15, weight: FontWeight.w700, color: accent),
-        ),
-      );
-
-  factory _BannerAvatar.icon(IconData icon, {required Color accent}) => _BannerAvatar._(
-        child: Icon(icon, size: 18, color: accent),
-      );
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(
-        color: WBColors.bgElevated,
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: WBColors.hairline),
-      ),
-      alignment: Alignment.center,
-      child: child,
-    );
-  }
-}
-
-class _BannerActionPill extends StatelessWidget {
-  const _BannerActionPill({required this.label, required this.bg, required this.fg});
+/// What tapping a card does, drawn as a small button. Not one itself — the
+/// whole card is the target.
+class _ActionTag extends StatelessWidget {
+  const _ActionTag({required this.label, required this.tone});
 
   final String label;
-  final Color bg;
-  final Color fg;
+  final WBTone tone;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+      decoration: BoxDecoration(
+        color: tone.fill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border(bottom: BorderSide(color: tone.lip, width: 3)),
+      ),
       child: Text(
         label,
-        style: WBText.grotesk(size: 12.5, weight: FontWeight.w600, color: fg),
+        style: WBText.grotesk(size: 13.5, weight: FontWeight.w700, color: tone.ink),
       ),
     );
   }
@@ -1043,35 +790,32 @@ class _TeamReadyBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _LobbyBannerCard(
-      avatar: _BannerAvatar.initial(partner.initial, accent: WBColors.cta),
+      tone: WBTone.indigo,
+      leading: WBAvatar(initial: partner.initial, tone: WBTone.indigo),
       title: '${partner.label} bilan jamoa tayyor',
       subtitle: '2v2 raqib jamoa qidirasiz',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Pressable(
+          WBButton.quiet(
             onTap: onCancel,
-            hoverColor: WBColors.bgPressed,
-            borderRadius: BorderRadius.circular(10),
+            width: 40,
+            height: 40,
+            radius: 13,
+            padding: EdgeInsets.zero,
             semanticLabel: 'Jamoani bekor qilish',
-            child: Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: WBColors.bgElevated,
-                border: Border.all(color: WBColors.hairline),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text('×', style: WBText.grotesk(size: 16, color: WBColors.textA(.55))),
-            ),
+            child: const Icon(Icons.close_rounded, size: 18),
           ),
           const SizedBox(width: 7),
-          Pressable(
+          WBButton(
             onTap: onQueue,
-            pressScale: .96,
-            borderRadius: BorderRadius.circular(10),
-            child: _BannerActionPill(label: 'Navbat', bg: WBColors.cta, fg: WBColors.ctaInk),
+            tone: WBTone.indigo,
+            label: 'Navbat',
+            width: null,
+            height: 40,
+            radius: 13,
+            fontSize: 14,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
           ),
         ],
       ),
@@ -1090,17 +834,19 @@ class _TournamentInviteBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return _LobbyBannerCard(
       onTap: onTap,
-      avatar: _BannerAvatar.icon(Icons.emoji_events_outlined, accent: WBColors.amber),
+      tone: WBTone.yellow,
+      leading: WBIconTile(icon: Icons.emoji_events_rounded, tone: WBTone.yellow),
       title: invite.name,
       subtitle: invite.isTeam
           ? '2v2 turnir taklifi · ${invite.size} jamoa'
           : "turnir taklifi · ${invite.size} o'yinchi",
-      trailing: _BannerActionPill(label: "Ko'rish", bg: WBColors.cta, fg: WBColors.ctaInk),
+      trailing: _ActionTag(label: "Ko'rish", tone: WBTone.yellow),
     );
   }
 }
 
-/// "Your tournament match is ready" banner.
+/// "Your tournament match is ready" banner. Green rather than the tournaments'
+/// yellow: this one starts a duel.
 class _TournamentReadyBanner extends StatelessWidget {
   const _TournamentReadyBanner({required this.prompt, required this.onTap});
 
@@ -1119,11 +865,12 @@ class _TournamentReadyBanner extends StatelessWidget {
             : '${opponent.label} + ${opponentPartner.label}';
     return _LobbyBannerCard(
       onTap: onTap,
-      avatar: _BannerAvatar.initial(opponent?.initial ?? '?', accent: WBColors.green),
+      tone: WBTone.green,
+      leading: WBAvatar(initial: opponent?.initial ?? '?', tone: WBTone.rose),
       title: opponentLabel == null ? 'Turnir jangi tayyor' : '$opponentLabel bilan turnir jangi tayyor',
       subtitle: '${prompt.tournamentName} · ${prompt.roundLabel}',
       extraLine: partner == null ? null : 'juftingiz: ${partner.label}',
-      trailing: _BannerActionPill(label: 'Boshlash', bg: WBColors.green, fg: WBColors.greenInk),
+      trailing: _ActionTag(label: 'Boshlash', tone: WBTone.green),
     );
   }
 }
@@ -1137,41 +884,33 @@ class _TournamentDiscoveryBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Pressable(
+    return WBCard(
       onTap: onTap,
-      hoverColor: WBColors.bgPressed,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: WBColors.bgSurface,
-          border: Border.all(color: WBColors.hairline),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.emoji_events_outlined, size: 17, color: WBColors.textA(.55)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '${tournament.name} · jonli bracket',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.textA(.76)),
-              ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Icon(Icons.visibility_rounded, size: 20, color: WBTone.yellow.text),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${tournament.name} · jonli bracket',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: WBText.grotesk(size: 14, weight: FontWeight.w600),
             ),
-            Text(
-              "Ko'rish",
-              style: WBText.grotesk(size: 12, weight: FontWeight.w600, color: WBColors.textA(.55)),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            "Ko'rish",
+            style: WBText.grotesk(size: 13.5, weight: FontWeight.w700, color: WBTone.yellow.text),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// "See every tournament" link button.
+/// The way into the full list of tournaments.
 class _TournamentsBrowseLink extends StatelessWidget {
   const _TournamentsBrowseLink({required this.onTap});
 
@@ -1179,40 +918,37 @@ class _TournamentsBrowseLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 10, bottom: 10),
-      child: Pressable(
-        onTap: onTap,
-        hoverColor: WBColors.bgPressed,
-        pressScale: 0.985,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: WBColors.bgSurface,
-            border: Border.all(color: WBColors.hairline),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.emoji_events_outlined, size: 18, color: WBColors.amber),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  "Barchasini ko'rish",
-                  style: WBText.grotesk(size: 14, weight: FontWeight.w600, color: WBColors.text),
+    final tone = WBTone.yellow;
+    return WBCard(
+      tone: tone,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          WBIconTile(icon: Icons.emoji_events_rounded, tone: tone, size: 46),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Turnirlar',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(size: 17.5, weight: FontWeight.w700),
                 ),
-              ),
-              Text(
-                'Turnirlar',
-                style: WBText.mono(size: 10.5, weight: FontWeight.w500, color: WBColors.textA(.44)),
-              ),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, size: 18, color: WBColors.textA(.38)),
-            ],
+                const SizedBox(height: 1),
+                Text(
+                  "Barchasini ko'rish",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(size: 13, weight: FontWeight.w500, color: WBColors.textA(.7)),
+                ),
+              ],
+            ),
           ),
-        ),
+          Icon(Icons.chevron_right_rounded, size: 24, color: tone.text),
+        ],
       ),
     );
   }

@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'primary_button.dart';
 
 /// Represents a single confetti particle with 3D tumble physics.
 class _ConfettiParticle {
@@ -137,15 +139,13 @@ class ConfettiCannonState extends State<ConfettiCannon>
     _particles.clear();
 
     final colors = [
-      WBColors.amber,
-      WBColors.flameTop,
-      WBColors.flameBottom,
-      WBColors.green,
-      WBColors.indigo,
-      WBColors.tealText,
-      WBColors.rose,
-      Colors.white,
-      Colors.amberAccent,
+      WBTone.yellow.fill,
+      WBTone.orange.fill,
+      WBTone.green.fill,
+      WBTone.blue.fill,
+      WBTone.purple.fill,
+      WBTone.rose.fill,
+      WBTone.teal.fill,
     ];
 
     final leftOrigin = Offset(size.width * 0.1, size.height * 0.85);
@@ -201,6 +201,7 @@ class ConfettiCannonState extends State<ConfettiCannon>
 
   @override
   Widget build(BuildContext context) {
+    if (reducedMotion(context)) return const SizedBox.shrink();
     return IgnorePointer(
       child: LayoutBuilder(
         builder: (context, constraints) {

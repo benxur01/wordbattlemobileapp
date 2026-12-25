@@ -64,127 +64,289 @@ class WBTheme extends ChangeNotifier {
   }
 }
 
-/// Colors and text styles ported 1:1 from the Word Battle design file's
-/// inline CSS (hex/rgba values kept identical) for the dark palette, with a
-/// light counterpart for each token in the same role.
+/// One hue, in every role the interface draws it in.
+///
+/// A colour bright enough to look like a toy is far too light to be read as
+/// text on white, and a green deep enough to be read makes a muddy button. So a
+/// hue here is never one value but a set of them, and the member a widget
+/// reaches for says what it is for. `test/theme_contrast_test.dart` holds every
+/// pair that ends up on screen together to a readable contrast.
+///
+/// The getters are deliberately not `const`: [text], [tint] and [edge] resolve
+/// against [WBTheme], and a widget built `const` around a tone would keep the
+/// palette it was first built with.
+class WBTone {
+  const WBTone._({
+    required this.fill,
+    required this.lip,
+    required this.ink,
+    required Color textDark,
+    required Color textLight,
+    required Color tintDark,
+    required Color tintLight,
+    required Color edgeDark,
+    required Color edgeLight,
+  })  : _textDark = textDark,
+        _textLight = textLight,
+        _tintDark = tintDark,
+        _tintLight = tintLight,
+        _edgeDark = edgeDark,
+        _edgeLight = edgeLight;
+
+  /// A solid surface — a button, an icon tile, an avatar. The same in both
+  /// palettes, like [lip] and [ink]: what is painted on it does not change.
+  final Color fill;
+
+  /// The darker edge under [fill], which a pressed button sinks onto.
+  final Color lip;
+
+  /// Words and icons drawn on [fill].
+  final Color ink;
+
+  final Color _textDark, _textLight, _tintDark, _tintLight, _edgeDark, _edgeLight;
+
+  /// The hue as a word, an icon or a line on the app's own surfaces and on
+  /// [tint].
+  Color get text => WBTheme.isLight ? _textLight : _textDark;
+
+  /// The hue as a label on white in either palette: a white button standing on
+  /// a card painted in [fill], and that button's lip.
+  Color get onWhite => _textLight;
+
+  /// An opaque wash of the hue: a selected row, a highlighted card, a badge.
+  Color get tint => WBTheme.isLight ? _tintLight : _tintDark;
+
+  /// The border drawn around [tint].
+  Color get edge => WBTheme.isLight ? _edgeLight : _edgeDark;
+
+  /// The main call to action, and anything that went well.
+  static WBTone get green => _green;
+
+  /// The player themselves: their turn, their row, the tab they are on.
+  static WBTone get blue => _blue;
+
+  /// The bot.
+  static WBTone get purple => _purple;
+
+  /// The streak.
+  static WBTone get orange => _orange;
+
+  /// Trophies, rewards and tournaments.
+  static WBTone get yellow => _yellow;
+
+  /// Danger and refusals. The one fill dark enough to carry white.
+  static WBTone get red => _red;
+
+  /// The opponent.
+  static WBTone get rose => _rose;
+
+  /// Practice.
+  static WBTone get teal => _teal;
+
+  /// The second voice of the practice and 2v2 screens.
+  static WBTone get indigo => _indigo;
+
+  /// Second and third place, next to [yellow]'s first.
+  static WBTone get silver => _silver;
+  static WBTone get bronze => _bronze;
+
+  static const _green = WBTone._(
+    fill: Color(0xFF58CC02),
+    lip: Color(0xFF46A302),
+    ink: Color(0xFF0E2F00),
+    textDark: Color(0xFF79D92B),
+    textLight: Color(0xFF317A00),
+    tintDark: Color(0xFF1C3418),
+    tintLight: Color(0xFFE1F9CC),
+    edgeDark: Color(0xFF46761A),
+    edgeLight: Color(0xFFA5E06B),
+  );
+  static const _blue = WBTone._(
+    fill: Color(0xFF1CB0F6),
+    lip: Color(0xFF1287C4),
+    ink: Color(0xFF00263A),
+    textDark: Color(0xFF4CC2FA),
+    textLight: Color(0xFF056FB2),
+    tintDark: Color(0xFF17323F),
+    tintLight: Color(0xFFDDF4FF),
+    edgeDark: Color(0xFF2A7299),
+    edgeLight: Color(0xFF84D8FF),
+  );
+  static const _purple = WBTone._(
+    fill: Color(0xFFCE82FF),
+    lip: Color(0xFFA45BD6),
+    ink: Color(0xFF2D0A4A),
+    textDark: Color(0xFFDBA8FF),
+    textLight: Color(0xFF9438D0),
+    tintDark: Color(0xFF2F2943),
+    tintLight: Color(0xFFF4E6FF),
+    edgeDark: Color(0xFF77509A),
+    edgeLight: Color(0xFFDFB4FF),
+  );
+  static const _orange = WBTone._(
+    fill: Color(0xFFFF9600),
+    lip: Color(0xFFD47A00),
+    ink: Color(0xFF3A1C00),
+    textDark: Color(0xFFFFAE3D),
+    textLight: Color(0xFFA85400),
+    tintDark: Color(0xFF392C1C),
+    tintLight: Color(0xFFFFEFD6),
+    edgeDark: Color(0xFF93601B),
+    edgeLight: Color(0xFFFFC77A),
+  );
+  static const _yellow = WBTone._(
+    fill: Color(0xFFFFC800),
+    lip: Color(0xFFDBA500),
+    ink: Color(0xFF3A2B00),
+    textDark: Color(0xFFFFD640),
+    textLight: Color(0xFF8F6700),
+    tintDark: Color(0xFF363119),
+    tintLight: Color(0xFFFFF6CF),
+    edgeDark: Color(0xFF8F7618),
+    edgeLight: Color(0xFFFFDF70),
+  );
+  static const _red = WBTone._(
+    fill: Color(0xFFDE2F33),
+    lip: Color(0xFFAE1F24),
+    ink: Color(0xFFFFFFFF),
+    textDark: Color(0xFFFF8080),
+    textLight: Color(0xFFCA1B21),
+    tintDark: Color(0xFF3A2329),
+    tintLight: Color(0xFFFFE3E3),
+    edgeDark: Color(0xFF8F4146),
+    edgeLight: Color(0xFFFFB0B0),
+  );
+  static const _rose = WBTone._(
+    fill: Color(0xFFFF7BAC),
+    lip: Color(0xFFD95788),
+    ink: Color(0xFF47001F),
+    textDark: Color(0xFFFF9DC1),
+    textLight: Color(0xFFC6205D),
+    tintDark: Color(0xFF3A2733),
+    tintLight: Color(0xFFFFE5EF),
+    edgeDark: Color(0xFF93536F),
+    edgeLight: Color(0xFFFFB3CF),
+  );
+  static const _teal = WBTone._(
+    fill: Color(0xFF1FD1B2),
+    lip: Color(0xFF17A58D),
+    ink: Color(0xFF00332A),
+    textDark: Color(0xFF4FE0C6),
+    textLight: Color(0xFF057A63),
+    tintDark: Color(0xFF163733),
+    tintLight: Color(0xFFD6F9F2),
+    edgeDark: Color(0xFF23806F),
+    edgeLight: Color(0xFF7FE6D3),
+  );
+  static const _indigo = WBTone._(
+    fill: Color(0xFF8794FF),
+    lip: Color(0xFF6470D9),
+    ink: Color(0xFF10144A),
+    textDark: Color(0xFFAEB7FF),
+    textLight: Color(0xFF4E5BD5),
+    tintDark: Color(0xFF272E49),
+    tintLight: Color(0xFFE9EBFF),
+    edgeDark: Color(0xFF565FA3),
+    edgeLight: Color(0xFFBDC4FF),
+  );
+  static const _silver = WBTone._(
+    fill: Color(0xFFC3D0D9),
+    lip: Color(0xFF9AAAB5),
+    ink: Color(0xFF1F2D35),
+    textDark: Color(0xFFC3D0D9),
+    textLight: Color(0xFF52636E),
+    tintDark: Color(0xFF26343C),
+    tintLight: Color(0xFFEEF3F6),
+    edgeDark: Color(0xFF5A6B75),
+    edgeLight: Color(0xFFC9D4DB),
+  );
+  static const _bronze = WBTone._(
+    fill: Color(0xFFE2A06B),
+    lip: Color(0xFFB87A47),
+    ink: Color(0xFF3A1D05),
+    textDark: Color(0xFFE9B183),
+    textLight: Color(0xFF8A4E1D),
+    tintDark: Color(0xFF352B25),
+    tintLight: Color(0xFFFBEADC),
+    edgeDark: Color(0xFF8A6242),
+    edgeLight: Color(0xFFEBC2A0),
+  );
+}
+
+/// The palette's neutrals, and the plain names for the hues in [WBTone].
+///
+/// A name on its own ([green], [red], [accent]) is the hue as a label: safe for
+/// text, icons and lines on the background, never as the fill behind other
+/// text. Solid surfaces come from the tone itself — [WBTone.fill] with
+/// [WBTone.ink] on top.
 class WBColors {
   WBColors._();
 
   static Color _pick(Color dark, Color light) => WBTheme.isLight ? light : dark;
 
-  static Color get bg => _pick(const Color(0xFF111215), const Color(0xFFF6F5F0));
-  static Color get bgPanel => _pick(const Color(0xFF2C2C2A), const Color(0xFFFFFFFF));
-  static Color get bgSurface => _pick(const Color(0xFF181A1F), const Color(0xFFFFFFFF));
-  static Color get bgElevated => _pick(const Color(0xFF20232A), const Color(0xFFF0EEE7));
-  static Color get bgPressed => _pick(const Color(0xFF272B33), const Color(0xFFE6E3DA));
+  static Color get bg => _pick(const Color(0xFF131F24), const Color(0xFFFFFFFF));
 
-  /// The phone body colour behind the screens (`#1F1F1E`), used where the
-  /// design punches a ring out of a badge.
-  static Color get bgDeep => _pick(const Color(0xFF1F1F1E), const Color(0xFFE4E1D7));
-  static Color get text => _pick(const Color(0xFFEDEBE4), const Color(0xFF1F1E1A));
+  /// Dialogs, and the sheets that slide up over a screen.
+  static Color get bgPanel => _pick(const Color(0xFF1A2A31), const Color(0xFFFFFFFF));
 
-  /// Amber reads as a fill on the dark palette and as a label on the light one,
-  /// so the light value is deep enough to be read at 9.5px rather than being
-  /// the same yellow at a different lightness.
-  static Color get amber => _pick(const Color(0xFFF7B733), const Color(0xFF8F5405));
-  static Color get amberDark => _pick(const Color(0xFFE0921A), const Color(0xFF6E3F03));
-  static Color get amberInk => _pick(const Color(0xFF120B01), const Color(0xFFFFF7E8));
+  /// Cards.
+  static Color get bgSurface => _pick(const Color(0xFF1A2A31), const Color(0xFFFFFFFF));
 
-  /// Primary action / self / active-state accent, used for CTAs, own-turn
-  /// indicators, active nav/tabs, and self-highlighted rows.
-  static Color get accent => blue;
-  static Color get accentDark => blueDark;
-  static Color get accentInk => blueText;
-  static Color accentA(double a) => blueA(a);
+  /// Whatever sits inside a card, or has to be told from the background
+  /// without a border of its own: input fields, tracks, disabled buttons.
+  static Color get bgElevated => _pick(const Color(0xFF22343C), const Color(0xFFF5F7F8));
+  static Color get bgPressed => _pick(const Color(0xFF2A3E47), const Color(0xFFEAEEF0));
 
-  static Color get green => _pick(const Color(0xFF35D07F), const Color(0xFF0B7A42));
-  static Color get greenInk => _pick(const Color(0xFF06170F), const Color(0xFFF1FFF7));
+  /// A step below the background, for the tracks and wells things are sunk in.
+  static Color get bgDeep => _pick(const Color(0xFF0D171B), const Color(0xFFEEF1F3));
 
-  static Color get red => _pick(const Color(0xFFF2545B), const Color(0xFFC0303A));
-  static Color get redSoft => _pick(const Color(0xFFFF8A8F), const Color(0xFFA8232C));
+  /// The 2px line around cards, fields and quiet buttons, and the lip under
+  /// them.
+  static Color get border => _pick(const Color(0xFF37464F), const Color(0xFFE1E6E9));
+  static Color get borderStrong => _pick(const Color(0xFF4F626D), const Color(0xFFC6CFD5));
 
-  static Color get flameTop => _pick(const Color(0xFFFF8A3C), const Color(0xFFE2621A));
-  static Color get flameBottom => _pick(const Color(0xFFF2545B), const Color(0xFFC0303A));
-  static Color get flameText => _pick(const Color(0xFFFF9A55), const Color(0xFFA83C0C));
+  static Color get text => _pick(const Color(0xFFF1F7FB), const Color(0xFF3A3F44));
 
-  static Color get purple => _pick(const Color(0xFF4A3AA8), const Color(0xFF4A3AA8));
-  static Color get purpleDark => _pick(const Color(0xFF2A1F6B), const Color(0xFF2A1F6B));
-  static Color get purpleText => _pick(const Color(0xFFCFC7FF), const Color(0xFFEFECFF));
+  /// The face of the main call to action — the one fill with a name here.
+  static Color get cta => WBTone.green.fill;
 
-  /// The one accent family that is drawn straight on the background as a label
-  /// (the practice screen, the 2v2 tag), so its light value is a deep indigo
-  /// rather than the dark palette's pastel.
-  static Color get indigo => _pick(const Color(0xFF7C8AFF), const Color(0xFF414ECB));
-  static Color get indigoDark => _pick(const Color(0xFF4C58D8), const Color(0xFF2B34A0));
-  static Color get indigoText => _pick(const Color(0xFF9AA6FF), const Color(0xFF2E37A8));
-  static Color get indigoInk => _pick(const Color(0xFF0B0B16), const Color(0xFFEEF0FF));
+  /// Self, own turn, active tab.
+  static Color get accent => WBTone.blue.text;
+  static Color accentA(double a) => accent.withValues(alpha: a);
 
-  static Color get rose => _pick(const Color(0xFFB0355E), const Color(0xFFA32A55));
-  static Color get roseDark => _pick(const Color(0xFF6B1E3C), const Color(0xFF6B1E3C));
-  static Color get roseText => _pick(const Color(0xFFFFD0DF), const Color(0xFFFFE4EC));
+  static Color get amber => WBTone.yellow.text;
+  static Color get amberInk => WBTone.yellow.ink;
+  static Color get green => WBTone.green.text;
+  static Color get greenInk => WBTone.green.ink;
+  static Color get red => WBTone.red.text;
 
-  static Color get teal => _pick(const Color(0xFF2E7D6B), const Color(0xFF1F6B5A));
-  static Color get tealDark => _pick(const Color(0xFF12463C), const Color(0xFF12463C));
-  static Color get tealText => _pick(const Color(0xFFB9F0E2), const Color(0xFFE3FBF4));
+  /// The admin panel's name for [red] in a sentence, where the two once
+  /// differed.
+  static Color get redSoft => red;
+  static Color get flameText => WBTone.orange.text;
+  static Color get purpleText => WBTone.purple.text;
+  static Color get indigo => WBTone.indigo.text;
+  static Color get grey => _pick(const Color(0xFF8A9BA6), const Color(0xFF66757F));
 
-  static Color get grey => _pick(const Color(0xFF5B5B6B), const Color(0xFF565663));
-  static Color get greyDark => _pick(const Color(0xFF2C2C38), const Color(0xFF2C2C38));
-  static Color get greyText => _pick(const Color(0xFFD9D9E6), const Color(0xFFEDEDF5));
-
-  static Color get blue => _pick(const Color(0xFF3A6DB0), const Color(0xFF2F5C99));
-  static Color get blueDark => _pick(const Color(0xFF17325E), const Color(0xFF1D3F6E));
-  static Color get blueText => _pick(const Color(0xFFC3DDFF), const Color(0xFFEAF3FF));
-
-  static Color get amber8 => _pick(const Color(0xFF8A5A2B), const Color(0xFF7A4C22));
-  static Color get amber8Dark => _pick(const Color(0xFF4A2E12), const Color(0xFF4A2E12));
-  static Color get amber8Text => _pick(const Color(0xFFF2D6B3), const Color(0xFFFBEEDC));
-
-  /// What darkens the screen behind a sheet, and the surface of the sheet
-  /// itself. The scrim has to darken in both palettes — a light wash over a
-  /// light screen would leave the sheet floating on nothing.
-  static Color get scrim => _pick(bgDeep.withValues(alpha: .82), const Color.fromRGBO(24, 22, 18, .5));
-
-  /// The tint over the bottom nav's blur, and the shadow it is lifted by.
-  static Color get glass => _pick(const Color.fromRGBO(22, 21, 31, .12), const Color.fromRGBO(255, 255, 255, .55));
-  static Color get shadow => _pick(const Color.fromRGBO(0, 0, 0, .45), const Color.fromRGBO(31, 30, 26, .14));
-
-  /// The error strip's own surface — a red-tinted panel rather than a wash, so
-  /// it stays readable over whatever screen it covers.
-  static Color get bannerFill => _pick(const Color(0xFF241B1D), const Color(0xFFFDEAEB));
+  /// What darkens the screen behind a sheet. It has to darken in both palettes
+  /// — a light wash over a light screen would leave the sheet floating on
+  /// nothing.
+  static Color get scrim => _pick(const Color.fromRGBO(8, 14, 17, .82), const Color.fromRGBO(20, 32, 38, .5));
 
   /// Muted text. Mid-grey sits far closer to white than to black in luminance,
   /// so the same alpha that gives 4:1 against the dark background gives barely
   /// 3:1 against the light one — the light palette leans on a little more ink
-  /// to hold the design's own contrast.
+  /// to hold the same contrast.
   static Color textA(double a) => text.withValues(alpha: WBTheme.isLight ? math.min(1.0, a * 1.2) : a);
 
-  /// A wash of the foreground over the app surface: card fills, hairlines and
-  /// borders. White on the dark palette, ink on the light one — the name is the
-  /// design's, the role is "whatever lifts a surface off the background".
-  static Color whiteA(double a) => _pick(Colors.white, const Color(0xFF1F1E1A)).withValues(alpha: a);
+  /// A wash of the foreground over whatever is behind it. White on the dark
+  /// palette, ink on the light one.
+  static Color whiteA(double a) => _pick(Colors.white, const Color(0xFF14262E)).withValues(alpha: a);
 
   static Color amberA(double a) => amber.withValues(alpha: a);
-  static Color greenA(double a) => green.withValues(alpha: a);
-  static Color redA(double a) => red.withValues(alpha: a);
-  static Color indigoA(double a) => indigo.withValues(alpha: a);
-  static Color blueA(double a) => blue.withValues(alpha: a);
-  static Color tealA(double a) => teal.withValues(alpha: a);
 
-  static Color get cta => _pick(const Color(0xFF3567EC), const Color(0xFF2B59D9));
-  static Color get ctaDark => _pick(const Color(0xFF2750C4), const Color(0xFF1F44AE));
-  static Color get ctaLip => _pick(const Color(0xFF1B3991), const Color(0xFF163284));
-  static Color get ctaInk => Colors.white;
-
-  static Color get cardFill => textA(.045);
-  static Color get cardBorder => textA(.09);
-  static Color get hairline => _pick(
-        Colors.white.withValues(alpha: 0.068),
-        const Color(0xFF1F1E1A).withValues(alpha: 0.085),
-      );
-  static Color get hairlineStrong => _pick(
-        Colors.white.withValues(alpha: 0.13),
-        const Color(0xFF1F1E1A).withValues(alpha: 0.16),
-      );
+  static Color get cardFill => bgSurface;
+  static Color get cardBorder => border;
 }
 
 class WBText {
@@ -195,25 +357,24 @@ class WBText {
   /// of drawing tofu.
   static const _fallback = ['Roboto', 'sans-serif'];
 
-  /// Low-alpha neutral text is used for secondary labels throughout the
-  /// design. Lift it to a readable floor in both palettes while leaving the
-  /// intentional hues (accent, success, warning) untouched.
+  /// Low-alpha neutral text is used for secondary labels throughout the app.
+  /// Lift it to a readable floor in both palettes while leaving the intentional
+  /// hues (accent, success, warning) untouched.
   static Color _readableColor(Color color) {
     final foreground = WBColors.text;
     final colorChannels = color.toARGB32() & 0x00FFFFFF;
     final foregroundChannels = foreground.toARGB32() & 0x00FFFFFF;
     final isNeutralForeground = colorChannels == foregroundChannels;
     if (!isNeutralForeground) return color;
-    final minimumOpacity = WBTheme.isLight ? .68 : .58;
+    final minimumOpacity = WBTheme.isLight ? .76 : .62;
     return color.a < minimumOpacity ? color.withValues(alpha: minimumOpacity) : color;
   }
 
-  /// `letterSpacing` is given in **em**, exactly as the design's CSS writes it
+  /// `letterSpacing` is given in **em**, exactly as CSS writes it
   /// (`letter-spacing:.2em`), and is converted to logical pixels here. Passing
   /// the CSS number straight into [TextStyle.letterSpacing] — which is in
-  /// pixels — silently dropped nearly all of the design's tracking (.2em on an
-  /// 11px label is 2.2px, not 0.2px), which is why the mono caps labels looked
-  /// tight compared to the source.
+  /// pixels — would silently drop nearly all of the tracking (.2em on an 11px
+  /// label is 2.2px, not 0.2px).
   static TextStyle grotesk({
     required double size,
     FontWeight weight = FontWeight.w400,
@@ -234,6 +395,8 @@ class WBText {
         letterSpacing: letterSpacing == null ? null : letterSpacing * size,
       );
 
+  /// For numbers that have to line up or hold still while they change: clocks,
+  /// ratings, ranks. Words are friendlier in [grotesk].
   static TextStyle mono({
     required double size,
     FontWeight weight = FontWeight.w400,
@@ -251,42 +414,21 @@ class WBText {
         letterSpacing: letterSpacing == null ? null : letterSpacing * size,
         fontFeatures: const [FontFeature.tabularFigures()],
       );
+
+  /// The heading a tab opens with.
+  static TextStyle title({double size = 28, Color? color}) => grotesk(
+        size: size,
+        weight: FontWeight.w700,
+        color: color,
+        height: 1.15,
+        letterSpacing: -.02,
+      );
+
+  /// The small capitals that name a section or a field.
+  static TextStyle caps({double size = 12, Color? color}) => grotesk(
+        size: size,
+        weight: FontWeight.w700,
+        color: color ?? WBColors.textA(.62),
+        letterSpacing: .06,
+      );
 }
-
-LinearGradient _gradient(Color from, Color to) => LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [from, to],
-    );
-
-LinearGradient get wbAmberGradient => _gradient(WBColors.amber, WBColors.amberDark);
-
-LinearGradient get wbAccentGradient => wbBlueGradient;
-
-LinearGradient get wbPurpleGradient => _gradient(WBColors.purple, WBColors.purpleDark);
-
-LinearGradient get wbTealGradient => _gradient(WBColors.teal, WBColors.tealDark);
-
-LinearGradient get wbRoseGradient => _gradient(WBColors.rose, WBColors.roseDark);
-
-LinearGradient get wbGreyGradient => _gradient(WBColors.grey, WBColors.greyDark);
-
-LinearGradient get wbBlueGradient => _gradient(WBColors.blue, WBColors.blueDark);
-
-LinearGradient get wbAmber8Gradient => _gradient(WBColors.amber8, WBColors.amber8Dark);
-
-LinearGradient get wbIndigoGradient => _gradient(WBColors.indigo, WBColors.indigoDark);
-
-LinearGradient get wbCtaGradient => _gradient(WBColors.cta, WBColors.ctaDark);
-
-LinearGradient get wbFlameGradient => LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [WBColors.flameTop, WBColors.flameBottom],
-    );
-
-/// The surface of the screens that slide up over another one — the incoming
-/// invite, the tournament invite.
-LinearGradient get wbSheetGradient => WBTheme.isLight
-    ? _gradient(const Color.fromRGBO(255, 255, 255, .98), const Color.fromRGBO(241, 239, 232, .98))
-    : _gradient(const Color.fromRGBO(30, 28, 44, .98), const Color.fromRGBO(12, 12, 20, .98));

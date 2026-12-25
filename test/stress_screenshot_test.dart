@@ -9,14 +9,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:word_battle/theme.dart';
 
 import 'stress_harness.dart';
 
 /// Renders every screen to `build/stress/<name>.png` at the test phone's
-/// resolution, for eyeballing against the design file. Run with:
-///   flutter test test/screenshot_test.dart
+/// resolution, for looking them over. Run with:
+///   flutter test test/stress_screenshot_test.dart
+/// or, for the light palette, which goes to `build/stress-light/` instead:
+///   WB_PALETTE=light flutter test test/stress_screenshot_test.dart
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  final light = Platform.environment['WB_PALETTE'] == 'light';
+  final out = light ? 'build/stress-light' : 'build/stress';
+  WBTheme.followPlatform(light ? Brightness.light : Brightness.dark);
 
   setUpAll(() async {
     final grotesk = FontLoader('SpaceGrotesk')
@@ -42,7 +49,7 @@ void main() {
       await icons.load();
     }
 
-    Directory('build/stress').createSync(recursive: true);
+    Directory(out).createSync(recursive: true);
   });
 
   for (final entry in buildScreens().entries) {
@@ -60,7 +67,7 @@ void main() {
         final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
         final image = await boundary.toImage(pixelRatio: 2);
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('build/stress/${entry.key}.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+        File('$out/${entry.key}.png').writeAsBytesSync(bytes!.buffer.asUint8List());
         image.dispose();
       });
     });

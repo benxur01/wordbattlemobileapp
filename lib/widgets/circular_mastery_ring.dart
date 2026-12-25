@@ -78,7 +78,7 @@ class _CircularMasteryRingState extends State<CircularMasteryRing>
   @override
   Widget build(BuildContext context) {
     final upper = widget.letter.trim().isEmpty ? 'X' : widget.letter.trim()[0].toUpperCase();
-    final ringColor = widget.mastered ? WBColors.green : widget.accentColor;
+    final ringColor = widget.mastered ? WBTone.green.fill : widget.accentColor;
     final pct = (_currentProgress * 100).round();
 
     return Semantics(
@@ -101,7 +101,7 @@ class _CircularMasteryRingState extends State<CircularMasteryRing>
                 painter: _MasteryRingAndParticlePainter(
                   progress: value,
                   color: ringColor,
-                  trackColor: WBColors.hairlineStrong,
+                  trackColor: WBColors.border,
                   strokeWidth: widget.strokeWidth,
                   burstProgress: _burstController.isAnimating ? _burstController.value : 0.0,
                   letter: upper,
@@ -109,10 +109,10 @@ class _CircularMasteryRingState extends State<CircularMasteryRing>
                 child: Center(
                   child: Text(
                     upper,
-                    style: WBText.mono(
-                      size: widget.size * 0.36,
+                    style: WBText.grotesk(
+                      size: widget.size * 0.42,
                       weight: FontWeight.w700,
-                      color: widget.mastered ? WBColors.green : WBColors.text,
+                      color: widget.mastered ? WBTone.green.text : WBColors.text,
                     ),
                   ),
                 ),
@@ -184,7 +184,7 @@ class _MasteryRingAndParticlePainter extends CustomPainter {
             text: TextSpan(
               text: letter,
               style: TextStyle(
-                fontFamily: 'JetBrainsMono',
+                fontFamily: 'SpaceGrotesk',
                 fontSize: 8.5 + (1 - eased) * 2.5,
                 fontWeight: FontWeight.w700,
                 color: color.withValues(alpha: fade * 0.9),

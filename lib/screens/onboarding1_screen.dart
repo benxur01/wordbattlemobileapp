@@ -2,16 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../theme.dart';
-import '../widgets/glow_orb.dart';
 import '../widgets/google_logo.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/spinner_ring.dart';
 import '../widgets/synced_text_field.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_controls.dart';
+import '../widgets/wb_tiles.dart';
 
-/// The sign-in button's own colours, deliberately not in [WBColors]: that class
-/// is the Word Battle design file ported 1:1, and none of these three came from
-/// it. They are Google's published button values, and they are here because the
-/// button is the one place in the app that answers to somebody else's spec.
+/// The sign-in button's own colours, deliberately not in [WBColors]: they are
+/// Google's published button values, the same in both palettes, and they are
+/// here because the button is the one place in the app that answers to somebody
+/// else's spec.
 const _googleSurface = Color(0xFFFFFFFF);
 const _googleInk = Color(0xFF1F1F1F);
 const _googleStroke = Color(0xFFDADCE0);
@@ -106,25 +108,15 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(0, -0.6),
-          radius: 1.1,
-          colors: [WBColors.accentA(.16), Colors.transparent],
-          stops: const [0, .7],
-        ),
-      ),
-      // The password form's keyboard shrinks the space this screen is given —
-      // see Onboarding2Screen for the same fix on the same problem. Before the
-      // form existed nothing here ever asked for the keyboard, so the fixed
-      // Column never had to scroll.
-      child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(child: _body(context)),
-          ),
+    // The password form's keyboard shrinks the space this screen is given —
+    // see Onboarding2Screen for the same fix on the same problem. Before the
+    // form existed nothing here ever asked for the keyboard, so the fixed
+    // Column never had to scroll.
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: IntrinsicHeight(child: _body(context)),
         ),
       ),
     );
@@ -132,48 +124,40 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
 
   Widget _body(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(26, 0, 26, 30),
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 20),
       child: Column(
         children: [
           const Spacer(),
-          GlowOrb(
-            glowColor: WBColors.accent,
-            borderRadius: BorderRadius.circular(34),
-            child: Container(
-              width: 118,
-              height: 118,
-              decoration: BoxDecoration(gradient: wbAccentGradient, borderRadius: BorderRadius.circular(34)),
-              alignment: Alignment.center,
-              child: Text('W', style: WBText.mono(size: 46, weight: FontWeight.w700, color: WBColors.accentInk)),
-            ),
+          LetterPile.logo(width: 196, height: 134),
+          const SizedBox(height: 14),
+          Text(
+            'WORD\nBATTLE',
+            textAlign: TextAlign.center,
+            style: WBText.title(size: 38).copyWith(height: 1),
           ),
-          const SizedBox(height: 26),
-          Text('WORD\nBATTLE',
-              textAlign: TextAlign.center,
-              style: WBText.grotesk(size: 36, weight: FontWeight.w700, height: 1.05, letterSpacing: -.02)),
-          const SizedBox(height: 12),
-          // The subtitle's 250dp measure, written as an inset off the 360dp
-          // content width rather than as the usual maxWidth clamp: the
-          // IntrinsicHeight above measures this column at its full width, and a
-          // clamp is invisible to that measurement — the subtitle would be
-          // measured at the two lines it takes at 360dp and then drawn as the
-          // three it takes at 250dp. Padding is the one inset it subtracts.
+          const SizedBox(height: 10),
+          // The subtitle's measure, written as an inset off the content width
+          // rather than as the usual maxWidth clamp: the IntrinsicHeight above
+          // measures this column at its full width, and a clamp is invisible to
+          // that measurement — the subtitle would be measured at the lines it
+          // takes at full width and then drawn as the more it takes at a
+          // narrower one. Padding is the one inset it subtracts.
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 55),
+            padding: const EdgeInsets.symmetric(horizontal: 22),
             child: Text(
               "Ingliz so'zlari bilan jonli jang. Raqibingdan tez o'yla, zanjirni uzma.",
               textAlign: TextAlign.center,
-              style: WBText.grotesk(size: 15, height: 1.5, color: WBColors.textA(.6)),
+              style: WBText.grotesk(size: 16, height: 1.4, color: WBColors.textA(.76)),
             ),
           ),
-          // 26px, the outer column's gap — not the 12px gap that sits
-          // between the title and its subtitle inside the text group.
-          const SizedBox(height: 26),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
             children: [
-              _Pill(text: '1v1 REAL-TIME'),
-              _Pill(text: 'GLICKO-2'),
+              WBPill(label: '1v1 REAL-TIME', tone: WBTone.blue, size: 13),
+              WBPill(label: 'GLICKO-2', tone: WBTone.purple, size: 13),
             ],
           ),
           const Spacer(),
@@ -181,62 +165,54 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
           // measures this column as if the two of them were not there — with
           // the keyboard open there is nothing left for them to take and they
           // collapse, leaving the pills sitting on the first field's border.
-          // The outer column's 26px gap, as a floor under the one that closes.
-          const SizedBox(height: 26),
-          Column(
-            children: [
-              _passwordForm(),
-              if (!widget.showGoogle) ...[
-                const SizedBox(height: 12),
-                Text(
-                  widget.googleUnavailableMessage,
-                  textAlign: TextAlign.center,
-                  style: WBText.grotesk(size: 12.5, color: WBColors.textA(.5)),
-                ),
-              ],
-              if (widget.showGoogle) ...[
-                const SizedBox(height: 22),
-                _divider(),
-                const SizedBox(height: 18),
-                widget.googleButton ?? _nativeGoogleButton(),
-                const SizedBox(height: 14),
-                Text('Tezkor kirish — Google orqali bitta bosishda',
-                    textAlign: TextAlign.center, style: WBText.grotesk(size: 12.5, color: WBColors.textA(.5))),
-              ],
-              if (widget.onDevLogin != null) ...[
-                const SizedBox(height: 12),
-                Pressable(
-                  onTap: widget.busy ? null : widget.onDevLogin,
-                  pressScale: .96,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    child: Text('Dev login',
-                        style: WBText.mono(
-                          size: 11,
-                          weight: FontWeight.w500,
-                          color: WBColors.textA(.38),
-                          letterSpacing: .12,
-                        )),
-                  ),
-                ),
-              ],
-            ],
-          ),
+          // A floor under the one that closes.
+          const SizedBox(height: 20),
+          _passwordForm(),
+          if (!widget.showGoogle) ...[
+            const SizedBox(height: 8),
+            Text(
+              widget.googleUnavailableMessage,
+              textAlign: TextAlign.center,
+              style: WBText.grotesk(size: 13.5, height: 1.35, color: WBColors.textA(.72)),
+            ),
+          ],
+          if (widget.showGoogle) ...[
+            const SizedBox(height: 8),
+            _divider(),
+            const SizedBox(height: 12),
+            widget.googleButton ?? _nativeGoogleButton(),
+            const SizedBox(height: 9),
+            Text(
+              'Tezkor kirish — Google orqali bitta bosishda',
+              textAlign: TextAlign.center,
+              style: WBText.grotesk(size: 13, color: WBColors.textA(.7)),
+            ),
+          ],
+          if (widget.onDevLogin != null)
+            WBTextLink(
+              label: 'Dev login',
+              onTap: widget.busy ? null : widget.onDevLogin,
+              tone: WBTone.silver,
+              size: 13,
+            ),
         ],
       ),
     );
   }
 
   Widget _divider() {
+    final line = Expanded(child: Container(height: 2, color: WBColors.border));
     return Row(
       children: [
-        Expanded(child: Container(height: 1, color: WBColors.whiteA(.08))),
+        line,
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text('yoki', style: WBText.grotesk(size: 12.5, color: WBColors.textA(.4))),
+          child: Text(
+            'yoki',
+            style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: WBColors.textA(.68)),
+          ),
         ),
-        Expanded(child: Container(height: 1, color: WBColors.whiteA(.08))),
+        line,
       ],
     );
   }
@@ -244,35 +220,38 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
   /// The native Google button. Browsers use Google's rendered button
   /// through [widget.googleButton], as required by the web sign-in plugin.
   Widget _nativeGoogleButton() {
-    return Pressable(
-      onTap: widget.busy ? null : widget.onGoogle,
-      pressScale: .98,
-      child: Container(
-        height: 62,
-        decoration: BoxDecoration(
-          color: _googleSurface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: _googleStroke),
-          boxShadow: [BoxShadow(color: WBColors.whiteA(.13), blurRadius: 34, offset: const Offset(0, 14))],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (widget.busy)
-              SpinnerRing(
-                size: 22,
-                trackColor: _googleInk.withValues(alpha: .2),
-                activeColor: _googleInk,
-                strokeWidth: 2.5,
-              )
-            else
-              const GoogleLogo(size: 20),
-            const SizedBox(width: 10),
-            Text(
-              widget.busy ? 'Kirilmoqda…' : 'Google orqali kirish',
-              style: WBText.grotesk(size: 17, weight: FontWeight.w600, color: _googleInk),
-            ),
-          ],
+    return SizedBox(
+      height: 56,
+      child: Pressable.builder(
+        onTap: widget.busy ? null : widget.onGoogle,
+        builder: (context, pressed, _) => ChunkyFace(
+          face: _googleSurface,
+          border: _googleStroke,
+          lip: widget.busy ? null : _googleStroke,
+          pressed: pressed,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (widget.busy)
+                SpinnerRing(
+                  size: 22,
+                  trackColor: _googleInk.withValues(alpha: .2),
+                  activeColor: _googleInk,
+                  strokeWidth: 2.5,
+                )
+              else
+                const GoogleLogo(size: 20),
+              const SizedBox(width: 11),
+              Flexible(
+                child: Text(
+                  widget.busy ? 'Kirilmoqda…' : 'Google orqali kirish',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(size: 16.5, weight: FontWeight.w700, color: _googleInk),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -317,53 +296,38 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _submit(),
         ),
-        const SizedBox(height: 12),
-        Pressable(
+        if (!_registering && widget.onRequestPasswordReset != null && widget.onCompletePasswordReset != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: WBTextLink(
+              label: 'Parolni unutdingizmi?',
+              size: 13.5,
+              onTap: widget.busy
+                  ? null
+                  : () => setState(() {
+                        _resetting = true;
+                        _resetCodeSent = false;
+                        _resetEmail = '';
+                        _resetCode = '';
+                        _resetNewPassword = '';
+                        _resetResendTimer?.cancel();
+                        _resetResendAfter = null;
+                        _resetResendSeconds = 0;
+                      }),
+            ),
+          )
+        else
+          const SizedBox(height: 14),
+        WBButton(
+          label: _registering ? "Ro'yxatdan o'tish" : 'Kirish',
           onTap: enabled ? _submit : null,
-          pressScale: .98,
-          child: Container(
-            height: 54,
-            decoration: BoxDecoration(
-              color: WBColors.whiteA(.05),
-              border: Border.all(color: enabled ? WBColors.accentA(.35) : WBColors.whiteA(.09)),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              _registering ? "Ro'yxatdan o'tish" : 'Kirish',
-              style: WBText.grotesk(size: 15, weight: FontWeight.w600, color: enabled ? WBColors.accent : WBColors.textA(.3)),
-            ),
-          ),
+          tone: WBTone.green,
         ),
-        const SizedBox(height: 10),
-        GestureDetector(
+        const SizedBox(height: 4),
+        WBTextLink(
+          label: _registering ? 'Akkountingiz bormi? Kirish' : "Akkountingiz yo'qmi? Ro'yxatdan o'tish",
           onTap: widget.busy ? null : () => setState(() => _registering = !_registering),
-          child: Text(
-            _registering ? 'Akkountingiz bormi? Kirish' : "Akkountingiz yo'qmi? Ro'yxatdan o'tish",
-            style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.textA(.55)),
-          ),
         ),
-        if (!_registering && widget.onRequestPasswordReset != null && widget.onCompletePasswordReset != null) ...[
-          const SizedBox(height: 12),
-          GestureDetector(
-            onTap: widget.busy
-                ? null
-                : () => setState(() {
-                      _resetting = true;
-                      _resetCodeSent = false;
-                      _resetEmail = '';
-                      _resetCode = '';
-                      _resetNewPassword = '';
-                      _resetResendTimer?.cancel();
-                      _resetResendAfter = null;
-                      _resetResendSeconds = 0;
-                    }),
-            child: Text(
-              'Parolni unutdingizmi?',
-              style: WBText.grotesk(size: 12.5, weight: FontWeight.w600, color: WBColors.accent),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -371,12 +335,12 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
   Widget _passwordResetForm() {
     return Column(
       children: [
-        Text('Parolni tiklash', style: WBText.grotesk(size: 16, weight: FontWeight.w700)),
-        const SizedBox(height: 6),
+        Text('Parolni tiklash', style: WBText.grotesk(size: 20, weight: FontWeight.w700)),
+        const SizedBox(height: 4),
         Text(
           'Tasdiqlangan emailingizga bir martalik kod yuboramiz.',
           textAlign: TextAlign.center,
-          style: WBText.grotesk(size: 12.5, color: WBColors.textA(.62)),
+          style: WBText.grotesk(size: 14, height: 1.35, color: WBColors.textA(.74)),
         ),
         const SizedBox(height: 14),
         _field(
@@ -395,7 +359,7 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
           Text(
             'Agar bu email akkauntga bog‘langan bo‘lsa, kod yuborildi.',
             textAlign: TextAlign.center,
-            style: WBText.grotesk(size: 11.5, color: WBColors.textA(.6)),
+            style: WBText.grotesk(size: 13, height: 1.35, color: WBTone.green.text),
           ),
           const SizedBox(height: 10),
           _field(
@@ -418,30 +382,35 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _completePasswordReset(),
           ),
-          const SizedBox(height: 9),
           if (_resetResendSeconds > 0)
-            Text(
-              'Yangi kodni ${_resetResendSeconds}s dan keyin so‘rashingiz mumkin.',
-              textAlign: TextAlign.center,
-              style: WBText.grotesk(size: 11.5, color: WBColors.textA(.55)),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'Yangi kodni ${_resetResendSeconds}s dan keyin so‘rashingiz mumkin.',
+                textAlign: TextAlign.center,
+                style: WBText.grotesk(size: 13, color: WBColors.textA(.72)),
+              ),
             )
           else
-            GestureDetector(
+            WBTextLink(
+              label: 'Kodni qayta yuborish',
+              size: 13.5,
               onTap: widget.busy ? null : _requestResetCode,
-              child: Text('Kodni qayta yuborish',
-                  style: WBText.grotesk(size: 12, weight: FontWeight.w600, color: WBColors.accent)),
             ),
         ],
-        const SizedBox(height: 12),
-        _formButton(
+        const SizedBox(height: 14),
+        WBButton(
           label: _resetCodeSent ? 'Parolni yangilash' : 'Tiklash kodini yuborish',
-          enabled: !widget.busy &&
-              _validResetEmail &&
-              (!_resetCodeSent || (_resetCode.trim().length == 8 && _resetNewPassword.isNotEmpty)),
-          onTap: _resetCodeSent ? _completePasswordReset : _requestResetCode,
+          tone: WBTone.green,
+          onTap: !widget.busy &&
+                  _validResetEmail &&
+                  (!_resetCodeSent || (_resetCode.trim().length == 8 && _resetNewPassword.isNotEmpty))
+              ? (_resetCodeSent ? _completePasswordReset : _requestResetCode)
+              : null,
         ),
-        const SizedBox(height: 10),
-        GestureDetector(
+        const SizedBox(height: 4),
+        WBTextLink(
+          label: 'Kirishga qaytish',
           onTap: widget.busy
               ? null
               : () => setState(() {
@@ -451,8 +420,6 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
                     _resetResendAfter = null;
                     _resetResendSeconds = 0;
                   }),
-          child: Text('Kirishga qaytish',
-              style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.textA(.62))),
         ),
       ],
     );
@@ -502,28 +469,6 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
     }
   }
 
-  Widget _formButton({required String label, required bool enabled, required VoidCallback onTap}) {
-    return Pressable(
-      onTap: enabled ? onTap : null,
-      pressScale: .98,
-      child: Container(
-        height: 54,
-        decoration: BoxDecoration(
-          color: WBColors.whiteA(.05),
-          border: Border.all(color: enabled ? WBColors.accentA(.35) : WBColors.whiteA(.09)),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        alignment: Alignment.center,
-        child: Text(label,
-            style: WBText.grotesk(
-              size: 15,
-              weight: FontWeight.w600,
-              color: enabled ? WBColors.accent : WBColors.textA(.3),
-            )),
-      ),
-    );
-  }
-
   Widget _field({
     required String label,
     required String hint,
@@ -537,60 +482,31 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
     ValueChanged<String>? onSubmitted,
     FocusNode? focusNode,
   }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(.045),
-        border: Border.all(color: WBColors.whiteA(.1)),
-        borderRadius: BorderRadius.circular(16),
+    return WBFieldBox(
+      label: label,
+      child: SyncedTextField(
+        value: value,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+        focusNode: focusNode,
+        obscureText: obscureText,
+        enabled: enabled,
+        keyboardType: keyboardType,
+        textCapitalization: TextCapitalization.none,
+        autocorrect: false,
+        enableSuggestions: false,
+        textInputAction: textInputAction,
+        maxLength: maxLength ?? (obscureText ? 72 : 16),
+        style: WBText.grotesk(size: 17, weight: FontWeight.w600),
+        decoration: InputDecoration(
+          counterText: '',
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 2),
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: WBText.grotesk(size: 17, weight: FontWeight.w500, color: WBColors.textA(.55)),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: WBText.mono(size: 10, weight: FontWeight.w500, color: WBColors.textA(.4), letterSpacing: .14)),
-          const SizedBox(height: 6),
-          SyncedTextField(
-            value: value,
-            onChanged: onChanged,
-            onSubmitted: onSubmitted,
-            focusNode: focusNode,
-            obscureText: obscureText,
-            enabled: enabled,
-            keyboardType: keyboardType,
-            textCapitalization: TextCapitalization.none,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: textInputAction,
-            maxLength: maxLength ?? (obscureText ? 72 : 16),
-            style: WBText.grotesk(size: 16, weight: FontWeight.w600),
-            decoration: InputDecoration(
-              counterText: '',
-              isDense: true,
-              border: InputBorder.none,
-              hintText: hint,
-              hintStyle: WBText.grotesk(size: 16, weight: FontWeight.w600, color: WBColors.textA(.3)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.text});
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(.05),
-        border: Border.all(color: WBColors.whiteA(.09)),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(text, style: WBText.mono(size: 11, weight: FontWeight.w500, color: WBColors.textA(.65))),
     );
   }
 }

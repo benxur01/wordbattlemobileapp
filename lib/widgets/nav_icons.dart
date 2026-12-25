@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'svg_path.dart';
 
-/// The four bottom-nav icons, drawn from the design's own SVG path data
+/// The four bottom-nav icons, drawn from the app's own SVG path data
 /// (20×20 viewBox, 1.7 stroke, round caps and joins) instead of the Material
 /// glyphs that previously stood in for them.
 enum WBNavIcon { home, friends, board, profile }
@@ -37,10 +37,14 @@ const _circles = <WBNavIcon, List<(double, double, double)>>{
 };
 
 class NavIcon extends StatelessWidget {
-  const NavIcon({super.key, required this.icon, required this.color, this.size = 19});
+  const NavIcon({super.key, required this.icon, required this.color, this.fill, this.size = 19});
 
   final WBNavIcon icon;
   final Color color;
+
+  /// Laid under the outline, inside the icon's body — the active tab's second
+  /// colour. Null leaves the icon an outline.
+  final Color? fill;
   final double size;
 
   @override
@@ -48,21 +52,32 @@ class NavIcon extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _NavIconPainter(icon: icon, color: color)),
+      child: CustomPaint(painter: _NavIconPainter(icon: icon, color: color, fill: fill)),
     );
   }
 }
 
 class _NavIconPainter extends CustomPainter {
-  _NavIconPainter({required this.icon, required this.color});
+  _NavIconPainter({required this.icon, required this.color, this.fill});
 
   final WBNavIcon icon;
   final Color color;
+  final Color? fill;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 20, size.height / 20);
+
+    final fill = this.fill;
+    if (fill != null) {
+      final body = Paint()..color = fill;
+      // The first path is each icon's body; the ones after it are details.
+      canvas.drawPath(parseSvgPath(_paths[icon]!.first), body);
+      for (final c in _circles[icon] ?? const <(double, double, double)>[]) {
+        canvas.drawCircle(Offset(c.$1, c.$2), c.$3, body);
+      }
+    }
 
     final paint = Paint()
       ..color = color
@@ -82,5 +97,5 @@ class _NavIconPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _NavIconPainter old) => old.icon != icon || old.color != color;
+  bool shouldRepaint(covariant _NavIconPainter old) => old.icon != icon || old.color != color || old.fill != fill;
 }

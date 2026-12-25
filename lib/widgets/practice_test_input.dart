@@ -9,14 +9,13 @@ import '../audio/sound_effects.dart';
 import '../theme.dart';
 import '../utils/practice_word_validator.dart';
 import '../utils/transliteration.dart';
+import 'duel_parts.dart';
 import 'primary_button.dart';
-import 'spinner_ring.dart';
-import 'stroke_glyph.dart';
 
 export '../utils/practice_word_validator.dart';
 
-/// Interactive practice input with real-time soft glow border validation and
-/// damped elastic horizontal shake on invalid input.
+/// The practice field: its outline says on every keystroke whether the word is
+/// one the rules would take, and it shakes when it is not.
 class PracticeTestInput extends StatefulWidget {
   const PracticeTestInput({
     super.key,
@@ -220,69 +219,40 @@ class PracticeTestInputState extends State<PracticeTestInput> with SingleTickerP
     });
   }
 
-  Color _borderColor() => switch (_phase) {
-        PracticeInputPhase.valid => WBColors.green.withValues(alpha: WBTheme.isLight ? .85 : .78),
-        PracticeInputPhase.accepted => WBColors.green,
-        PracticeInputPhase.invalid => WBColors.red.withValues(alpha: .85),
-        PracticeInputPhase.incomplete => WBColors.cta.withValues(alpha: WBTheme.isLight ? .78 : .72),
-        PracticeInputPhase.checking => WBColors.cta.withValues(alpha: .72),
-        PracticeInputPhase.idle => _hasFocus ? WBColors.hairlineStrong : WBColors.hairline,
+  /// The hue the field speaks in; null while it has nothing to say.
+  WBTone? get _tone => switch (_phase) {
+        PracticeInputPhase.valid || PracticeInputPhase.accepted => WBTone.green,
+        PracticeInputPhase.invalid => WBTone.red,
+        PracticeInputPhase.incomplete || PracticeInputPhase.checking => WBTone.blue,
+        PracticeInputPhase.idle => null,
       };
 
-  Color _fillColor() {
-    final isLight = WBTheme.isLight;
-    return switch (_phase) {
-      PracticeInputPhase.valid => WBColors.greenA(isLight ? .09 : .07),
-      PracticeInputPhase.accepted => WBColors.greenA(isLight ? .13 : .10),
-      PracticeInputPhase.invalid => WBColors.redA(isLight ? .09 : .08),
-      PracticeInputPhase.incomplete || PracticeInputPhase.checking || PracticeInputPhase.idle =>
-        WBColors.bgElevated,
-    };
-  }
-
-  List<BoxShadow> _glowShadows() {
-    final glowBoost = WBTheme.isLight ? 0.85 : 1.0;
-    return switch (_phase) {
-      PracticeInputPhase.valid => [
-          BoxShadow(
-            color: WBColors.green.withValues(alpha: .26 * glowBoost),
-            blurRadius: WBTheme.isLight ? 14 : 16,
-            spreadRadius: 1,
-          ),
-        ],
-      PracticeInputPhase.accepted => [
-          BoxShadow(
-            color: WBColors.green.withValues(alpha: .36 * glowBoost),
-            blurRadius: WBTheme.isLight ? 16 : 20,
-            spreadRadius: 1.5,
-          ),
-        ],
-      PracticeInputPhase.invalid => [
-          BoxShadow(
-            color: WBColors.red.withValues(alpha: .28 * glowBoost),
-            blurRadius: WBTheme.isLight ? 14 : 16,
-            spreadRadius: 1,
-          ),
-        ],
+  /// A flat ring around the outline once there is a verdict.
+  List<BoxShadow> _ring() {
+    final strength = WBTheme.isLight ? 0.85 : 1.0;
+    final (color, alpha, width) = switch (_phase) {
+      PracticeInputPhase.valid => (WBColors.green, .26, 3.0),
+      PracticeInputPhase.accepted => (WBColors.green, .36, 4.0),
+      PracticeInputPhase.invalid => (WBColors.red, .28, 3.0),
       PracticeInputPhase.incomplete ||
       PracticeInputPhase.checking ||
       PracticeInputPhase.idle =>
-        const [],
+        (Colors.transparent, .0, .0),
     };
+    if (width == 0) return const [];
+    return [BoxShadow(color: color.withValues(alpha: alpha * strength), spreadRadius: width)];
   }
 
-  Color _statusColor() => switch (_phase) {
-        PracticeInputPhase.valid || PracticeInputPhase.accepted => WBColors.green,
-        PracticeInputPhase.invalid => WBColors.redSoft,
-        PracticeInputPhase.incomplete || PracticeInputPhase.checking => WBColors.indigoText,
-        PracticeInputPhase.idle => WBColors.textA(.45),
-      };
+  static const _height = 58.0;
 
   @override
   Widget build(BuildContext context) {
     final upperLetter = widget.needLetter?.toUpperCase() ?? '·';
     final hintText = widget.needLetter == null ? "so'z yuklanmoqda…" : "«$upperLetter» dan so'z sinab ko'r…";
     final isChecking = _phase == PracticeInputPhase.checking;
+    final tone = _tone;
+    final said = tone?.text ?? WBColors.textA(.62);
+    final length = _controller.text.trim().length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -304,15 +274,15 @@ class PracticeTestInputState extends State<PracticeTestInput> with SingleTickerP
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
-                  height: 54,
+                  height: _height,
                   decoration: BoxDecoration(
-                    color: _fillColor(),
+                    color: isChecking || tone == null || tone == WBTone.blue ? WBColors.bgElevated : tone.tint,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                      color: _borderColor(),
-                      width: _phase == PracticeInputPhase.idle ? 1.2 : 1.6,
+                      color: tone?.fill ?? (_hasFocus ? WBTone.blue.fill : WBColors.border),
+                      width: 2.5,
                     ),
-                    boxShadow: _glowShadows(),
+                    boxShadow: _ring(),
                   ),
                   child: Row(
                     children: [
@@ -331,65 +301,52 @@ class PracticeTestInputState extends State<PracticeTestInput> with SingleTickerP
                             CyrillicToLatinFormatter(onCyrillicDetected: _onCyrillicDetected),
                           ],
                           textInputAction: TextInputAction.send,
-                          style: WBText.grotesk(size: 18, weight: FontWeight.w600),
+                          style: WBText.grotesk(size: 19, weight: FontWeight.w700),
                           decoration: InputDecoration(
                             isDense: true,
                             border: InputBorder.none,
                             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                             hintText: hintText,
                             hintStyle: WBText.grotesk(
-                              size: 16.5,
-                              weight: FontWeight.w500,
-                              color: WBColors.textA(.32),
+                              size: 17,
+                              weight: FontWeight.w600,
+                              color: WBColors.textA(.55),
                             ),
                           ),
                         ),
                       ),
-                      if (_controller.text.trim().isNotEmpty) ...[
-                        Container(
-                          margin: const EdgeInsets.only(right: 6),
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: _statusColor().withValues(alpha: .14),
-                            borderRadius: BorderRadius.circular(7),
-                          ),
+                      if (length > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 7),
                           child: Text(
-                            '${_controller.text.trim().length}',
-                            style: WBText.mono(
-                              size: 11,
-                              weight: FontWeight.w700,
-                              color: _statusColor(),
-                            ),
+                            '$length',
+                            style: WBText.mono(size: 15, weight: FontWeight.w700, color: said),
                           ),
                         ),
-                      ],
                       if (_phase == PracticeInputPhase.valid || _phase == PracticeInputPhase.accepted)
                         Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: Icon(Icons.check_circle_rounded, size: 20, color: WBColors.green),
+                          padding: const EdgeInsets.only(right: 7),
+                          child: Icon(Icons.check_circle_rounded, size: 24, color: said),
                         )
                       else if (_phase == PracticeInputPhase.invalid)
                         Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: Icon(Icons.error_outline_rounded, size: 20, color: WBColors.redSoft),
+                          padding: const EdgeInsets.only(right: 7),
+                          child: Icon(Icons.error_outline_rounded, size: 24, color: said),
                         ),
                       if (_controller.text.isNotEmpty)
                         Padding(
-                          padding: const EdgeInsets.only(right: 10),
+                          padding: const EdgeInsets.only(right: 11),
                           child: Pressable(
                             onTap: resetInput,
-                            pressScale: .9,
-                            borderRadius: BorderRadius.circular(10),
+                            pressScale: .88,
+                            borderRadius: BorderRadius.circular(99),
                             semanticLabel: 'Tozalash',
                             child: Container(
-                              width: 24,
-                              height: 24,
-                              decoration: BoxDecoration(
-                                color: WBColors.whiteA(.08),
-                                shape: BoxShape.circle,
-                              ),
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(color: WBColors.bgPressed, shape: BoxShape.circle),
                               alignment: Alignment.center,
-                              child: Icon(Icons.close_rounded, size: 14, color: WBColors.textA(.65)),
+                              child: Icon(Icons.close_rounded, size: 18, color: WBColors.text),
                             ),
                           ),
                         ),
@@ -398,121 +355,41 @@ class PracticeTestInputState extends State<PracticeTestInput> with SingleTickerP
                 ),
               ),
               const SizedBox(width: 10),
-              Pressable(
-                onTap: widget.enabled && !isChecking ? submit : null,
-                pressScale: .95,
-                borderRadius: BorderRadius.circular(18),
+              WBButton(
+                onTap: widget.enabled ? submit : null,
+                loading: isChecking,
+                tone: WBTone.green,
+                width: _height,
+                height: _height,
+                radius: 18,
+                padding: EdgeInsets.zero,
                 semanticLabel: "So'zni tekshirish",
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    gradient: _phase == PracticeInputPhase.valid || _phase == PracticeInputPhase.accepted
-                        ? LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [WBColors.green, WBColors.teal],
-                          )
-                        : wbCtaGradient,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      if (_phase != PracticeInputPhase.valid && _phase != PracticeInputPhase.accepted)
-                        BoxShadow(
-                          color: WBColors.ctaLip,
-                          offset: const Offset(0, 2.5),
-                          blurRadius: 0,
-                        ),
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: .28),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: isChecking
-                      ? SpinnerRing(
-                          size: 20,
-                          trackColor: Colors.white.withValues(alpha: .25),
-                          activeColor: Colors.white,
-                        )
-                      : StrokeGlyph.chevronRight(
-                          size: 14,
-                          thickness: 2.8,
-                          color: _phase == PracticeInputPhase.valid || _phase == PracticeInputPhase.accepted
-                              ? WBColors.greenInk
-                              : WBColors.ctaInk,
-                          offset: const Offset(-3, 0),
-                        ),
-                ),
+                child: const Icon(Icons.arrow_upward_rounded, size: 30),
               ),
             ],
           ),
         ),
         if (_statusMessage != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 9),
           Semantics(
             liveRegion: true,
             label: _statusMessage,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
-              child: Row(
+              child: Text(
+                _statusMessage!,
                 key: ValueKey('${_phase.name}:$_statusMessage'),
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: _statusColor(),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      _statusMessage!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: WBText.grotesk(
-                        size: 12,
-                        weight: FontWeight.w600,
-                        color: _statusColor(),
-                      ),
-                    ),
-                  ),
-                ],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: WBText.grotesk(size: 14.5, weight: FontWeight.w700, color: said),
               ),
             ),
           ),
         ],
         if (_translitHintVisible) ...[
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: WBColors.indigoA(.12),
-                  border: Border.all(color: WBColors.indigoA(.3)),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.translate_rounded, size: 12, color: WBColors.indigoText),
-                    const SizedBox(width: 5),
-                    Text(
-                      "Kirill harflari avtomat lotinchaga o'tkazildi",
-                      style: WBText.grotesk(size: 11, weight: FontWeight.w500, color: WBColors.indigoText),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          const SizedBox(height: 8),
+          TransliterationNote(),
         ],
       ],
     );

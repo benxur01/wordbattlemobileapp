@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
 import 'shimmer.dart';
+import 'wb_card.dart';
 
 /// Shimmering skeleton loader matching the layout of friends list and search
 /// result rows while data is in flight from the server.
@@ -45,24 +45,19 @@ class FriendsSkeletonLoader extends StatelessWidget {
       shrinkWrap: shrinkWrap,
       physics: physics,
       itemCount: itemCount,
-      separatorBuilder: (_, _) => const SizedBox(height: 9),
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final nameWidth = nameWidths[index % nameWidths.length];
         final statusWidth = statusWidths[index % statusWidths.length];
 
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: WBColors.whiteA(.045),
-            border: Border.all(color: WBColors.whiteA(.08)),
-            borderRadius: BorderRadius.circular(17),
-          ),
+        return WBCard(
+          padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
           child: Row(
             children: [
-              // Avatar placeholder (matches 42x42 squircle)
+              // Avatar placeholder
               ShimmerBox(
-                width: 42,
-                height: 42,
+                width: 44,
+                height: 44,
                 borderRadius: BorderRadius.circular(14),
               ),
               const SizedBox(width: 12),
@@ -88,8 +83,8 @@ class FriendsSkeletonLoader extends StatelessWidget {
               const SizedBox(width: 12),
               // Trailing action button placeholder ("Jang" or "+ Taklif")
               ShimmerBox(
-                width: 58,
-                height: 36,
+                width: 68,
+                height: 40,
                 borderRadius: BorderRadius.circular(14),
               ),
             ],

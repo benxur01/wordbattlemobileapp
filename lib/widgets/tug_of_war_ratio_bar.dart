@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../utils/head_to_head_helper.dart';
 import 'animated_counter.dart';
+import 'primary_button.dart';
+import 'wb_card.dart';
 
-/// Tug-of-war ("Arqon tortish") dynamic ratio diagram comparing head-to-head
-/// duel wins between the signed-in player (left) and a friend (right).
+/// Tug-of-war ("Arqon tortish"): a rope that has been pulled as far to one side
+/// as that player is ahead. The signed-in player has the left end, in blue, the
+/// friend the right one, in the opponent's rose.
 class TugOfWarRatioBar extends StatelessWidget {
   const TugOfWarRatioBar({
     super.key,
@@ -22,18 +25,14 @@ class TugOfWarRatioBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = WBTheme.isLight;
     final balance = HeadToHeadHelper.computeBalance(
       wins: wins,
       losses: losses,
       opponentLabel: opponentLabel,
     );
 
-    final cardFill = isLight ? WBColors.bgElevated : WBColors.whiteA(.045);
-    final cardBorder = isLight ? WBColors.hairlineStrong : WBColors.whiteA(.10);
-    final leftColor = WBColors.green;
-    final rightColor = WBColors.flameTop;
-    final trackBg = isLight ? WBColors.hairline : WBColors.whiteA(.07);
+    final mine = WBTone.blue;
+    final theirs = WBTone.rose;
 
     final semanticSummary = balance.isEmpty
         ? "O'zaro hisob: hali jang o'tkazilmagan"
@@ -43,14 +42,9 @@ class TugOfWarRatioBar extends StatelessWidget {
       container: true,
       label: semanticSummary,
       child: ExcludeSemantics(
-        child: Container(
+        child: WBCard(
           key: const ValueKey('tug_of_war_ratio_card'),
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          decoration: BoxDecoration(
-            color: cardFill,
-            border: Border.all(color: cardBorder),
-            borderRadius: BorderRadius.circular(18),
-          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -64,19 +58,15 @@ class TugOfWarRatioBar extends StatelessWidget {
                       count: balance.wins,
                       percent: balance.leftPercent,
                       showPercent: !balance.isEmpty,
-                      color: leftColor,
+                      color: mine.text,
                       alignEnd: false,
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
                     child: Text(
                       ':',
-                      style: WBText.mono(
-                        size: 18,
-                        weight: FontWeight.w700,
-                        color: WBColors.textA(.38),
-                      ),
+                      style: WBText.grotesk(size: 22, weight: FontWeight.w700, color: WBColors.textA(.5)),
                     ),
                   ),
                   Expanded(
@@ -85,36 +75,41 @@ class TugOfWarRatioBar extends StatelessWidget {
                       count: balance.losses,
                       percent: balance.rightPercent,
                       showPercent: !balance.isEmpty,
-                      color: rightColor,
+                      color: theirs.text,
                       alignEnd: true,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               LayoutBuilder(
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
                   return TweenAnimationBuilder<double>(
                     tween: Tween<double>(begin: 0.5, end: balance.visualLeftRatio),
-                    duration: const Duration(milliseconds: 680),
+                    duration: reducedMotion(context) ? Duration.zero : const Duration(milliseconds: 680),
                     curve: Curves.easeOutBack,
                     builder: (context, ratio, _) {
                       final clamped = ratio.clamp(0.0, 1.0);
                       final leftWidth = width * clamped;
                       final rightWidth = width - leftWidth;
-                      final knotLeft = (leftWidth - 14).clamp(0.0, (width - 28).clamp(0.0, width));
+                      final knotLeft =
+                          (leftWidth - _knot / 2).clamp(0.0, (width - _knot).clamp(0.0, width));
+                      // Whoever is ahead holds the knot.
+                      final knotTone = balance.isEmpty
+                          ? null
+                          : (balance.wins >= balance.losses ? mine : theirs);
 
                       return SizedBox(
-                        height: 28,
+                        height: _knot,
                         child: Stack(
                           alignment: Alignment.centerLeft,
                           children: [
                             Container(
-                              height: 14,
+                              height: _rope,
                               width: width,
                               decoration: BoxDecoration(
-                                color: trackBg,
+                                color: WBColors.border,
                                 borderRadius: BorderRadius.circular(99),
                               ),
                               child: ClipRRect(
@@ -124,31 +119,9 @@ class TugOfWarRatioBar extends StatelessWidget {
                                     : Row(
                                         children: [
                                           if (leftWidth > 0)
-                                            Container(
-                                              width: leftWidth,
-                                              height: 14,
-                                              decoration: BoxDecoration(
-                                                gradient: LinearGradient(
-                                                  colors: [
-                                                    leftColor.withValues(alpha: .78),
-                                                    leftColor,
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
+                                            Container(width: leftWidth, height: _rope, color: mine.fill),
                                           if (rightWidth > 0)
-                                            Container(
-                                              width: rightWidth,
-                                              height: 14,
-                                              decoration: BoxDecoration(
-                                                gradient: LinearGradient(
-                                                  colors: [
-                                                    rightColor,
-                                                    WBColors.flameBottom.withValues(alpha: .85),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
+                                            Container(width: rightWidth, height: _rope, color: theirs.fill),
                                         ],
                                       ),
                               ),
@@ -157,35 +130,20 @@ class TugOfWarRatioBar extends StatelessWidget {
                               left: knotLeft,
                               child: Container(
                                 key: const ValueKey('tug_of_war_knot'),
-                                width: 28,
-                                height: 28,
+                                width: _knot,
+                                height: _knot,
                                 decoration: BoxDecoration(
-                                  color: isLight ? WBColors.bgSurface : WBColors.bgElevated,
+                                  color: WBColors.bgSurface,
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: balance.isEmpty
-                                        ? WBColors.hairlineStrong
-                                        : (balance.wins >= balance.losses ? leftColor : rightColor),
-                                    width: 2,
+                                    color: knotTone?.fill ?? WBColors.borderStrong,
+                                    width: 3,
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: (balance.isEmpty
-                                              ? WBColors.shadow
-                                              : (balance.wins >= balance.losses ? leftColor : rightColor))
-                                          .withValues(alpha: isLight ? .22 : .32),
-                                      blurRadius: 10,
-                                    ),
-                                  ],
                                 ),
                                 alignment: Alignment.center,
                                 child: Text(
                                   'VS',
-                                  style: WBText.mono(
-                                    size: 8.5,
-                                    weight: FontWeight.w700,
-                                    color: WBColors.text,
-                                  ),
+                                  style: WBText.grotesk(size: 11, weight: FontWeight.w700, height: 1),
                                 ),
                               ),
                             ),
@@ -196,33 +154,17 @@ class TugOfWarRatioBar extends StatelessWidget {
                   );
                 },
               ),
-              const SizedBox(height: 10),
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isLight ? WBColors.bgSurface : WBColors.whiteA(.05),
-                    border: Border.all(color: WBColors.hairline),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    balance.headline,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: WBText.grotesk(
-                      size: 11.5,
-                      weight: FontWeight.w600,
-                      color: WBColors.textA(.78),
-                    ),
-                  ),
-                ),
-              ),
+              const SizedBox(height: 11),
+              Center(child: WBPill(label: balance.headline, size: 12.5)),
             ],
           ),
         ),
       ),
     );
   }
+
+  static const _knot = 34.0;
+  static const _rope = 18.0;
 }
 
 class _ScoreSide extends StatelessWidget {
@@ -255,9 +197,9 @@ class _ScoreSide extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           textAlign: alignEnd ? TextAlign.end : TextAlign.start,
           style: WBText.grotesk(
-            size: 12.5,
+            size: 14,
             weight: FontWeight.w600,
-            color: WBColors.textA(.72),
+            color: WBColors.textA(.76),
           ),
         ),
         const SizedBox(height: 2),
@@ -269,7 +211,7 @@ class _ScoreSide extends StatelessWidget {
             if (alignEnd && showPercent) ...[
               Text(
                 '$percent%',
-                style: WBText.mono(size: 11, weight: FontWeight.w600, color: color.withValues(alpha: .85)),
+                style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: color),
               ),
               const SizedBox(width: 6),
             ],
@@ -277,13 +219,13 @@ class _ScoreSide extends StatelessWidget {
               value: count,
               duration: const Duration(milliseconds: 520),
               enableSpringSettle: false,
-              style: WBText.mono(size: 24, weight: FontWeight.w700, color: color),
+              style: WBText.grotesk(size: 32, weight: FontWeight.w700, color: color, height: 1.1),
             ),
             if (!alignEnd && showPercent) ...[
               const SizedBox(width: 6),
               Text(
                 '$percent%',
-                style: WBText.mono(size: 11, weight: FontWeight.w600, color: color.withValues(alpha: .85)),
+                style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: color),
               ),
             ],
           ],

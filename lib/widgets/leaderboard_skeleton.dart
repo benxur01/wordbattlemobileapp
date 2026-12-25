@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
 import 'shimmer.dart';
+import 'wb_card.dart';
 
 /// A shimmering skeleton placeholder list that matches the layout of
 /// Leaderboard rows 1:1 while data is in flight from the server.
@@ -8,7 +8,7 @@ class LeaderboardSkeletonLoader extends StatelessWidget {
   const LeaderboardSkeletonLoader({
     super.key,
     this.itemCount = 6,
-    this.padding = const EdgeInsets.fromLTRB(22, 14, 22, 85),
+    this.padding = const EdgeInsets.fromLTRB(18, 14, 18, 92),
   });
 
   /// How many skeleton placeholder rows to render.
@@ -28,40 +28,29 @@ class LeaderboardSkeletonLoader extends StatelessWidget {
         padding: padding,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: itemCount,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        separatorBuilder: (_, _) => const SizedBox(height: 9),
         itemBuilder: (context, index) {
           final nameWidth = nameWidths[index % nameWidths.length];
           final cityWidth = cityWidths[index % cityWidths.length];
-          final isTopPodium = index == 0;
 
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-            decoration: BoxDecoration(
-              color: isTopPodium ? WBColors.amberA(.04) : WBColors.whiteA(.045),
-              border: Border.all(
-                color: isTopPodium ? WBColors.accentA(.25) : WBColors.whiteA(.09),
-              ),
-              borderRadius: BorderRadius.circular(17),
-            ),
+          return WBCard(
+            padding: const EdgeInsets.fromLTRB(12, 10, 15, 10),
             child: Row(
               children: [
                 // Rank number skeleton
-                const SizedBox(
-                  width: 26,
-                  child: ShimmerBox(
-                    width: 16,
-                    height: 16,
-                    borderRadius: BorderRadius.all(Radius.circular(4)),
-                  ),
+                const ShimmerBox(
+                  width: 32,
+                  height: 32,
+                  borderRadius: BorderRadius.all(Radius.circular(10)),
                 ),
-                const SizedBox(width: 5),
-                // Avatar skeleton (rounded squircle matching gradientFor)
+                const SizedBox(width: 11),
+                // Avatar skeleton
                 ShimmerBox(
-                  width: 40,
-                  height: 40,
-                  borderRadius: BorderRadius.circular(13),
+                  width: 42,
+                  height: 42,
+                  borderRadius: BorderRadius.circular(13.5),
                 ),
-                const SizedBox(width: 13),
+                const SizedBox(width: 12),
                 // Player nickname & city skeleton
                 Expanded(
                   child: Column(

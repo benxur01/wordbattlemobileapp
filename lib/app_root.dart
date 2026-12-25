@@ -56,6 +56,9 @@ import 'widgets/device_frame.dart';
 import 'widgets/favorite_words_sheet.dart';
 import 'widgets/friend_head_to_head_sheet.dart';
 import 'widgets/player_actions.dart';
+import 'widgets/primary_button.dart';
+import 'widgets/wb_card.dart';
+import 'widgets/wb_sheet.dart';
 import 'admin/admin_google_button.dart';
 
 /// Drives the whole app off the backend: REST for anything that can wait, and
@@ -2972,30 +2975,22 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     final from = screen;
     final answer = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: WBColors.bgPanel,
-        title: Text("Taslim bo'lasizmi?", style: WBText.grotesk(size: 16, weight: FontWeight.w700)),
-        content: Text(
-          "O'yin mag'lubiyat bilan tugaydi.",
-          style: WBText.grotesk(size: 13, height: 1.45, color: WBColors.textA(.72)),
-        ),
+      builder: (context) => WBDialog(
+        title: "Taslim bo'lasizmi?",
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(
-              'Bekor qilish',
-              style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: WBColors.textA(.75)),
-            ),
+          WBButton(
+            onTap: () => Navigator.of(context).pop(true),
+            tone: WBTone.red,
+            label: "Ha, taslim bo'lish",
+            height: 52,
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(backgroundColor: WBColors.redA(.14)),
-            child: Text(
-              "Ha, taslim bo'lish",
-              style: WBText.grotesk(size: 13, weight: FontWeight.w700, color: WBColors.redSoft),
-            ),
+          WBButton.quiet(
+            onTap: () => Navigator.of(context).pop(false),
+            label: 'Bekor qilish',
+            height: 52,
           ),
         ],
+        child: WBDialog.message("O'yin mag'lubiyat bilan tugaydi."),
       ),
     );
     // The duel can end while the question is still on screen — a turn timed
@@ -3476,8 +3471,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   }
 }
 
-/// A dismissible strip for connection trouble and refused actions. The design
-/// has no such element — on a real network something has to say what went wrong.
+/// A dismissible strip for connection trouble and refused actions: on a real
+/// network something has to say what went wrong.
 class _Banner extends StatelessWidget {
   const _Banner({required this.message, required this.onDismiss});
 
@@ -3486,25 +3481,25 @@ class _Banner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tone = WBTone.red;
     return GestureDetector(
       onTap: onDismiss,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          color: WBColors.bannerFill,
-          border: Border.all(color: WBColors.redA(.35)),
-          borderRadius: BorderRadius.circular(14),
-        ),
+      child: WBCard(
+        tone: tone,
+        radius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
+            Icon(Icons.error_rounded, size: 20, color: tone.text),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 message,
-                style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.redSoft),
+                style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: tone.text),
               ),
             ),
             const SizedBox(width: 10),
-            Text('×', style: WBText.grotesk(size: 16, color: WBColors.textA(.5))),
+            Icon(Icons.close_rounded, size: 18, color: tone.text),
           ],
         ),
       ),

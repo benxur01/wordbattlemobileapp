@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../api/models.dart';
 import '../theme.dart';
 import '../utils/match_format.dart';
-import '../widgets/primary_button.dart';
 import '../widgets/spinner_ring.dart';
-import '../widgets/stroke_glyph.dart';
-import 'board_screen.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_empty_state.dart';
+import '../widgets/wb_header.dart';
+import '../widgets/wb_tiles.dart';
 
 /// Finished duels, newest first. The server decides every value shown here —
 /// who the opponent was, who won, what the rating did — so the screen only
@@ -29,154 +30,72 @@ class HistoryScreen extends StatelessWidget {
 
     return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: WBColors.whiteA(.07))),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Pressable(
-                onTap: onBack,
-                borderRadius: BorderRadius.circular(12),
-                semanticLabel: 'Orqaga',
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: WBColors.whiteA(.05),
-                    border: Border.all(color: WBColors.whiteA(.1)),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: StrokeGlyph.chevronLeft(
-                    size: 11,
-                    thickness: 2,
-                    color: WBColors.textA(.8),
-                    offset: const Offset(2, 0),
-                  ),
-                ),
-              ),
-              Column(
-                children: [
-                  Text('Janglar tarixi', style: WBText.grotesk(size: 15, weight: FontWeight.w600)),
-                  Text(
-                    'OXIRGI JANGLAR',
-                    style: WBText.mono(
-                      size: 10.5,
-                      weight: FontWeight.w500,
-                      color: WBColors.textA(.4),
-                      letterSpacing: .12,
-                    ),
-                  ),
-                ],
-              ),
-              // Wins out of the battles actually listed — a record for this
-              // page, not the lifetime one the profile already shows. A player
-              // with no battles is told so by the empty state; a green "0/0"
-              // beside it would only rub it in.
-              if (data != null && data.isEmpty)
-                const SizedBox(width: 38)
-              else
-                Container(
+        WBScreenHeader(
+          onBack: onBack,
+          title: 'Janglar tarixi',
+          subtitle: [Text('OXIRGI JANGLAR', style: WBText.caps(size: 11))],
+          // Wins out of the battles actually listed — a record for this page,
+          // not the lifetime one the profile already shows. A player with no
+          // battles is told so by the empty state; a green "0/0" beside it
+          // would only rub it in.
+          trailing: data != null && data.isEmpty
+              ? null
+              : WBPill(
+                  label: data == null ? '…' : '${data.where((m) => m.won).length}/${data.length}',
+                  tone: WBTone.green,
+                  size: 13.5,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: WBColors.greenA(.11),
-                    border: Border.all(color: WBColors.greenA(.28)),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    data == null ? '…' : '${data.where((m) => m.won).length}/${data.length}',
-                    style: WBText.mono(size: 13, weight: FontWeight.w700, color: WBColors.green),
-                  ),
                 ),
-            ],
-          ),
         ),
         Expanded(
           child: data == null
               ? Center(
                   child: SpinnerRing(
-                    size: 26,
-                    trackColor: WBColors.textA(.15),
-                    activeColor: WBColors.accent,
-                    strokeWidth: 2.5,
+                    size: 34,
+                    trackColor: WBColors.border,
+                    activeColor: WBTone.blue.fill,
+                    strokeWidth: 4,
                   ),
                 )
               : data.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 40),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                  ? Center(
+                      child: WBEmptyState(
+                        icon: Icons.history_rounded,
+                        tone: WBTone.blue,
+                        title: 'Hali jang qilmagansiz',
+                        body: "Birinchi jangdan keyin har bir zanjir, raqib va reyting o'zgarishi shu "
+                            "yerda saqlanadi",
+                      ),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
                       children: [
-                        Text(
-                          'Hali jang qilmagansiz',
-                          style: WBText.grotesk(size: 16, weight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          "Birinchi jangdan keyin har bir zanjir, raqib va reyting o'zgarishi shu "
-                          "yerda saqlanadi",
-                          textAlign: TextAlign.center,
-                          style: WBText.grotesk(size: 14, height: 1.5, color: WBColors.textA(.45)),
-                        ),
+                        for (final match in data) ...[_row(match), const SizedBox(height: 10)],
                       ],
                     ),
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
-                  children: [
-                    for (final match in data) ...[_row(match), const SizedBox(height: 9)],
-                  ],
-                ),
         ),
       ],
     );
   }
 
   Widget _row(MatchSummaryDto match) {
-    final accent = match.won ? WBColors.green : WBColors.redSoft;
+    final tone = match.won ? WBTone.green : WBTone.red;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: WBColors.whiteA(.045),
-        border: Border.all(color: WBColors.whiteA(.09)),
-        borderRadius: BorderRadius.circular(17),
-      ),
+    return WBCard(
+      padding: const EdgeInsets.fromLTRB(13, 12, 14, 12),
       child: Column(
         children: [
           Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  // The leaderboard's palette, keyed by user id, so an opponent
-                  // wears the same tint here as in every other list.
-                  gradient: BoardScreen.gradientFor(match.opponent.id),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  match.opponent.initial,
-                  style: WBText.grotesk(
-                    size: 16,
-                    weight: FontWeight.w700,
-                    color: BoardScreen.textColorFor(match.opponent.id),
-                  ),
-                ),
-              ),
+              // In the colour the opponent has on every other list.
+              WBAvatar.of(match.opponent),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   match.opponent.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 15, weight: FontWeight.w600),
+                  style: WBText.grotesk(size: 16, weight: FontWeight.w700),
                 ),
               ),
               const SizedBox(width: 10),
@@ -186,43 +105,40 @@ class HistoryScreen extends StatelessWidget {
               if (match.rated)
                 Text(
                   '${match.delta >= 0 ? '+' : ''}${match.delta}',
-                  style: WBText.mono(size: 16, weight: FontWeight.w700, color: accent),
+                  style: WBText.mono(size: 18, weight: FontWeight.w700, color: tone.text),
                 )
               else
                 Text(
                   'Mashq jangi · reytingsiz',
-                  style: WBText.mono(size: 10.5, weight: FontWeight.w500, color: WBColors.textA(.4)),
+                  style: WBText.grotesk(size: 11.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
                 ),
             ],
           ),
-          const SizedBox(height: 9),
+          const SizedBox(height: 11),
           Row(
             children: [
+              // Short on purpose: with the longest end reason and a battle old
+              // enough to carry its year, "Mag'lubiyat" pushed the line past
+              // the card and it ellipsised. Where even this is too much, the
+              // reason takes a second line.
+              WBPill(
+                label: match.won ? 'Yutdi' : 'Yutqazdi',
+                tone: tone,
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              ),
+              const SizedBox(width: 8),
               Expanded(
-                child: RichText(
-                  maxLines: 1,
+                child: Text(
+                  '${MatchFormat.endReason(match.endReason)} · ${match.chainLength} zanjir',
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  text: TextSpan(
-                    style: WBText.mono(size: 10.5, weight: FontWeight.w500, color: WBColors.textA(.45)),
-                    children: [
-                      // Short on purpose: with the longest end reason and a
-                      // battle old enough to carry its year, "Mag'lubiyat"
-                      // pushed the line past the card and it ellipsised.
-                      TextSpan(
-                        text: match.won ? 'Yutdi' : 'Yutqazdi',
-                        style: TextStyle(color: accent),
-                      ),
-                      TextSpan(
-                        text: ' · ${MatchFormat.endReason(match.endReason)} · ${match.chainLength} zanjir',
-                      ),
-                    ],
-                  ),
+                  style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
                 ),
               ),
               const SizedBox(width: 10),
               Text(
                 MatchFormat.dateLabel(match.finishedAt),
-                style: WBText.mono(size: 10.5, weight: FontWeight.w500, color: WBColors.textA(.5)),
+                style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
               ),
             ],
           ),

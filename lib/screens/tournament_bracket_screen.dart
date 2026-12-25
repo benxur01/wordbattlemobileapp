@@ -7,7 +7,10 @@ import '../api/api_config.dart';
 import '../api/models.dart';
 import '../api/tournament_models.dart';
 import '../theme.dart';
-import '../widgets/primary_button.dart';
+import '../widgets/tournament_parts.dart';
+import '../widgets/wb_empty_state.dart';
+import '../widgets/wb_header.dart';
+import '../widgets/wb_tiles.dart';
 
 /// The live bracket: every round, every match, decided/live/pending/champion —
 /// drawn as two mirrored halves that each play down to a finalist, meeting in
@@ -49,25 +52,19 @@ class TournamentBracketScreen extends StatefulWidget {
 }
 
 class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
-  /// Cancelling cannot be undone, so the button asks once more in place
-  /// rather than acting on the first tap — the same inline confirmation
-  /// `OrganizeTournamentManageScreen` uses for its own "Turnirni bekor
-  /// qilish".
-  bool _confirmingCancel = false;
-
-  static const _matchWidth = 132.0;
-  // Tall enough for two player rows (avatar + name, each ~20dp with its own
-  // padding) inside the card's border and padding — 60 clips a real two-line
-  // card by a few pixels, invisible until real match content is rendered. A
-  // 2v2 bracket stacks a second name under each side, so both its card and the
-  // gap below it grow by that extra line.
-  double get _matchHeight => _isTeam ? 86 : 68;
-  double get _rowPitch => _isTeam ? 94 : 76;
-  static const _connectorWidth = 28.0;
-  static const _colLabelHeight = 30.0;
-  static const _centerWidth = 152.0;
-  static const _championHeight = 92.0;
-  static const _championGap = 16.0;
+  static const _matchWidth = 158.0;
+  // Tall enough for two player rows (avatar + name, each 24dp with its own
+  // padding) inside the card's border and padding: short of that a real
+  // two-line card is clipped by a few pixels, invisible until real match
+  // content is rendered. A 2v2 bracket stacks a second name under each side,
+  // so both its card and the gap below it grow by that extra line.
+  double get _matchHeight => _isTeam ? 100 : 76;
+  double get _rowPitch => _isTeam ? 118 : 94;
+  static const _connectorWidth = 30.0;
+  static const _colLabelHeight = 38.0;
+  static const _centerWidth = 176.0;
+  static const _championHeight = 134.0;
+  static const _championGap = 22.0;
 
   final ScrollController _hScroll = ScrollController();
   bool _centeredOnFinal = false;
@@ -125,173 +122,34 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(0, -1),
-          radius: 1.1,
-          colors: [WBColors.accentA(.16), Colors.transparent],
-          stops: const [0, .72],
-        ),
-      ),
-      child: Column(
-        children: [
-          _header(),
-          _hint(),
-          Expanded(child: _bracket()),
-          if (_cancellable)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
-              child: _cancelSection(),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _cancelSection() {
-    if (!_confirmingCancel) {
-      return _FlatActionButton(
-        label: 'Bekor qilish',
-        color: WBColors.redSoft,
-        border: WBColors.redA(.28),
-        onTap: () => setState(() => _confirmingCancel = true),
-      );
-    }
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
-      decoration: BoxDecoration(
-        color: WBColors.redA(.08),
-        border: Border.all(color: WBColors.redA(.3)),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            "Turnir butunlay bekor qilinadi va uni qayta boshlab bo'lmaydi. Barcha qatnashchilarga xabar beriladi.",
-            style: WBText.grotesk(size: 12, height: 1.45, color: WBColors.textA(.72)),
+    return Column(
+      children: [
+        _header(),
+        _hint(),
+        Expanded(child: _bracket()),
+        if (_cancellable)
+          TournamentActionBar(
+            children: [TournamentCancelSection(label: 'Bekor qilish', onCancel: widget.onCancel)],
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _FlatActionButton(
-                  label: 'Bekor qilish',
-                  color: WBColors.textA(.75),
-                  border: WBColors.whiteA(.12),
-                  onTap: () => setState(() => _confirmingCancel = false),
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: _FlatActionButton(
-                  label: 'Ha, bekor qilish',
-                  color: WBColors.redSoft,
-                  border: WBColors.redA(.45),
-                  fill: WBColors.redA(.14),
-                  onTap: widget.onCancel,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+      ],
     );
   }
 
   Widget _header() {
     final d = widget.detail;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(22, 16, 22, 13),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: WBColors.whiteA(.07)))),
-      child: Row(
-        children: [
-          Pressable(
-            onTap: widget.onBack,
-            borderRadius: BorderRadius.circular(12),
-            semanticLabel: 'Orqaga',
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.1)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Icon(Icons.arrow_back_ios_new, size: 14, color: WBColors.textA(.7)),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              children: [
-                Text(
-                  d?.name ?? 'Turnir',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 15, weight: FontWeight.w600),
-                ),
-                if (d != null)
-                  Text(
-                    _subtitle(d),
-                    style: WBText.mono(size: 10, weight: FontWeight.w500, color: WBColors.textA(.4), letterSpacing: .1),
-                  ),
-                if (d?.organizer != null)
-                  Text(
-                    "${d!.organizer!.label} tashkil qilgan",
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: WBText.grotesk(size: 10, weight: FontWeight.w500, color: WBColors.textA(.3)),
-                  ),
-              ],
-            ),
-          ),
-          Pressable(
-            onTap: d == null ? null : () => _share(d),
-            borderRadius: BorderRadius.circular(12),
-            semanticLabel: 'Ulashish',
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: WBColors.whiteA(.05),
-                border: Border.all(color: WBColors.whiteA(.1)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Icon(Icons.ios_share, size: 15, color: WBColors.textA(.7)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (d != null && d.status == 'in_progress')
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              decoration: BoxDecoration(
-                color: WBColors.greenA(.11),
-                border: Border.all(color: WBColors.greenA(.28)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: WBColors.green,
-                      shape: BoxShape.circle,
-                      boxShadow: [BoxShadow(color: WBColors.greenA(.8), blurRadius: 7)],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text('JONLI', style: WBText.mono(size: 11, weight: FontWeight.w700, color: WBColors.green, letterSpacing: .05)),
-                ],
-              ),
-            )
-          else
-            const SizedBox(width: 38),
-        ],
+    return WBScreenHeader(
+      onBack: widget.onBack,
+      title: d?.name ?? 'Turnir',
+      subtitle: [
+        if (d != null) TournamentMeta(_subtitle(d)),
+        if (d?.organizer != null)
+          TournamentMeta("${d!.organizer!.label} tashkil qilgan", color: WBColors.textA(.7)),
+      ],
+      trailing: WBSquareButton(
+        icon: Icons.ios_share,
+        iconSize: 20,
+        onTap: d == null ? null : () => _share(d),
+        semanticLabel: 'Ulashish',
       ),
     );
   }
@@ -311,22 +169,35 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
   }
 
   Widget _hint() => Padding(
-        padding: const EdgeInsets.fromLTRB(0, 12, 0, 4),
-        child: Text(
-          "↔ Bracketni ko'rish uchun suring",
-          textAlign: TextAlign.center,
-          style: WBText.mono(size: 10, weight: FontWeight.w500, color: WBColors.textA(.28), letterSpacing: .08),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (widget.detail?.status == 'in_progress') ...[const _LivePill(), const SizedBox(width: 10)],
+            Flexible(
+              child: Text(
+                "↔ Bracketni ko'rish uchun suring",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: WBText.grotesk(size: 13.5, weight: FontWeight.w500, color: WBColors.textA(.7)),
+              ),
+            ),
+          ],
         ),
       );
 
   Widget _bracket() {
     final d = widget.detail;
-    if (d == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    if (d == null) return TournamentLoading();
     if (d.rounds.isEmpty || d.rounds.first.matches.isEmpty) {
       return Center(
-        child: Text("Bracket hali tayyor emas", style: WBText.grotesk(size: 14, color: WBColors.textA(.5))),
+        child: SingleChildScrollView(
+          child: WBEmptyState(
+            icon: Icons.account_tree_rounded,
+            tone: WBTone.yellow,
+            title: "Bracket hali tayyor emas",
+          ),
+        ),
       );
     }
 
@@ -361,10 +232,13 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+                  padding: const EdgeInsets.only(bottom: 22),
                   child: SingleChildScrollView(
                     controller: _hScroll,
                     scrollDirection: Axis.horizontal,
+                    // Inside the scroll, so the draw runs off the screen's own
+                    // edge instead of being cut short of it.
+                    padding: const EdgeInsets.symmetric(horizontal: 22),
                     child: IntrinsicHeight(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -468,7 +342,7 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
             child: Center(
               child: Text(
                 tournamentRoundLabel(round.round, totalRounds),
-                style: WBText.mono(size: 10, weight: FontWeight.w600, color: WBColors.textA(.38), letterSpacing: .1),
+                style: WBText.caps(size: 12.5, color: WBColors.textA(.72)),
               ),
             ),
           ),
@@ -476,6 +350,8 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
             width: _matchWidth,
             height: bodyHeight,
             child: Stack(
+              // The first match's "JONLI" reaches a little over the top.
+              clipBehavior: Clip.none,
               children: [
                 for (var i = 0; i < round.matches.length; i++)
                   Positioned(
@@ -485,14 +361,6 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
                     height: _matchHeight,
                     child: _matchCard(round.matches[i]),
                   ),
-                for (var i = 0; i < round.matches.length; i++)
-                  if (round.matches[i].isLive)
-                    Positioned(
-                      top: centers[i] - _matchHeight / 2 + _matchHeight + 6,
-                      left: 0,
-                      width: _matchWidth,
-                      child: _liveTag(),
-                    ),
               ],
             ),
           ),
@@ -501,110 +369,102 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
     );
   }
 
-  Widget _liveTag() => Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 5,
-            height: 5,
-            decoration: BoxDecoration(
-              color: WBColors.green,
-              shape: BoxShape.circle,
-              boxShadow: [BoxShadow(color: WBColors.greenA(.85), blurRadius: 6)],
-            ),
-          ),
-          const SizedBox(width: 4),
-          Text('JONLI', style: WBText.mono(size: 8.5, weight: FontWeight.w700, color: WBColors.green, letterSpacing: .1)),
-        ],
-      );
-
   Widget _matchCard(TournamentMatchView match) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+    final live = WBTone.green;
+    final card = Container(
       decoration: BoxDecoration(
-        color: WBColors.cardFill,
-        border: Border.all(color: WBColors.cardBorder),
-        borderRadius: BorderRadius.circular(14),
+        color: WBColors.bgSurface,
+        border: Border.all(color: match.isLive ? live.fill : WBColors.border, width: 2),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _playerRow(match, match.playerOne, match.playerOnePartner, isFirst: true),
-          _playerRow(match, match.playerTwo, match.playerTwoPartner, isFirst: false),
+          Expanded(child: _playerRow(match, match.playerOne, match.playerOnePartner)),
+          Container(height: 2, color: WBColors.border),
+          Expanded(child: _playerRow(match, match.playerTwo, match.playerTwoPartner)),
         ],
       ),
+    );
+    if (!match.isLive) return card;
+
+    // Over the card's own top edge, where it takes no room from the match
+    // above or below.
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(child: card),
+        const Positioned(top: -10, right: 12, child: _LivePill(size: 10.5)),
+      ],
     );
   }
 
   /// One side of a match — a lone player, or, in a 2v2 bracket, the pair that
   /// plays as one seat, stacked under a single avatar.
-  Widget _playerRow(TournamentMatchView match, UserDto? player, UserDto? partner, {required bool isFirst}) {
-    final content = player == null
-        ? Row(
-            children: [
-              Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: WBColors.whiteA(.18), style: BorderStyle.solid),
-                ),
-                alignment: Alignment.center,
-                child: Text('?', style: WBText.mono(size: 10, color: WBColors.whiteA(.25))),
+  Widget _playerRow(TournamentMatchView match, UserDto? player, UserDto? partner) {
+    if (player == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        child: Row(
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: WBColors.border, width: 2),
               ),
-              const SizedBox(width: 7),
-              Text('Kutilmoqda', style: WBText.grotesk(size: 10.5, weight: FontWeight.w500, color: WBColors.whiteA(.35))),
-            ],
-          )
-        : Row(
-            children: [
-              _avatar(player),
-              const SizedBox(width: 7),
-              Expanded(
-                child: partner == null
-                    ? Text(
-                        player.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: WBText.grotesk(size: 11, weight: FontWeight.w600, color: _nameColor(match, player)),
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            player.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WBText.grotesk(size: 10, weight: FontWeight.w600, color: _nameColor(match, player)),
-                          ),
-                          Text(
-                            '+ ${partner.label}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WBText.grotesk(size: 10, weight: FontWeight.w600, color: _nameColor(match, player)),
-                          ),
-                        ],
-                      ),
+              alignment: Alignment.center,
+              child: Text(
+                '?',
+                style: WBText.grotesk(size: 12.5, weight: FontWeight.w700, height: 1, color: WBColors.textA(.6)),
               ),
-              if (match.isDone && match.wonBy(player))
-                Icon(Icons.check, size: 13, color: WBColors.green),
-            ],
-          );
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Kutilmoqda',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
-    return Container(
-      padding: EdgeInsets.only(top: isFirst ? 0 : 4, bottom: 3),
-      margin: EdgeInsets.only(top: isFirst ? 0 : 1),
-      decoration: isFirst
-          ? null
-          : BoxDecoration(border: Border(top: BorderSide(color: WBColors.whiteA(.07)))),
-      child: content,
+    final won = match.isDone && match.wonBy(player);
+    final lost = match.isDone && !won;
+    final name = WBText.grotesk(
+      size: partner == null ? 13.5 : 12.5,
+      weight: lost ? FontWeight.w500 : FontWeight.w700,
+      height: 1.25,
+      color: lost ? WBColors.textA(.62) : WBColors.text,
     );
-  }
-
-  Color _nameColor(TournamentMatchView match, UserDto player) {
-    if (match.isDone) return match.wonBy(player) ? WBColors.text : WBColors.textA(.4);
-    return WBColors.text;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      child: Row(
+        children: [
+          Opacity(opacity: lost ? .55 : 1, child: WBAvatar.of(player, size: 24)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(player.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: name),
+                if (partner != null)
+                  Text('+ ${partner.label}', maxLines: 1, overflow: TextOverflow.ellipsis, style: name),
+              ],
+            ),
+          ),
+          if (won) ...[
+            const SizedBox(width: 4),
+            Icon(Icons.check_circle_rounded, size: 18, color: WBTone.green.text),
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _connector({
@@ -624,6 +484,8 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
             childCenters: childCenters,
             parentCenters: parentCenters,
             decided: decided,
+            walked: WBTone.yellow.fill,
+            pending: WBColors.border,
           ),
         ),
       ),
@@ -641,13 +503,14 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
           SizedBox(
             height: _colLabelHeight,
             child: Center(
-              child: Text('FINAL', style: WBText.mono(size: 10, weight: FontWeight.w600, color: WBColors.textA(.38), letterSpacing: .1)),
+              child: Text('FINAL', style: WBText.caps(size: 14, color: WBTone.yellow.text)),
             ),
           ),
           SizedBox(
             width: _centerWidth,
             height: bodyHeight,
             child: Stack(
+              clipBehavior: Clip.none,
               children: [
                 if (finalMatch != null)
                   Positioned(
@@ -656,13 +519,6 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
                     width: _centerWidth,
                     height: _matchHeight,
                     child: _matchCard(finalMatch),
-                  ),
-                if (finalMatch != null && finalMatch.isLive)
-                  Positioned(
-                    top: center - _matchHeight / 2 + _matchHeight + 6,
-                    left: 0,
-                    width: _centerWidth,
-                    child: _liveTag(),
                   ),
                 Positioned(
                   top: center + _matchHeight / 2 + _championGap,
@@ -685,106 +541,109 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
         : championPartner == null
             ? champion.label.toUpperCase()
             : '${champion.label.toUpperCase()} + ${championPartner.label.toUpperCase()}';
+    final tone = WBTone.yellow;
+    // Only an outline of the place until there is somebody to stand on it.
+    final known = champion != null;
+    final ink = known ? tone.ink : tone.text;
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        border: Border.all(color: WBColors.blueA(.45), width: 1.5),
-        borderRadius: BorderRadius.circular(16),
-        gradient: RadialGradient(
-          center: const Alignment(0, -.4),
-          radius: .9,
-          colors: [WBColors.blueA(.16), Colors.transparent],
-        ),
+        color: known ? tone.fill : tone.tint,
+        border: known
+            ? Border(bottom: BorderSide(color: tone.lip, width: 5))
+            : Border.all(color: tone.edge, width: 2),
+        borderRadius: BorderRadius.circular(20),
       ),
       alignment: Alignment.center,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.star_border, size: 22, color: WBColors.blueText),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: championPartner == null ? 1 : 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: WBText.mono(
-                size: 10,
-                weight: FontWeight.w700,
-                color: WBColors.blueText.withValues(alpha: .75),
-                letterSpacing: .1,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              champion == null
-                  ? 'final tugagach'
-                  : championPartner == null
-                      ? "turnir g'olibi"
-                      : "g'olib jamoa",
-              style: WBText.grotesk(size: 9.5, weight: FontWeight.w500, color: WBColors.textA(.35)),
-            ),
-          ],
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.emoji_events_rounded, size: 46, color: ink),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: championPartner == null ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: WBText.grotesk(size: 14.5, weight: FontWeight.w700, height: 1.2, color: ink),
+          ),
+          Text(
+            champion == null
+                ? 'final tugagach'
+                : championPartner == null
+                    ? "turnir g'olibi"
+                    : "g'olib jamoa",
+            style: WBText.grotesk(size: 12.5, weight: FontWeight.w600, height: 1.3, color: ink),
+          ),
+        ],
       ),
     );
   }
+}
 
-  static List<Gradient> get _gradients => [
-        wbTealGradient,
-        wbPurpleGradient,
-        wbBlueGradient,
-        wbRoseGradient,
-        wbAmber8Gradient,
-        wbGreyGradient,
-      ];
-  static List<Color> get _textColors => [
-        WBColors.tealText,
-        WBColors.purpleText,
-        WBColors.blueText,
-        WBColors.roseText,
-        WBColors.amber8Text,
-        WBColors.greyText,
-      ];
+/// "JONLI", on whatever is being played right now. Both its colours are the same
+/// in either palette, so it may be built `const`.
+class _LivePill extends StatelessWidget {
+  const _LivePill({this.size = 12});
 
-  Widget _avatar(UserDto user) {
-    final gradient = _gradients[user.id.abs() % _gradients.length];
-    final color = _textColors[user.id.abs() % _textColors.length];
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = WBTone.green;
     return Container(
-      width: 20,
-      height: 20,
-      decoration: BoxDecoration(gradient: gradient, borderRadius: BorderRadius.circular(6)),
-      alignment: Alignment.center,
-      child: Text(user.initial, style: WBText.grotesk(size: 8.5, weight: FontWeight.w700, color: color)),
+      padding: EdgeInsets.symmetric(horizontal: size * .75, vertical: size * .28),
+      decoration: BoxDecoration(color: tone.fill, borderRadius: BorderRadius.circular(99)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: size * .6,
+            height: size * .6,
+            decoration: BoxDecoration(color: tone.ink, shape: BoxShape.circle),
+          ),
+          SizedBox(width: size * .42),
+          Text('JONLI', style: WBText.caps(size: size, color: tone.ink)),
+        ],
+      ),
     );
   }
 }
 
 /// Draws the elbow connectors between one round's match centres and the next
-/// round's — solid blue once the feeding match is decided, dashed grey while
-/// it is still pending, exactly as the mockup marks a bracket path that has
-/// not been walked yet. Used unmirrored for the left half, and wrapped in
+/// round's — a solid line in the tournament's colour once the feeding match is
+/// decided, a dashed grey one while that stretch of the path has not been
+/// walked yet. Used unmirrored for the left half, and wrapped in
 /// `Transform.flip(flipX: true)` for the right half — a mirror image of the
 /// same shape rather than a second painter.
 class _BracketConnectorPainter extends CustomPainter {
-  _BracketConnectorPainter({required this.childCenters, required this.parentCenters, required this.decided});
+  _BracketConnectorPainter({
+    required this.childCenters,
+    required this.parentCenters,
+    required this.decided,
+    required this.walked,
+    required this.pending,
+  });
 
   final List<double> childCenters;
   final List<double> parentCenters;
   final List<bool> decided;
+  final Color walked;
+  final Color pending;
 
-  static const _elbowX = 14.0;
+  static const _elbowX = 15.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final solid = Paint()
-      ..color = WBColors.blue
+      ..color = walked
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 3;
     final dashed = Paint()
-      ..color = WBColors.whiteA(.2)
+      ..color = pending
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
+      ..strokeWidth = 3;
 
     for (var i = 0; i < parentCenters.length; i++) {
       final parentY = parentCenters[i];
@@ -811,7 +670,7 @@ class _BracketConnectorPainter extends CustomPainter {
       canvas.drawPath(path, paint);
       return;
     }
-    const dashLength = 3.0;
+    const dashLength = 5.0;
     const gapLength = 4.0;
     for (final metric in path.computeMetrics()) {
       var distance = 0.0;
@@ -827,43 +686,7 @@ class _BracketConnectorPainter extends CustomPainter {
   bool shouldRepaint(covariant _BracketConnectorPainter oldDelegate) =>
       oldDelegate.childCenters != childCenters ||
       oldDelegate.parentCenters != parentCenters ||
-      oldDelegate.decided != decided;
-}
-
-/// A flat, bordered row button — the same quiet, non-accent tone
-/// `OrganizeTournamentManageScreen` uses for its own cancel confirmation.
-class _FlatActionButton extends StatelessWidget {
-  const _FlatActionButton({
-    required this.label,
-    required this.color,
-    required this.border,
-    required this.onTap,
-    this.fill,
-  });
-
-  final String label;
-  final Color color;
-  final Color border;
-  final Color? fill;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Opacity(
-        opacity: onTap == null ? .5 : 1,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            color: fill ?? WBColors.whiteA(.04),
-            border: Border.all(color: border),
-            borderRadius: BorderRadius.circular(15),
-          ),
-          alignment: Alignment.center,
-          child: Text(label, style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: color)),
-        ),
-      ),
-    );
-  }
+      oldDelegate.decided != decided ||
+      oldDelegate.walked != walked ||
+      oldDelegate.pending != pending;
 }

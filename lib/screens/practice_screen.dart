@@ -12,10 +12,14 @@ import '../utils/rare_letter_drill.dart';
 import '../widgets/favorite_bookmark_button.dart';
 import '../widgets/favorite_words_sheet.dart';
 import '../widgets/hint_filter_bar.dart';
+import '../widgets/practice_parts.dart';
 import '../widgets/practice_test_input.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/rare_letter_drill_panel.dart';
-import '../widgets/stroke_glyph.dart';
+import '../widgets/wb_card.dart';
+import '../widgets/wb_controls.dart';
+import '../widgets/wb_header.dart';
+import '../widgets/wb_tiles.dart';
 import '../widgets/word_share_preview_sheet.dart';
 
 enum _PracticeMode { daily, rareDrills }
@@ -343,85 +347,37 @@ class _PracticeScreenState extends State<PracticeScreen> {
       lengthFilter: activeLength,
     );
 
+    // The drills keep the colour of their letter from the card down to the field.
+    final tone = isDrillMode ? RareLetterDrillPanel.toneOf(activeDrill.normalizedLetter) : WBTone.teal;
+
     return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: WBColors.hairline)),
-          ),
-          child: Row(
+        WBScreenHeader(
+          onBack: widget.onBack,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          center: _buildModeSwitcher(),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Pressable(
-                onTap: widget.onBack,
-                borderRadius: BorderRadius.circular(12),
-                semanticLabel: 'Orqaga',
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: WBColors.bgSurface,
-                    border: Border.all(color: WBColors.hairline),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: StrokeGlyph.chevronLeft(
-                    size: 11,
-                    thickness: 2,
-                    color: WBColors.textA(.8),
-                    offset: const Offset(2, 0),
-                  ),
-                ),
+              Text(
+                isDrillMode
+                    ? '${_drillProgress[activeDrill.normalizedLetter]?.solvedCount ?? 0}/${activeDrill.targetCount}'
+                    : (word == null ? '…' : '${word.word.length}'),
+                style: WBText.mono(size: 16, weight: FontWeight.w700, color: tone.text),
               ),
               const SizedBox(width: 10),
-              Expanded(child: _buildModeSwitcher()),
-              const SizedBox(width: 10),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: WBColors.bgSurface,
-                      border: Border.all(color: WBColors.hairline),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      isDrillMode
-                          ? '${_drillProgress[activeDrill.normalizedLetter]?.solvedCount ?? 0}/${activeDrill.targetCount}'
-                          : (word == null ? '…' : '${word.word.length}'),
-                      style: WBText.mono(size: 12.5, weight: FontWeight.w700, color: WBColors.text),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Pressable(
-                    onTap: shareWord == null ? null : () => _shareWordCard(shareWord),
-                    pressScale: .94,
-                    borderRadius: BorderRadius.circular(12),
-                    semanticLabel: 'Kun so\'zini ulashish',
-                    child: Opacity(
-                      opacity: shareWord == null ? .38 : 1,
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: WBColors.bgSurface,
-                          border: Border.all(color: WBColors.hairline),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(Icons.ios_share, size: 16, color: WBColors.textA(.8)),
-                      ),
-                    ),
-                  ),
-                ],
+              WBSquareButton(
+                icon: Icons.ios_share,
+                iconSize: 20,
+                onTap: shareWord == null ? null : () => _shareWordCard(shareWord),
+                semanticLabel: 'Kun so\'zini ulashish',
               ),
             ],
           ),
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
             children: [
               if (isDrillMode)
                 RareLetterDrillPanel(
@@ -445,313 +401,81 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   ),
                 )
               else ...[
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: WBColors.bgSurface,
-                  border: Border.all(color: WBColors.hairline),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            "YANGI SO'Z",
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WBText.mono(
-                              size: 10,
-                              weight: FontWeight.w600,
-                              color: WBColors.textA(.48),
-                              letterSpacing: .12,
+                PracticeWordCard(
+                  tone: tone,
+                  label: "YANGI SO'Z",
+                  word: word?.word ?? '…',
+                  ipa: word?.ipa ?? '',
+                  meaning: word?.meaning ?? '',
+                  goal: word == null ? null : 'OXIRGI HARF: $needUpper',
+                  actions: [
+                    if (word != null)
+                      FavoriteBookmarkButton(
+                        isFavorite: _isFavoriteWord(word.word),
+                        wordLabel: word.word,
+                        white: true,
+                        onTap: () => unawaited(
+                          _toggleFavoriteEntry(
+                            FavoriteWordDto(
+                              word: word.word,
+                              ipa: word.ipa,
+                              meaning: word.meaning,
                             ),
                           ),
                         ),
-                        if (word != null) ...[
-                          const SizedBox(width: 8),
-                          FavoriteBookmarkButton(
-                            isFavorite: _isFavoriteWord(word.word),
-                            wordLabel: word.word,
-                            size: 30,
-                            onTap: () => unawaited(
-                              _toggleFavoriteEntry(
-                                FavoriteWordDto(
-                                  word: word.word,
-                                  ipa: word.ipa,
-                                  meaning: word.meaning,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                            decoration: BoxDecoration(
-                              color: WBColors.bgElevated,
-                              border: Border.all(color: WBColors.hairlineStrong),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              'OXIRGI HARF: $needUpper',
-                              style: WBText.mono(
-                                size: 9.5,
-                                weight: FontWeight.w700,
-                                color: WBColors.text,
-                                letterSpacing: .07,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 9),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            word?.word ?? '…',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WBText.grotesk(size: 27, weight: FontWeight.w700),
-                          ),
-                        ),
-                        const SizedBox(width: 11),
-                        Text(word?.ipa ?? '', style: WBText.mono(size: 13, color: WBColors.textA(.45))),
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      word?.meaning ?? '',
-                      style: WBText.grotesk(size: 14.5, height: 1.5, color: WBColors.textA(.72)),
-                    ),
+                      ),
                   ],
                 ),
-              ),
-              if (_testedWords.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Text(
-                      "SINALGAN SO'ZLAR",
-                      style: WBText.mono(
-                        size: 10,
-                        weight: FontWeight.w600,
-                        color: WBColors.green,
-                        letterSpacing: .12,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: WBColors.greenA(.16),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${_testedWords.length} · +$_totalTestedCharacters harf',
-                        style: WBText.mono(size: 10.5, weight: FontWeight.w700, color: WBColors.green),
-                      ),
-                    ),
-                    const Spacer(),
-                    Pressable(
-                      onTap: _clearTestedWords,
-                      pressScale: .94,
-                      borderRadius: BorderRadius.circular(8),
-                      semanticLabel: "Sinalgan so'zlarni tozalash",
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        child: Text(
-                          'Tozalash',
-                          style: WBText.grotesk(
-                            size: 11.5,
-                            weight: FontWeight.w500,
-                            color: WBColors.textA(.45),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [for (final tested in _testedWords) _testedChip(tested)],
-                ),
+                if (_testedWords.isNotEmpty) ..._buildTestedWords(),
+                const SizedBox(height: 6),
+                if (word != null) ...[
+                  HintFilterBar(
+                    selectedLetter: activeLetter,
+                    defaultLetter: _needLetter,
+                    selectedLength: activeLength,
+                    onLetterSelected: (letter) => _updateHintFilter(letter: letter),
+                    onLengthSelected: (length) => _updateHintFilter(length: length),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                _buildHints(visibleHints, letter: activeLetter, length: activeLength),
               ],
               const SizedBox(height: 14),
-              if (word != null) ...[
-                HintFilterBar(
-                  selectedLetter: activeLetter,
-                  defaultLetter: _needLetter,
-                  selectedLength: activeLength,
-                  onLetterSelected: (letter) => _updateHintFilter(letter: letter),
-                  onLengthSelected: (length) => _updateHintFilter(length: length),
-                ),
-                const SizedBox(height: 14),
-              ],
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: widget.hints.isEmpty
-                    ? Align(
-                        key: const ValueKey('hints_empty'),
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          "Bu so'z bilan boshlanadigan so'zlarni ko'rish uchun «?» tugmasini bosing",
-                          style: WBText.grotesk(size: 13, height: 1.5, color: WBColors.textA(.5)),
-                        ),
-                      )
-                    : visibleHints.isEmpty
-                        ? Container(
-                            key: ValueKey('hints_filtered_empty_${activeLetter}_${activeLength.name}'),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: WBColors.whiteA(.035),
-                              border: Border.all(color: WBColors.whiteA(.08)),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    "Ushbu filtr bo'yicha maslahat topilmadi",
-                                    style: WBText.grotesk(size: 12.5, color: WBColors.textA(.55)),
-                                  ),
-                                ),
-                                Pressable(
-                                  onTap: _resetHintFilters,
-                                  pressScale: .95,
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    child: Text(
-                                      'Filtrni tiklash',
-                                      style: WBText.grotesk(
-                                        size: 12,
-                                        weight: FontWeight.w600,
-                                        color: WBColors.indigoText,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : Column(
-                            key: ValueKey('hints_${activeLetter}_${activeLength.name}_${visibleHints.length}'),
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    "MASLAHAT SO'ZLAR",
-                                    style: WBText.mono(
-                                      size: 10,
-                                      weight: FontWeight.w500,
-                                      color: WBColors.textA(.45),
-                                      letterSpacing: .12,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  if (activeLetter != null)
-                                    Text(
-                                      '${activeLetter.toUpperCase()} · ${activeLength.label}',
-                                      style: WBText.mono(
-                                        size: 10,
-                                        weight: FontWeight.w600,
-                                        color: WBColors.indigoText,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 9),
-                              Wrap(
-                                spacing: 9,
-                                runSpacing: 9,
-                                children: [for (final hint in visibleHints) _hintChip(hint)],
-                              ),
-                            ],
-                          ),
-              ),
-              ],
-              const SizedBox(height: 16),
               _buildFavoritesDictionaryLink(),
             ],
           ),
         ),
         Container(
-          padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
+          padding: const EdgeInsets.fromLTRB(16, 9, 16, 14),
           decoration: BoxDecoration(
-            color: WBColors.bg.withValues(alpha: .96),
-            border: Border(top: BorderSide(color: WBColors.hairline)),
+            color: WBColors.bg,
+            border: Border(top: BorderSide(color: WBColors.border, width: 2)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: WBColors.bgElevated,
-                      border: Border.all(color: WBColors.hairlineStrong),
-                      borderRadius: BorderRadius.circular(7.5),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      needUpper,
-                      style: WBText.mono(size: 12.5, weight: FontWeight.w700, color: WBColors.text),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
+                  LetterTile(letter: needUpper, tone: tone, size: 34),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       "harfi bilan boshlanadigan so'zlar",
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: WBText.grotesk(size: 12.5, color: WBColors.textA(.52)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Pressable(
-                    onTap: isDrillMode ? _rotateDrillPrompt : widget.onHint,
-                    pressScale: .95,
-                    borderRadius: BorderRadius.circular(11),
-                    semanticLabel: isDrillMode
-                        ? "Keyingi namuna so'zni olish"
-                        : "Maslahat so'zlarni olish",
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
-                      decoration: BoxDecoration(
-                        color: WBColors.bgElevated,
-                        border: Border.all(color: WBColors.hairlineStrong),
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            isDrillMode ? '↻' : '?',
-                            style: WBText.mono(size: 12, weight: FontWeight.w700, color: WBColors.indigoText),
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            isDrillMode ? 'Keyingi' : 'Maslahat',
-                            style: WBText.grotesk(size: 12, weight: FontWeight.w600, color: WBColors.text),
-                          ),
-                        ],
+                      style: WBText.grotesk(
+                        size: 14,
+                        weight: FontWeight.w500,
+                        height: 1.2,
+                        color: WBColors.textA(.72),
                       ),
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  _buildHintButton(isDrillMode),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               PracticeTestInput(
                 key: _inputKey,
                 needLetter: effectiveNeedLetter,
@@ -773,227 +497,218 @@ class _PracticeScreenState extends State<PracticeScreen> {
     );
   }
 
-  Widget _testedChip(String word) {
-    return TweenAnimationBuilder<double>(
-      key: ValueKey('tested_$word'),
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutBack,
-      builder: (context, value, child) => Opacity(
-        opacity: value.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: 0.86 + (0.14 * value),
-          child: child,
-        ),
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: WBColors.greenA(.10),
-          border: Border.all(color: WBColors.green.withValues(alpha: .42)),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.check_rounded, size: 14, color: WBColors.green),
-            const SizedBox(width: 6),
-            Text(
-              word,
-              style: WBText.grotesk(size: 15, weight: FontWeight.w600, color: WBColors.text),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              '${word.length}',
-              style: WBText.mono(size: 11, weight: FontWeight.w600, color: WBColors.green),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _hintChip(String word) {
-    final head = word.substring(0, word.length - 1);
-    final last = word.substring(word.length - 1);
-    return Pressable(
-      onTap: () => _inputKey.currentState?.fillWord(word),
-      pressScale: .96,
-      borderRadius: BorderRadius.circular(14),
-      semanticLabel: "$word so'zini sinov maydoniga kiritish",
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-        decoration: BoxDecoration(
-          color: WBColors.whiteA(.05),
-          border: Border.all(color: WBColors.whiteA(.1)),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: RichText(
-          text: TextSpan(
-            style: WBText.grotesk(size: 17, weight: FontWeight.w600, color: WBColors.textA(.85)),
-            children: [
-              TextSpan(text: head),
-              TextSpan(
-                text: last,
-                style: TextStyle(color: WBColors.accent),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildModeSwitcher() {
-    final anyMastered = _drillProgress.values.any((p) => p.isMastered);
-    return Container(
-      key: const Key('practice_mode_switcher'),
-      height: 40,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: WBColors.bgDeep,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: WBColors.hairline),
-      ),
+  Widget _buildHintButton(bool isDrillMode) {
+    final tone = WBTone.yellow;
+    final style = WBText.grotesk(size: 14.5, weight: FontWeight.w700, color: tone.text);
+    return WBButton.quiet(
+      onTap: isDrillMode ? _rotateDrillPrompt : widget.onHint,
+      tone: tone,
+      width: null,
+      height: 42,
+      radius: 14,
+      padding: const EdgeInsets.symmetric(horizontal: 13),
+      semanticLabel: isDrillMode ? "Keyingi namuna so'zni olish" : "Maslahat so'zlarni olish",
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: _ModeTabButton(
-              label: "Kun so'zi",
-              selected: _mode == _PracticeMode.daily,
-              onTap: () {
-                if (_mode == _PracticeMode.daily) return;
-                HapticFeedback.selectionClick();
-                SoundEffects.instance.playTap();
-                setState(() => _mode = _PracticeMode.daily);
-                _inputKey.currentState?.resetInput();
-              },
-            ),
-          ),
-          const SizedBox(width: 3),
-          Expanded(
-            child: _ModeTabButton(
-              label: 'X · Q',
-              badgeColor: anyMastered ? WBColors.green : WBColors.amber,
-              selected: _mode == _PracticeMode.rareDrills,
-              onTap: () {
-                if (_mode == _PracticeMode.rareDrills) return;
-                HapticFeedback.selectionClick();
-                SoundEffects.instance.playTap();
-                setState(() => _mode = _PracticeMode.rareDrills);
-                _inputKey.currentState?.resetInput();
-              },
-            ),
-          ),
+          Text(isDrillMode ? '↻' : '?', style: style.copyWith(fontSize: 17)),
+          const SizedBox(width: 7),
+          Text(isDrillMode ? 'Keyingi' : 'Maslahat', style: style),
         ],
       ),
     );
   }
 
-  Widget _buildFavoritesDictionaryLink() {
-    final count = _favorites.length;
-    return Pressable(
-      onTap: _openFavoritesSheet,
-      hoverColor: WBColors.bgPressed,
-      pressScale: .985,
-      borderRadius: BorderRadius.circular(14),
-      semanticLabel: "Sevimli so'zlar lug'atini ochish",
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-        decoration: BoxDecoration(
-          color: WBColors.bgSurface,
-          border: Border.all(color: WBColors.hairline),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              count > 0 ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-              size: 16,
-              color: count > 0 ? WBColors.red : WBColors.textA(.5),
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(
-                "Sevimli so'zlar",
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: WBText.grotesk(size: 13, weight: FontWeight.w600, color: WBColors.text),
-              ),
-            ),
-            Text(
-              '$count ta',
-              style: WBText.mono(size: 11, weight: FontWeight.w600, color: WBColors.textA(.5)),
-            ),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right_rounded, size: 17, color: WBColors.textA(.38)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ModeTabButton extends StatelessWidget {
-  const _ModeTabButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.badgeColor,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final Color? badgeColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLight = WBTheme.isLight;
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: label,
-      child: Pressable(
-        onTap: onTap,
-        pressScale: .97,
-        borderRadius: BorderRadius.circular(10),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? (isLight ? Colors.white : WBColors.bgPressed) : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            border: selected ? Border.all(color: WBColors.hairlineStrong) : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (badgeColor != null) ...[
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(color: badgeColor, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 6),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(
-                    size: 12.5,
-                    weight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? WBColors.text : WBColors.textA(.58),
+  /// What the player has got right since the word came up.
+  List<Widget> _buildTestedWords() {
+    final tone = WBTone.green;
+    return [
+      const SizedBox(height: 9),
+      Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    "SINALGAN SO'ZLAR",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: WBText.caps(color: tone.text),
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 9),
+                WBPill(label: '${_testedWords.length} · +$_totalTestedCharacters harf', tone: tone),
+              ],
+            ),
           ),
+          WBTextLink(
+            label: 'Tozalash',
+            onTap: _clearTestedWords,
+            semanticLabel: "Sinalgan so'zlarni tozalash",
+          ),
+        ],
+      ),
+      const SizedBox(height: 3),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final tested in _testedWords)
+            TweenAnimationBuilder<double>(
+              key: ValueKey('tested_$tested'),
+              tween: Tween(begin: 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutBack,
+              builder: (context, value, child) => Opacity(
+                opacity: value.clamp(0.0, 1.0),
+                child: Transform.scale(scale: 0.86 + (0.14 * value), child: child),
+              ),
+              child: SolvedWordChip(word: tested, length: true),
+            ),
+        ],
+      ),
+    ];
+  }
+
+  /// The words on offer, or what to do to get some.
+  Widget _buildHints(List<String> visible, {required String? letter, required HintLengthFilter length}) {
+    final tone = WBTone.teal;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: widget.hints.isEmpty
+          ? WBCard(
+              key: const ValueKey('hints_empty'),
+              tone: WBTone.yellow,
+              padding: const EdgeInsets.fromLTRB(13, 12, 15, 12),
+              child: Row(
+                children: [
+                  WBIconTile(icon: Icons.lightbulb_rounded, tone: WBTone.yellow, size: 42),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Text(
+                      "Bu so'z bilan boshlanadigan so'zlarni ko'rish uchun «?» tugmasini bosing",
+                      style: WBText.grotesk(size: 14.5, weight: FontWeight.w500, height: 1.4),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : visible.isEmpty
+              ? WBCard(
+                  key: ValueKey('hints_filtered_empty_${letter}_${length.name}'),
+                  padding: const EdgeInsets.fromLTRB(15, 7, 7, 7),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          "Ushbu filtr bo'yicha maslahat topilmadi",
+                          style: WBText.grotesk(size: 14.5, height: 1.3, color: WBColors.textA(.76)),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      WBTextLink(label: 'Filtrni tiklash', onTap: _resetHintFilters),
+                    ],
+                  ),
+                )
+              : Column(
+                  key: ValueKey('hints_${letter}_${length.name}_${visible.length}'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            "MASLAHAT SO'ZLAR",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WBText.caps(color: WBColors.textA(.7)),
+                          ),
+                        ),
+                        if (letter != null) ...[
+                          const SizedBox(width: 9),
+                          WBPill(label: '${letter.toUpperCase()} · ${length.label}', tone: tone),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 9),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final hint in visible)
+                          SampleWordChip(
+                            word: hint,
+                            tone: tone,
+                            onTap: () => _inputKey.currentState?.fillWord(hint),
+                            semanticLabel: "$hint so'zini sinov maydoniga kiritish",
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+    );
+  }
+
+  void _switchMode(_PracticeMode mode) {
+    HapticFeedback.selectionClick();
+    SoundEffects.instance.playTap();
+    setState(() => _mode = mode);
+    _inputKey.currentState?.resetInput();
+  }
+
+  Widget _buildModeSwitcher() {
+    final anyMastered = _drillProgress.values.any((p) => p.isMastered);
+    return WBSegmentedBar(
+      key: const Key('practice_mode_switcher'),
+      children: [
+        WBSegment(
+          label: "Kun so'zi",
+          active: _mode == _PracticeMode.daily,
+          onTap: () => _switchMode(_PracticeMode.daily),
+          tone: WBTone.teal,
         ),
+        WBSegment(
+          label: 'X · Q',
+          dot: (anyMastered ? WBTone.green : WBTone.yellow).fill,
+          active: _mode == _PracticeMode.rareDrills,
+          onTap: () => _switchMode(_PracticeMode.rareDrills),
+          tone: WBTone.indigo,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFavoritesDictionaryLink() {
+    final count = _favorites.length;
+    return WBCard(
+      onTap: _openFavoritesSheet,
+      semanticLabel: "Sevimli so'zlar lug'atini ochish",
+      padding: const EdgeInsets.fromLTRB(11, 8, 10, 8),
+      child: Row(
+        children: [
+          WBIconTile(
+            icon: count > 0 ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            tone: WBTone.rose,
+            size: 40,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              "Sevimli so'zlar",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: WBText.grotesk(size: 16, weight: FontWeight.w700, color: WBColors.text),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '$count ta',
+            style: WBText.grotesk(size: 14.5, weight: FontWeight.w700, color: WBTone.rose.text),
+          ),
+          const SizedBox(width: 3),
+          Icon(Icons.chevron_right_rounded, size: 24, color: WBColors.textA(.5)),
+        ],
       ),
     );
   }

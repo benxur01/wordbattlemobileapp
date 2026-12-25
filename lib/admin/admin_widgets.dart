@@ -431,8 +431,8 @@ Future<bool> adminConfirm(
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
           style: FilledButton.styleFrom(
-            backgroundColor: destructive ? WBColors.red : WBColors.amber,
-            foregroundColor: destructive ? WBColors.text : WBColors.amberInk,
+            backgroundColor: destructive ? WBTone.red.fill : WBColors.amber,
+            foregroundColor: destructive ? WBTone.red.ink : WBColors.amberInk,
           ),
           child: Text(confirmLabel),
         ),
@@ -533,8 +533,8 @@ class _AdminPromptDialogState extends State<_AdminPromptDialog> {
         FilledButton(
           onPressed: canConfirm ? () => Navigator.of(context).pop(_controller.text.trim()) : null,
           style: FilledButton.styleFrom(
-            backgroundColor: widget.destructive ? WBColors.red : WBColors.amber,
-            foregroundColor: widget.destructive ? WBColors.text : WBColors.amberInk,
+            backgroundColor: widget.destructive ? WBTone.red.fill : WBColors.amber,
+            foregroundColor: widget.destructive ? WBTone.red.ink : WBColors.amberInk,
           ),
           child: Text(widget.confirmLabel),
         ),

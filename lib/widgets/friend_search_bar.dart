@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,8 +8,9 @@ import 'primary_button.dart';
 import 'spinner_ring.dart';
 import 'synced_text_field.dart';
 
-/// Expanding frosted-glass search bar for the Friends screen with an animated
-/// active focus state and instant query feedback.
+/// The search field at the top of the Friends screen. It grows a little and
+/// turns blue while it is being used, and shows a spinner in place of its icon
+/// while the query is out.
 class FriendSearchBar extends StatefulWidget {
   const FriendSearchBar({
     super.key,
@@ -92,41 +91,8 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = WBTheme.isLight;
     final active = _isActive;
-    final radius = active ? 18.0 : 16.0;
-    final fillColor = isLight
-        ? (_hasFocus
-            ? WBColors.bgSurface
-            : active
-                ? Colors.white.withValues(alpha: .94)
-                : Colors.white.withValues(alpha: .82))
-        : (_hasFocus
-            ? WBColors.whiteA(.09)
-            : active
-                ? WBColors.whiteA(.068)
-                : WBColors.whiteA(.05));
-    final borderColor = isLight
-        ? (_hasFocus
-            ? WBColors.accent.withValues(alpha: .72)
-            : active
-                ? WBColors.accent.withValues(alpha: .38)
-                : WBColors.hairlineStrong)
-        : (_hasFocus
-            ? WBColors.accentA(.58)
-            : active
-                ? WBColors.accentA(.32)
-                : WBColors.whiteA(.11));
-    final iconColor = _hasFocus
-        ? WBColors.accent
-        : active
-            ? WBColors.textA(.72)
-            : WBColors.textA(.42);
-    final clearFillColor = isLight ? WBColors.bgElevated : WBColors.whiteA(.09);
-    final clearBorderColor = isLight ? WBColors.hairlineStrong : WBColors.whiteA(.14);
-    final specularColor = Colors.white.withValues(
-      alpha: isLight ? (_hasFocus ? .9 : .7) : (_hasFocus ? .22 : .12),
-    );
+    final iconColor = _hasFocus ? WBColors.accent : WBColors.textA(.62);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -137,156 +103,99 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         height: active ? 52 : 48,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: [
-            if (_hasFocus)
-              BoxShadow(
-                color: WBColors.accentA(isLight ? .14 : .18),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              )
-            else if (isLight)
-              BoxShadow(
-                color: WBColors.shadow.withValues(alpha: .5),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
-              ),
-          ],
+          color: _hasFocus ? WBTone.blue.tint : WBColors.bgElevated,
+          border: Border.all(color: active ? WBTone.blue.edge : WBColors.border, width: 2),
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: Stack(
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  padding: EdgeInsets.symmetric(horizontal: active ? 16 : 15),
-                  decoration: BoxDecoration(
-                    color: fillColor,
-                    border: Border.all(color: borderColor, width: _hasFocus ? 1.4 : 1.0),
-                    borderRadius: BorderRadius.circular(radius),
-                  ),
-                  child: Row(
-                    children: [
-                      AnimatedScale(
-                        scale: _hasFocus ? 1.08 : 1.0,
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutBack,
-                        child: Semantics(
-                          label: widget.loading && _hasText ? 'Qidirilmoqda' : null,
-                          liveRegion: widget.loading && _hasText,
-                          excludeSemantics: true,
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 160),
-                              child: widget.loading && _hasText
-                                  ? SpinnerRing(
-                                      key: const ValueKey('search_spinner'),
-                                      size: 16,
-                                      trackColor: WBColors.whiteA(.14),
-                                      activeColor: WBColors.accent,
-                                      strokeWidth: 2.1,
-                                    )
-                                  : Icon(
-                                      key: const ValueKey('search_icon'),
-                                      Icons.search_rounded,
-                                      size: 19,
-                                      color: iconColor,
-                                    ),
-                            ),
-                          ),
+        child: Row(
+          children: [
+            Semantics(
+              label: widget.loading && _hasText ? 'Qidirilmoqda' : null,
+              liveRegion: widget.loading && _hasText,
+              excludeSemantics: true,
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 160),
+                  child: widget.loading && _hasText
+                      ? SpinnerRing(
+                          key: const ValueKey('search_spinner'),
+                          size: 18,
+                          trackColor: WBColors.border,
+                          activeColor: WBTone.blue.fill,
+                          strokeWidth: 2.5,
+                        )
+                      : Icon(
+                          key: const ValueKey('search_icon'),
+                          Icons.search_rounded,
+                          size: 22,
+                          color: iconColor,
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: SyncedTextField(
-                          value: widget.value,
-                          focusNode: _focusNode,
-                          onChanged: widget.onChanged,
-                          textCapitalization: TextCapitalization.none,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          textInputAction: TextInputAction.search,
-                          style: WBText.grotesk(size: 14.5, weight: FontWeight.w500),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            border: InputBorder.none,
-                            hintText: widget.hintText,
-                            hintStyle: WBText.grotesk(
-                              size: 14.5,
-                              weight: FontWeight.w500,
-                              color: WBColors.textA(.42),
-                            ),
-                          ),
-                        ),
-                      ),
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 180),
-                          switchInCurve: Curves.easeOutBack,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, animation) => FadeTransition(
-                            opacity: animation,
-                            child: ScaleTransition(scale: animation, child: child),
-                          ),
-                          child: _hasText
-                              ? Padding(
-                                  key: const ValueKey('friend_search_clear_slot'),
-                                  padding: const EdgeInsets.only(left: 8),
-                                  child: Pressable(
-                                    key: const ValueKey('friend_search_clear_button'),
-                                    onTap: _handleClear,
-                                    pressScale: .88,
-                                    hoverColor: WBColors.whiteA(.12),
-                                    borderRadius: BorderRadius.circular(10),
-                                    semanticLabel: 'Qidiruvni tozalash',
-                                    child: Container(
-                                      width: 28,
-                                      height: 28,
-                                      decoration: BoxDecoration(
-                                        color: clearFillColor,
-                                        border: Border.all(color: clearBorderColor),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Icon(
-                                        Icons.close_rounded,
-                                        size: 15,
-                                        color: WBColors.textA(.74),
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              : const SizedBox.shrink(
-                                  key: ValueKey('friend_search_clear_empty'),
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-                Positioned(
-                  top: 0,
-                  left: radius,
-                  right: radius,
-                  height: 1,
-                  child: IgnorePointer(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      color: specularColor,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SyncedTextField(
+                value: widget.value,
+                focusNode: _focusNode,
+                onChanged: widget.onChanged,
+                textCapitalization: TextCapitalization.none,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.search,
+                style: WBText.grotesk(size: 15.5, weight: FontWeight.w600),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: widget.hintText,
+                  hintStyle: WBText.grotesk(
+                    size: 15.5,
+                    weight: FontWeight.w500,
+                    color: WBColors.textA(.55),
+                  ),
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                switchInCurve: Curves.easeOutBack,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(scale: animation, child: child),
+                ),
+                child: _hasText
+                    ? Padding(
+                        key: const ValueKey('friend_search_clear_slot'),
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Pressable(
+                          key: const ValueKey('friend_search_clear_button'),
+                          onTap: _handleClear,
+                          pressScale: .88,
+                          borderRadius: BorderRadius.circular(99),
+                          semanticLabel: 'Qidiruvni tozalash',
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(color: WBColors.bgPressed, shape: BoxShape.circle),
+                            alignment: Alignment.center,
+                            child: Icon(Icons.close_rounded, size: 18, color: WBColors.text),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(
+                        key: ValueKey('friend_search_clear_empty'),
+                      ),
+              ),
+            ),
+          ],
         ),
       ),
     );

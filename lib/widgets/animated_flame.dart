@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+import 'primary_button.dart';
+
 /// Tier of fire intensity based on current streak count.
 enum StreakFlameTier {
   gentle,
@@ -13,42 +15,34 @@ enum StreakFlameTier {
     return StreakFlameTier.gentle;
   }
 
+  /// The tongue of the flame. These sit outside [WBTone] because a flame is the
+  /// same fire in both palettes, and what tells the tiers apart is how hot it
+  /// burns rather than which part of the app it belongs to.
   Color get primaryColor {
     switch (this) {
       case StreakFlameTier.gentle:
-        return const Color(0xFFFF9100); // Warm amber
+        return const Color(0xFFFFAB1A);
       case StreakFlameTier.vibrant:
-        return const Color(0xFFFF3D00); // Blazing orange-red
+        return const Color(0xFFFF9600);
       case StreakFlameTier.blazing:
-        return const Color(0xFFFF1744); // Electric crimson-fire
+        return const Color(0xFFFF6A13);
     }
   }
 
+  /// The core.
   Color get innerColor {
     switch (this) {
       case StreakFlameTier.gentle:
-        return const Color(0xFFFFD54F);
+        return const Color(0xFFFFE38A);
       case StreakFlameTier.vibrant:
-        return const Color(0xFFFFF176);
+        return const Color(0xFFFFD640);
       case StreakFlameTier.blazing:
-        return const Color(0xFF80D8FF); // Hot blue base core
-    }
-  }
-
-  Color get haloColor {
-    switch (this) {
-      case StreakFlameTier.gentle:
-        return const Color(0xFFFFAB00);
-      case StreakFlameTier.vibrant:
-        return const Color(0xFFFF6D00);
-      case StreakFlameTier.blazing:
-        return const Color(0xFFFF5252);
+        return const Color(0xFFFFC800);
     }
   }
 }
 
-/// An organic, living flame widget with realistic sinusoidal bezier tongue
-/// oscillation, heat aura pulse, and rising floating ember particles.
+/// A flat two-colour flame whose tongue sways, with embers rising off it.
 class LiveStreakFlame extends StatefulWidget {
   const LiveStreakFlame({
     super.key,
@@ -64,7 +58,8 @@ class LiveStreakFlame extends StatefulWidget {
   /// Fire tier reflecting streak progression.
   final StreakFlameTier tier;
 
-  /// Whether the flame and embers should animate.
+  /// Whether the flame and embers should animate. They hold still regardless
+  /// when the phone asks for less motion.
   final bool animate;
 
   /// Whether to emit floating heat ember sparks.
@@ -76,30 +71,24 @@ class LiveStreakFlame extends StatefulWidget {
 
 class _LiveStreakFlameState extends State<LiveStreakFlame>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  bool get _moving => widget.animate && !reducedMotion(context);
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    );
-
-    if (widget.animate) {
-      _controller.repeat();
-    }
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _moving ? _controller.repeat() : _controller.stop();
   }
 
   @override
   void didUpdateWidget(LiveStreakFlame oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.animate != oldWidget.animate) {
-      if (widget.animate) {
-        _controller.repeat();
-      } else {
-        _controller.stop();
-      }
+      _moving ? _controller.repeat() : _controller.stop();
     }
   }
 
@@ -112,6 +101,7 @@ class _LiveStreakFlameState extends State<LiveStreakFlame>
   @override
   Widget build(BuildContext context) {
     final s = widget.size;
+    final moving = _moving;
 
     return AnimatedBuilder(
       animation: _controller,
@@ -119,9 +109,10 @@ class _LiveStreakFlameState extends State<LiveStreakFlame>
         return CustomPaint(
           size: Size(s, s * 1.3),
           painter: _FlamePainter(
-            progress: widget.animate ? _controller.value : 0.5,
+            progress: moving ? _controller.value : 0.5,
             tier: widget.tier,
-            showEmbers: widget.showEmbers,
+            // Frozen embers read as dirt around the flame.
+            showEmbers: widget.showEmbers && moving,
           ),
         );
       },
@@ -153,28 +144,11 @@ class _FlamePainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
     final cx = w / 2;
-    final cy = h * 0.72;
 
     final primary = tier.primaryColor;
     final inner = tier.innerColor;
-    final halo = tier.haloColor;
 
-    // 1. Soft Warmth Aura Halo
-    final auraPulse = 0.85 + 0.15 * math.sin(progress * 2 * math.pi);
-    final auraRadius = (w * 0.7) * auraPulse;
-    final auraPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          halo.withValues(alpha: 0.32),
-          halo.withValues(alpha: 0.12),
-          Colors.transparent,
-        ],
-        stops: const [0.0, 0.55, 1.0],
-      ).createShader(Rect.fromCircle(center: Offset(cx, cy), radius: auraRadius));
-
-    canvas.drawCircle(Offset(cx, cy), auraRadius, auraPaint);
-
-    // 2. Outer Licking Flame Tongue
+    // 1. Outer tongue
     final wave1 = math.sin(progress * 2 * math.pi) * (w * 0.08);
     final wave2 = math.cos(progress * 2 * math.pi) * (h * 0.04);
     final tipY = (h * 0.08) + wave2;
@@ -203,24 +177,9 @@ class _FlamePainter extends CustomPainter {
     );
     outerPath.close();
 
-    final outerGradient = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        primary,
-        const Color(0xFFFF6D00),
-        const Color(0xFFFFAB00),
-      ],
-      stops: const [0.0, 0.6, 1.0],
-    ).createShader(Rect.fromLTWH(0, 0, w, h));
+    canvas.drawPath(outerPath, Paint()..color = primary);
 
-    final outerPaint = Paint()
-      ..shader = outerGradient
-      ..style = PaintingStyle.fill;
-
-    canvas.drawPath(outerPath, outerPaint);
-
-    // 3. Inner White/Yellow Hot Core
+    // 2. Core
     final coreW = w * 0.55;
     final coreTipY = (h * 0.38) + wave2 * 0.5;
 
@@ -245,22 +204,9 @@ class _FlamePainter extends CustomPainter {
     );
     innerPath.close();
 
-    final innerGradient = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        inner,
-        const Color(0xFFFFFDE7),
-      ],
-    ).createShader(Rect.fromLTWH(0, 0, w, h));
+    canvas.drawPath(innerPath, Paint()..color = inner);
 
-    final innerPaint = Paint()
-      ..shader = innerGradient
-      ..style = PaintingStyle.fill;
-
-    canvas.drawPath(innerPath, innerPaint);
-
-    // 4. Rising Heat Embers
+    // 3. Rising embers
     if (showEmbers) {
       final emberPaint = Paint()..style = PaintingStyle.fill;
 
@@ -272,7 +218,7 @@ class _FlamePainter extends CustomPainter {
         final opacity = (1.0 - cycle).clamp(0.0, 1.0);
         final currentSize = ember.size * (1.0 - cycle * 0.4);
 
-        emberPaint.color = Color.lerp(inner, halo, cycle)!.withValues(alpha: opacity * 0.9);
+        emberPaint.color = Color.lerp(inner, primary, cycle)!.withValues(alpha: opacity * 0.9);
         canvas.drawCircle(Offset(emberX, emberY), currentSize, emberPaint);
       }
     }
