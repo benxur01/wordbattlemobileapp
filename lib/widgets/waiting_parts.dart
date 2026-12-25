@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -29,7 +30,7 @@ class WaitingLayout extends StatelessWidget {
   final Widget picture;
   final String title;
   final String body;
-  final String clock;
+  final ValueListenable<Duration> clock;
 
   /// Said after [clock] when it counts up rather than down.
   final String? clockLabel;
@@ -69,7 +70,13 @@ class WaitingLayout extends StatelessWidget {
                     children: [
                       Icon(Icons.timer_rounded, size: 26, color: tone.text),
                       const SizedBox(width: 9),
-                      Text(clock, style: WBText.mono(size: 26, weight: FontWeight.w700, color: tone.text)),
+                      ValueListenableBuilder<Duration>(
+                        valueListenable: clock,
+                        builder: (context, time, _) => Text(
+                          '${time.inMinutes}:${(time.inSeconds % 60).toString().padLeft(2, '0')}',
+                          style: WBText.mono(size: 26, weight: FontWeight.w700, color: tone.text),
+                        ),
+                      ),
                       if (clockLabel != null) ...[
                         const SizedBox(width: 9),
                         Text(clockLabel!, style: WBText.caps(size: 13, color: tone.text)),
@@ -403,14 +410,18 @@ class InviteCountdown extends StatelessWidget {
   const InviteCountdown({
     super.key,
     required this.tone,
-    required this.progress,
+    required this.clock,
+    required this.seconds,
     required this.initial,
     required this.theirTone,
   });
 
   /// The colour of the card this stands on.
   final WBTone tone;
-  final double progress;
+
+  /// What is left of the [seconds] there were to answer in.
+  final ValueListenable<Duration> clock;
+  final int seconds;
   final String initial;
   final WBTone theirTone;
 
@@ -422,7 +433,15 @@ class InviteCountdown extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          ProgressRing(progress: progress, color: Colors.white, trackColor: tone.lip, strokeWidth: 14),
+          ValueListenableBuilder<Duration>(
+            valueListenable: clock,
+            builder: (context, left, _) => ProgressRing(
+              progress: seconds == 0 ? 0 : left.inSeconds / seconds,
+              color: Colors.white,
+              trackColor: tone.lip,
+              strokeWidth: 14,
+            ),
+          ),
           WBAvatar(initial: initial, tone: theirTone, size: 134, circle: true),
         ],
       ),

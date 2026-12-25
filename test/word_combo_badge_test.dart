@@ -219,6 +219,7 @@ void main() {
         wrap(
           DuelScreen(
             duel: initialDuel,
+            clock: const AlwaysStoppedAnimation(Duration(seconds: 15)),
             me: testMe,
             error: '',
             scrollController: controller,
@@ -243,6 +244,7 @@ void main() {
         wrap(
           DuelScreen(
             duel: updatedDuel,
+            clock: const AlwaysStoppedAnimation(Duration(seconds: 15)),
             me: testMe,
             error: '',
             scrollController: controller,

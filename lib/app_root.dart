@@ -265,16 +265,20 @@ String? exitFrameFor(WBScreen from, WBScreen next) {
 }
 
 class AppRoot extends StatefulWidget {
-  const AppRoot({super.key});
+  const AppRoot({super.key, this.api, this.socket});
+
+  /// Injected by tests. The app makes its own otherwise.
+  final ApiClient? api;
+  final GameSocket? socket;
 
   @override
   State<AppRoot> createState() => _AppRootState();
 }
 
 class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
-  final ApiClient _api = ApiClient();
+  late final ApiClient _api = widget.api ?? ApiClient();
   late final Session _session = Session(_api);
-  final GameSocket _socket = GameSocket();
+  late final GameSocket _socket = widget.socket ?? GameSocket();
   final GoogleAuth _google = GoogleAuth();
   final AppLinks _appLinks = AppLinks();
 
@@ -464,6 +468,12 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   DateTime _lastTick = DateTime.now();
 
+  /// What the clock on the current screen reads: the time left of a turn or of
+  /// an invite, or the time already spent in a queue. No screen has more than
+  /// one. The widgets that draw it listen to this, so a tick redraws them and
+  /// leaves the screen around them alone. Set only by [_syncClock].
+  final ValueNotifier<Duration> _clock = ValueNotifier(Duration.zero);
+
   @override
   void initState() {
     super.initState();
@@ -489,7 +499,18 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     spectateScrollController.dispose();
     teamSpectateScrollController.dispose();
     teamChainScrollController.dispose();
+    _clock.dispose();
     super.dispose();
+  }
+
+  /// Everything a clock is read from — the board, the queue, the invite, the
+  /// screen itself — is replaced in here and nowhere else but [_onTick]. So the
+  /// clock is set in here too, and a turn, a duel or a reconnect that brings its
+  /// own time shows it from its first frame rather than from the next tick.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _syncClock();
   }
 
   @override
@@ -2492,6 +2513,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     _scrollTeamChainToBottom();
   }
 
+  /// Moves the time on. Not a [setState]: that would rebuild the whole screen
+  /// ten times a second for the sake of one number on it. The board is replaced
+  /// quietly, since its time is all that has changed, and [_clock] tells the
+  /// widgets that show it.
   void _onTick() {
     final now = DateTime.now();
     final elapsed = now.difference(_lastTick).inMilliseconds;
@@ -2509,7 +2534,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       if (current.yourTurn && newSeconds <= 5 && newSeconds > 0 && newSeconds != oldSeconds) {
         SoundEffects.instance.playCountdown();
       }
-      setState(() => duel = updated);
+      duel = updated;
     } else if (screen == WBScreen.teamDuel && currentTeam != null && currentTeam.timeLeftMs > 0) {
       final oldSeconds = (currentTeam.timeLeftMs / 1000).ceil();
       final updated = currentTeam.tick(elapsed);
@@ -2517,21 +2542,38 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       if (currentTeam.yourTurn && newSeconds <= 5 && newSeconds > 0 && newSeconds != oldSeconds) {
         SoundEffects.instance.playCountdown();
       }
-      setState(() => teamDuel = updated);
+      teamDuel = updated;
     } else if (screen == WBScreen.spectateDuel && watched != null && watched.timeLeftMs > 0) {
-      setState(() => spectating = watched.tick(elapsed));
+      spectating = watched.tick(elapsed);
     } else if (screen == WBScreen.teamSpectateDuel && watchedTeam != null && watchedTeam.timeLeftMs > 0) {
-      setState(() => teamSpectating = watchedTeam.tick(elapsed));
-    } else if (screen == WBScreen.match && queuedAt != null) {
-      setState(() {}); // redraw the elapsed clock
-    } else if (screen == WBScreen.teamQueue && teamQueuedAt != null) {
-      setState(() {}); // redraw the elapsed clock
+      teamSpectating = watchedTeam.tick(elapsed);
     } else if (screen == WBScreen.invite || screen == WBScreen.incoming) {
       _tickInvite();
     } else if (screen == WBScreen.teamInvite || screen == WBScreen.teamIncoming) {
       _tickTeamInvite();
     }
+    _syncClock();
   }
+
+  /// Sets [_clock] to what the current screen counts. Only a changed value is
+  /// passed on, which is why the waits are given in whole seconds: that is all
+  /// they show, so they redraw once a second and not on every tick.
+  void _syncClock() {
+    _clock.value = switch (screen) {
+      WBScreen.duel => Duration(milliseconds: duel?.timeLeftMs ?? 0),
+      WBScreen.teamDuel => Duration(milliseconds: teamDuel?.timeLeftMs ?? 0),
+      WBScreen.spectateDuel => Duration(milliseconds: spectating?.timeLeftMs ?? 0),
+      WBScreen.teamSpectateDuel => Duration(milliseconds: teamSpectating?.timeLeftMs ?? 0),
+      WBScreen.match => _waitedSince(queuedAt),
+      WBScreen.teamQueue => _waitedSince(teamQueuedAt),
+      WBScreen.invite || WBScreen.incoming => Duration(seconds: _inviteSecondsLeft),
+      WBScreen.teamInvite || WBScreen.teamIncoming => Duration(seconds: _teamInviteSecondsLeft),
+      _ => Duration.zero,
+    };
+  }
+
+  Duration _waitedSince(DateTime? since) =>
+      since == null ? Duration.zero : Duration(seconds: DateTime.now().difference(since).inSeconds);
 
   /// Moves the clock under whichever invite screen is up, and — the part that
   /// was missing — ends the wait when it runs out.
@@ -2548,7 +2590,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       _giveUpOnInvite();
       return;
     }
-    setState(() => _inviteSecondsLeft = left);
+    _inviteSecondsLeft = left;
   }
 
   /// Ends the wait the current screen is showing and leaves that screen, the
@@ -2582,7 +2624,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       _giveUpOnTeamInvite();
       return;
     }
-    setState(() => _teamInviteSecondsLeft = left);
+    _teamInviteSecondsLeft = left;
   }
 
   /// Mirrors [_giveUpOnInvite], for the team-invite channel.
@@ -3183,7 +3225,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         ),
       WBScreen.match => MatchmakingScreen(
           user: user,
-          matchClock: _clock(queuedAt),
+          matchClock: _clock,
           onCancel: cancelMatchmaking,
         ),
       WBScreen.botSetup => BotBattleScreen(
@@ -3198,6 +3240,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         ),
       WBScreen.duel => DuelScreen(
           duel: duel,
+          clock: _clock,
           me: user,
           error: duelError,
           scrollController: chainScrollController,
@@ -3242,11 +3285,12 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       WBScreen.teamQueue => TeamQueueScreen(
           user: user,
           partner: teamPartner,
-          matchClock: _clock(teamQueuedAt),
+          matchClock: _clock,
           onCancel: cancelTeamQueue,
         ),
       WBScreen.teamDuel => TeamDuelScreen(
           duel: teamDuel,
+          clock: _clock,
           me: user,
           error: teamDuelError,
           scrollController: teamChainScrollController,
@@ -3278,11 +3322,13 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         ),
       WBScreen.spectateDuel => SpectateDuelScreen(
           state: spectating,
+          clock: _clock,
           scrollController: spectateScrollController,
           onBack: leaveSpectating,
         ),
       WBScreen.teamSpectateDuel => TeamSpectateDuelScreen(
           state: teamSpectating,
+          clock: _clock,
           scrollController: teamSpectateScrollController,
           onBack: leaveTeamSpectating,
         ),
@@ -3394,31 +3440,25 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       WBScreen.invite => InviteScreen(
           me: user,
           invite: outgoingInvite,
-          clock: '0:${_inviteSecondsLeft.toString().padLeft(2, '0')}',
+          clock: _clock,
           onSkipToMatch: startMatchmaking,
           onCancel: cancelOutgoingInvite,
         ),
       WBScreen.incoming => IncomingScreen(
           invite: incomingInvite,
-          secondsLeft: _inviteSecondsLeft,
-          progress: incomingInvite == null || incomingInvite!.secondsLeft == 0
-              ? 0
-              : _inviteSecondsLeft / incomingInvite!.secondsLeft,
+          clock: _clock,
           onAccept: acceptIncoming,
           onDismiss: declineIncoming,
         ),
       WBScreen.teamInvite => TeamInviteScreen(
           me: user,
           invite: outgoingTeamInvite,
-          clock: '0:${_teamInviteSecondsLeft.toString().padLeft(2, '0')}',
+          clock: _clock,
           onCancel: cancelOutgoingTeamInvite,
         ),
       WBScreen.teamIncoming => TeamIncomingScreen(
           invite: incomingTeamInvite,
-          secondsLeft: _teamInviteSecondsLeft,
-          progress: incomingTeamInvite == null || incomingTeamInvite!.secondsLeft == 0
-              ? 0
-              : _teamInviteSecondsLeft / incomingTeamInvite!.secondsLeft,
+          clock: _clock,
           onAccept: acceptIncomingTeamInvite,
           onDismiss: declineIncomingTeamInvite,
         ),
@@ -3462,12 +3502,6 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           onJoin: joinTournament,
         ),
     };
-  }
-
-  String _clock(DateTime? since) {
-    if (since == null) return '0:00';
-    final seconds = DateTime.now().difference(since).inSeconds;
-    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 }
 

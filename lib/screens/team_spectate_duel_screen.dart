@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api/duel_models.dart';
@@ -16,6 +17,7 @@ class TeamSpectateDuelScreen extends StatelessWidget {
   const TeamSpectateDuelScreen({
     super.key,
     required this.state,
+    required this.clock,
     required this.scrollController,
     required this.onBack,
   });
@@ -23,6 +25,11 @@ class TeamSpectateDuelScreen extends StatelessWidget {
   /// Null only for the frame between the watched duel ending and landing back
   /// on the friends screen — see `SpectateDuelScreen.state` for the same gap.
   final TeamSpectateState? state;
+
+  /// What is left of the turn. This moves between the server's frames and
+  /// [state] does not: the time in that one is as old as the last rebuild, so
+  /// nothing here may show it.
+  final ValueListenable<Duration> clock;
   final ScrollController scrollController;
   final VoidCallback onBack;
 
@@ -46,8 +53,8 @@ class TeamSpectateDuelScreen extends StatelessWidget {
         SpectatorBar(label: 'KUZATISH · 2v2', onBack: onBack),
         DuelHeader(
           tone: turn,
-          progress: (state.timeLeftMs / (state.turnSeconds * 1000)).clamp(0.0, 1.0),
-          secondsLeft: state.secondsLeft,
+          clock: clock,
+          turnSeconds: state.turnSeconds,
           turnLabel: '${state.labelOf(state.turnPlayerId)} yozmoqda',
           left: Column(
             children: [

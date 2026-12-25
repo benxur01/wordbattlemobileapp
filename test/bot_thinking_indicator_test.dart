@@ -66,6 +66,7 @@ void main() {
             body: DuelScreen(
               me: _me,
               duel: duel,
+              clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
               error: '',
               scrollController: ScrollController(),
               onSubmit: (_) {},
@@ -99,6 +100,7 @@ void main() {
             body: DuelScreen(
               me: _me,
               duel: duel,
+              clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
               error: '',
               scrollController: ScrollController(),
               onSubmit: (_) {},
@@ -132,6 +134,7 @@ void main() {
             body: DuelScreen(
               me: _me,
               duel: duel,
+              clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
               error: '',
               scrollController: ScrollController(),
               onSubmit: (_) {},

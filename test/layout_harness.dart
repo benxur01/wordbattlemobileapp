@@ -502,7 +502,11 @@ Map<String, Widget> buildScreens() => {
         onBoard: () {},
         onProfile: () {},
       ),
-      'match': MatchmakingScreen(user: _me, matchClock: '0:02', onCancel: () {}),
+      'match': MatchmakingScreen(
+        user: _me,
+        matchClock: const AlwaysStoppedAnimation(Duration(seconds: 2)),
+        onCancel: () {},
+      ),
       'bot-setup': BotBattleScreen(
         rating: 1400,
         myRating: _me.rating,
@@ -525,6 +529,7 @@ Map<String, Widget> buildScreens() => {
       ),
       'duel': DuelScreen(
         duel: _duel(),
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
         me: _me,
         error: '',
         scrollController: ScrollController(),
@@ -540,6 +545,7 @@ Map<String, Widget> buildScreens() => {
       ),
       'duel-error': DuelScreen(
         duel: _duel(yourTurn: false, timeLeftMs: 3000, thinking: true),
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 3)),
         me: _me,
         error: '«W» harfi bilan boshlanishi kerak',
         scrollController: ScrollController(),
@@ -555,6 +561,7 @@ Map<String, Widget> buildScreens() => {
       ),
       'duel-themed': DuelScreen(
         duel: _duel(theme: 'Hayvonlar'),
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
         me: _me,
         error: '«Hayvonlar» mavzusida bunday so\'z yo\'q',
         scrollController: ScrollController(),
@@ -570,6 +577,7 @@ Map<String, Widget> buildScreens() => {
       ),
       'duel-substituted': DuelScreen(
         duel: _substitutedDuel,
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 9)),
         me: _me,
         error: '«A» harfi bilan boshlanishi kerak',
         scrollController: ScrollController(),
@@ -585,6 +593,7 @@ Map<String, Widget> buildScreens() => {
       ),
       'duel-bot': DuelScreen(
         duel: _botDuel,
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 21)),
         me: _me,
         error: '',
         scrollController: ScrollController(),
@@ -705,33 +714,37 @@ Map<String, Widget> buildScreens() => {
       'invite': InviteScreen(
         me: _me,
         invite: _invite,
-        clock: '0:07',
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 7)),
         onSkipToMatch: () {},
         onCancel: () {},
       ),
       'incoming': IncomingScreen(
         invite: _invite,
-        secondsLeft: 9,
-        progress: .75,
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 9)),
         onAccept: () {},
         onDismiss: () {},
       ),
       'team-invite': TeamInviteScreen(
         me: _me,
         invite: _teamInvite,
-        clock: '0:07',
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 7)),
         onCancel: () {},
       ),
       'team-incoming': TeamIncomingScreen(
         invite: _teamInvite,
-        secondsLeft: 9,
-        progress: .75,
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 9)),
         onAccept: () {},
         onDismiss: () {},
       ),
-      'team-queue': TeamQueueScreen(user: _me, partner: _partner, matchClock: '0:04', onCancel: () {}),
+      'team-queue': TeamQueueScreen(
+        user: _me,
+        partner: _partner,
+        matchClock: const AlwaysStoppedAnimation(Duration(seconds: 4)),
+        onCancel: () {},
+      ),
       'team-duel': TeamDuelScreen(
         duel: _teamDuel(),
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
         me: _me,
         error: '',
         scrollController: ScrollController(),
@@ -745,6 +758,7 @@ Map<String, Widget> buildScreens() => {
       ),
       'team-duel-error': TeamDuelScreen(
         duel: _teamDuel(yourTurn: false, timeLeftMs: 3000),
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 3)),
         me: _me,
         error: '«Y» harfi bilan boshlanishi kerak',
         scrollController: ScrollController(),
@@ -758,6 +772,7 @@ Map<String, Widget> buildScreens() => {
       ),
       'team-duel-substituted': TeamDuelScreen(
         duel: _teamSubstitutedDuel,
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 9)),
         me: _me,
         error: '«A» harfi bilan boshlanishi kerak',
         scrollController: ScrollController(),

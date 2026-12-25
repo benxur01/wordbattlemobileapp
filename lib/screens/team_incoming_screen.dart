@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api/duel_models.dart';
@@ -10,16 +11,14 @@ class TeamIncomingScreen extends StatelessWidget {
   const TeamIncomingScreen({
     super.key,
     required this.invite,
-    required this.secondsLeft,
-    required this.progress,
+    required this.clock,
     required this.onAccept,
     required this.onDismiss,
   });
 
   /// The invite waiting for an answer; null once it is gone.
   final PendingTeamInvite? invite;
-  final int secondsLeft;
-  final double progress;
+  final ValueListenable<Duration> clock;
   final VoidCallback onAccept;
   final VoidCallback onDismiss;
 
@@ -33,7 +32,8 @@ class TeamIncomingScreen extends StatelessWidget {
       badge: 'JAMOA TAKLIFI',
       picture: InviteCountdown(
         tone: WBTone.indigo,
-        progress: progress,
+        clock: clock,
+        seconds: invite.secondsLeft,
         initial: invite.user.initial,
         theirTone: WBTone.teal,
       ),
@@ -46,10 +46,13 @@ class TeamIncomingScreen extends StatelessWidget {
           style: WBText.grotesk(size: 16, weight: FontWeight.w600, color: WBTone.indigo.text),
         ),
         const SizedBox(height: 10),
-        Text(
-          "$secondsLeft soniyadan keyin bekor bo'ladi",
-          textAlign: TextAlign.center,
-          style: WBText.grotesk(size: 14.5, color: WBColors.textA(.72)),
+        ValueListenableBuilder<Duration>(
+          valueListenable: clock,
+          builder: (context, left, _) => Text(
+            "${left.inSeconds} soniyadan keyin bekor bo'ladi",
+            textAlign: TextAlign.center,
+            style: WBText.grotesk(size: 14.5, color: WBColors.textA(.72)),
+          ),
         ),
       ],
       acceptLabel: 'Qabul qilish',

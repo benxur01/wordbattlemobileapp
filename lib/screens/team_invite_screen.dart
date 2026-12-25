@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api/duel_models.dart';
@@ -24,7 +25,7 @@ class TeamInviteScreen extends StatelessWidget {
 
   /// The team invite we sent; null once it is answered or expires.
   final PendingTeamInvite? invite;
-  final String clock;
+  final ValueListenable<Duration> clock;
   final VoidCallback onCancel;
 
   @override

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api/duel_models.dart';
@@ -22,7 +23,7 @@ class InviteScreen extends StatelessWidget {
 
   /// The challenge we sent; null once it is answered or expires.
   final PendingInvite? invite;
-  final String clock;
+  final ValueListenable<Duration> clock;
   final VoidCallback onSkipToMatch;
   final VoidCallback onCancel;
 

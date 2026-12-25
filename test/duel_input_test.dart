@@ -134,6 +134,7 @@ void main() {
         phone(tester);
         await tester.pumpWidget(_Canvas(build: () => DuelScreen(
               duel: _duel(yourTurn: yourTurn),
+              clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
               me: _me,
               error: '',
               scrollController: ScrollController(),
@@ -165,6 +166,7 @@ void main() {
 
       Widget screen(bool yourTurn) => _Canvas(build: () => DuelScreen(
             duel: _duel(yourTurn: yourTurn),
+            clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
             me: _me,
             error: '',
             scrollController: controller,
@@ -203,6 +205,7 @@ void main() {
       phone(tester);
       await tester.pumpWidget(_Canvas(build: () => DuelScreen(
             duel: _duel(yourTurn: true),
+            clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
             me: _me,
             error: '',
             scrollController: ScrollController(),
@@ -262,6 +265,7 @@ void main() {
       final sent = <String>[];
       await tester.pumpWidget(_Canvas(build: () => DuelScreen(
             duel: _duel(yourTurn: yourTurn),
+            clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
             me: _me,
             error: '',
             scrollController: ScrollController(),
@@ -325,6 +329,7 @@ void main() {
         key: canvas,
         build: () => DuelScreen(
           duel: _duel(yourTurn: true, words: 20),
+          clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
           me: _me,
           error: '',
           scrollController: controller,
@@ -375,6 +380,7 @@ void main() {
         key: canvas,
         build: () => DuelScreen(
           duel: _duel(yourTurn: true, words: 20),
+          clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
           me: _me,
           error: '',
           scrollController: controller,

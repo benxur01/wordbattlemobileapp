@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,6 +24,7 @@ class TeamDuelScreen extends StatefulWidget {
   const TeamDuelScreen({
     super.key,
     required this.duel,
+    required this.clock,
     required this.me,
     required this.error,
     required this.scrollController,
@@ -36,6 +38,11 @@ class TeamDuelScreen extends StatefulWidget {
   });
 
   final TeamDuelView? duel;
+
+  /// What is left of the turn. This moves between the server's frames and
+  /// [duel] does not: the time in that one is as old as the last rebuild, so
+  /// nothing here may show it.
+  final ValueListenable<Duration> clock;
   final UserDto? me;
 
   /// Set by a `team_duel.rejected` frame: shown without losing the turn.
@@ -181,8 +188,8 @@ class _TeamDuelScreenState extends State<TeamDuelScreen> {
       children: [
         DuelHeader(
           tone: turn,
-          progress: (duel.timeLeftMs / (duel.turnSeconds * 1000)).clamp(0.0, 1.0),
-          secondsLeft: duel.secondsLeft,
+          clock: widget.clock,
+          turnSeconds: duel.turnSeconds,
           turnLabel: turnLabel,
           left: Column(
             children: [

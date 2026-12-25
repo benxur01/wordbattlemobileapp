@@ -266,6 +266,7 @@ void main() {
           _phoneCanvas(
             DuelScreen(
               duel: _sampleDuel(),
+              clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
               me: _me,
               error: '',
               scrollController: scroll,
@@ -317,6 +318,7 @@ void main() {
           _phoneCanvas(
             TeamDuelScreen(
               duel: _sampleTeamDuel(),
+              clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
               me: _me,
               error: '',
               scrollController: scroll,

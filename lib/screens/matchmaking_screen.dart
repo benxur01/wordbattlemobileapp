@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
@@ -10,7 +11,7 @@ class MatchmakingScreen extends StatelessWidget {
   const MatchmakingScreen({super.key, required this.user, required this.matchClock, required this.onCancel});
 
   final UserDto? user;
-  final String matchClock;
+  final ValueListenable<Duration> matchClock;
   final VoidCallback onCancel;
 
   @override

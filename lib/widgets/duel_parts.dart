@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -28,12 +29,12 @@ Duration _resize(BuildContext context) =>
 /// Whose turn it is is the one thing a player has to know without reading, so
 /// the whole frame changes hands with it — blue for the player, [tone] of the
 /// other side for theirs, red for the last seconds of anybody's.
-class DuelHeader extends StatelessWidget {
+class DuelHeader extends StatefulWidget {
   const DuelHeader({
     super.key,
     required this.tone,
-    required this.progress,
-    required this.secondsLeft,
+    required this.clock,
+    required this.turnSeconds,
     required this.turnLabel,
     required this.left,
     required this.right,
@@ -43,9 +44,9 @@ class DuelHeader extends StatelessWidget {
   /// The colour of the side whose turn it is. The last seconds override it.
   final WBTone tone;
 
-  /// What is left of the turn, 1 to 0.
-  final double progress;
-  final double secondsLeft;
+  /// What is left of the turn, which started out [turnSeconds] long.
+  final ValueListenable<Duration> clock;
+  final int turnSeconds;
 
   /// Who has the turn, in words.
   final String turnLabel;
@@ -57,16 +58,51 @@ class DuelHeader extends StatelessWidget {
   /// refused has nothing on screen to tell them why.
   final String? topic;
 
+  @override
+  State<DuelHeader> createState() => _DuelHeaderState();
+}
+
+class _DuelHeaderState extends State<DuelHeader> {
   static const _ring = 92.0;
+
+  /// Whether these are the last seconds. It is all that the frame shows of the
+  /// time, so the frame is rebuilt when this changes and not each time the
+  /// clock moves; the clock redraws on its own, in [_clock].
+  late bool _low = _isLow;
+
+  bool get _isLow => widget.clock.value <= const Duration(seconds: 5);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.clock.addListener(_onClock);
+  }
+
+  @override
+  void didUpdateWidget(covariant DuelHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.clock == widget.clock) return;
+    oldWidget.clock.removeListener(_onClock);
+    widget.clock.addListener(_onClock);
+    _low = _isLow;
+  }
+
+  @override
+  void dispose() {
+    widget.clock.removeListener(_onClock);
+    super.dispose();
+  }
+
+  void _onClock() {
+    if (_low != _isLow) setState(() => _low = _isLow);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final low = secondsLeft <= 5;
-    final tone = low ? WBTone.red : this.tone;
-    final still = reducedMotion(context);
+    final tone = _low ? WBTone.red : widget.tone;
+    final topic = widget.topic;
     final cramped = _cramped(context);
-    final ring = cramped ? 70.0 : _ring;
-    final recolour = still ? Duration.zero : const Duration(milliseconds: 260);
+    final recolour = reducedMotion(context) ? Duration.zero : const Duration(milliseconds: 260);
 
     return AnimatedContainer(
       duration: recolour,
@@ -86,25 +122,15 @@ class DuelHeader extends StatelessWidget {
             decoration: BoxDecoration(color: tone.tint, borderRadius: BorderRadius.circular(19)),
             child: Row(
               children: [
-                Expanded(child: left),
+                Expanded(child: widget.left),
                 const SizedBox(width: 5),
                 Column(
                   children: [
-                    AnimatedScale(
-                      // A beat a second while time is running out.
-                      scale: low && !still && secondsLeft % 1 > .5 ? 1.05 : 1,
-                      duration: const Duration(milliseconds: 160),
-                      child: AnimatedContainer(
-                        duration: _resize(context),
-                        width: ring,
-                        height: ring,
-                        child: FittedBox(child: _clock(tone)),
-                      ),
-                    ),
+                    _clock(tone),
                     if (topic != null) ...[
                       const SizedBox(height: 4),
                       WBPill(
-                        label: topic!,
+                        label: topic,
                         tone: WBTone.yellow,
                         solid: true,
                         size: 11.5,
@@ -114,7 +140,7 @@ class DuelHeader extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(width: 5),
-                Expanded(child: right),
+                Expanded(child: widget.right),
               ],
             ),
           ),
@@ -122,7 +148,7 @@ class DuelHeader extends StatelessWidget {
             height: cramped ? 23 : 27,
             child: Center(
               child: Text(
-                turnLabel,
+                widget.turnLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: WBText.grotesk(
@@ -140,29 +166,50 @@ class DuelHeader extends StatelessWidget {
     );
   }
 
-  Widget _clock(WBTone tone) => SizedBox.square(
-        dimension: _ring,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            ProgressRing(
-              progress: progress,
-              color: tone.fill,
-              trackColor: tone.edge.withValues(alpha: .5),
-              strokeWidth: 11,
-            ),
-            Container(
-              width: 70,
-              height: 70,
-              decoration: BoxDecoration(color: WBColors.bgSurface, shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: Text(
-                secondsLeft.ceil().toString().padLeft(2, '0'),
-                style: WBText.mono(size: 31, weight: FontWeight.w700, color: tone.text, height: 1),
+  /// The ring and the seconds inside it: the one part of the board that is
+  /// redrawn as the time runs.
+  Widget _clock(WBTone tone) => ValueListenableBuilder<Duration>(
+        valueListenable: widget.clock,
+        builder: (context, left, _) {
+          final secondsLeft = left.inMilliseconds / 1000;
+          final ring = _cramped(context) ? 70.0 : _ring;
+          return AnimatedScale(
+            // A beat a second while time is running out.
+            scale: _low && !reducedMotion(context) && secondsLeft % 1 > .5 ? 1.05 : 1,
+            duration: const Duration(milliseconds: 160),
+            child: AnimatedContainer(
+              duration: _resize(context),
+              width: ring,
+              height: ring,
+              child: FittedBox(
+                child: SizedBox.square(
+                  dimension: _ring,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      ProgressRing(
+                        progress: (left.inMilliseconds / (widget.turnSeconds * 1000)).clamp(0.0, 1.0),
+                        color: tone.fill,
+                        trackColor: tone.edge.withValues(alpha: .5),
+                        strokeWidth: 11,
+                      ),
+                      Container(
+                        width: 70,
+                        height: 70,
+                        decoration: BoxDecoration(color: WBColors.bgSurface, shape: BoxShape.circle),
+                        alignment: Alignment.center,
+                        child: Text(
+                          secondsLeft.ceil().toString().padLeft(2, '0'),
+                          style: WBText.mono(size: 31, weight: FontWeight.w700, color: tone.text, height: 1),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ],
-        ),
+          );
+        },
       );
 }
 

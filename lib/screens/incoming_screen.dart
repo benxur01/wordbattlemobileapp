@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api/duel_models.dart';
@@ -9,16 +10,14 @@ class IncomingScreen extends StatelessWidget {
   const IncomingScreen({
     super.key,
     required this.invite,
-    required this.secondsLeft,
-    required this.progress,
+    required this.clock,
     required this.onAccept,
     required this.onDismiss,
   });
 
   /// The challenge waiting for an answer; null once it is gone.
   final PendingInvite? invite;
-  final int secondsLeft;
-  final double progress;
+  final ValueListenable<Duration> clock;
   final VoidCallback onAccept;
   final VoidCallback onDismiss;
 
@@ -32,7 +31,8 @@ class IncomingScreen extends StatelessWidget {
       badge: "DO'STLIK JANGI",
       picture: InviteCountdown(
         tone: WBTone.green,
-        progress: progress,
+        clock: clock,
+        seconds: invite.secondsLeft,
         initial: invite.user.initial,
         theirTone: WBTone.rose,
       ),
@@ -53,10 +53,13 @@ class IncomingScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        Text(
-          "$secondsLeft soniyadan keyin bekor bo'ladi",
-          textAlign: TextAlign.center,
-          style: WBText.grotesk(size: 14.5, color: WBColors.textA(.72)),
+        ValueListenableBuilder<Duration>(
+          valueListenable: clock,
+          builder: (context, left, _) => Text(
+            "${left.inSeconds} soniyadan keyin bekor bo'ladi",
+            textAlign: TextAlign.center,
+            style: WBText.grotesk(size: 14.5, color: WBColors.textA(.72)),
+          ),
         ),
       ],
       acceptLabel: 'Qabul qilish',

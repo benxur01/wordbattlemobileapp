@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
@@ -24,7 +25,7 @@ class TeamQueueScreen extends StatelessWidget {
   /// `team.formed` and the fields being applied, which should never be long
   /// enough to see.
   final UserDto? partner;
-  final String matchClock;
+  final ValueListenable<Duration> matchClock;
   final VoidCallback onCancel;
 
   @override
