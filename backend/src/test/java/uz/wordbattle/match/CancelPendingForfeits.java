@@ -16,15 +16,11 @@ import uz.wordbattle.user.UserRepository;
  * is the whole point of {@code DuelService.connectionLost} — and the scheduler
  * it goes on belongs to a Spring context the test framework keeps alive for the
  * rest of the run. So a duel a socket test walked away from settles ten seconds
- * later, in the middle of a test that has nothing to do with it, and if a
- * context with its own mocked beans has rebuilt the schema in between, the
- * settlement fails on rows that are no longer there and puts a stack trace in
- * the log of an unrelated green test.
+ * later, in the middle of a test that has nothing to do with it.
  *
  * <p>{@code @DirtiesContext} would also do it and costs far more than it looks:
- * closing the context runs {@code create-drop}'s drop against the in-memory
- * database every cached context shares, which takes the schema out from under
- * whichever of them runs next.
+ * every class that shares the context would have to start the application over
+ * again.
  *
  * <p>Every account is offered to both engines rather than only the players the
  * test knows about: cancelling a forfeit nobody armed is a map lookup that

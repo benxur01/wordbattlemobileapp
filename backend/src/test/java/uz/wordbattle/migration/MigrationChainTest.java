@@ -47,13 +47,13 @@ class MigrationChainTest {
     void anEmptySchemaGetsEveryMigrationInOrder() throws SQLException {
         MigrateResult result = migrate("fresh", null);
 
-        assertThat(result.migrationsExecuted).isEqualTo(18);
+        assertThat(result.migrationsExecuted).isEqualTo(19);
         assertThat(query(
                         "fresh",
                         "select version from flyway_schema_history where type = 'SQL' order by installed_rank"))
                 .containsExactly(
                         "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18");
+                        "17", "18", "19");
         // Two row types are expected: the SQL migrations, and the rank-0 row
         // Flyway writes to record that it created the schema itself. A BASELINE
         // row is the one that must never appear — it marks a migration applied
@@ -82,7 +82,8 @@ class MigrationChainTest {
                         "team_match_words",
                         "user_blocks",
                         "user_reports",
-                        "auth_recovery_codes");
+                        "auth_recovery_codes",
+                        "user_favorite_words");
 
         // Where the chain leaves the table everything else edits: V3 traded the
         // Telegram identity for Google's, V4 added the deletion marker, V5 the
@@ -151,6 +152,10 @@ class MigrationChainTest {
                         + " where c.contype = 'c' and n.nspname = current_schema()"))
                 .contains("ck_user_block_not_self", "ck_user_report_not_self");
 
+        // V19's bookmarks are keyed the way V17's blocks are: on the player and
+        // the word, so saving the same word twice is the same row.
+        assertThat(indexDefinition("fresh", "user_favorite_words_pkey")).contains("(user_id, word)");
+
         // Every restart re-runs migrate against a schema that is already up to
         // date; it has to be a no-op rather than an error.
         assertThat(migrate("fresh", null).migrationsExecuted).isZero();
@@ -191,7 +196,7 @@ class MigrationChainTest {
                 where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
                 """);
 
-        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(16);
+        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(17);
 
         // The rows are the point: an upgrade that empties the users table would
         // have passed every assertion in the test above.
@@ -296,6 +301,11 @@ class MigrationChainTest {
         assertThat(columnsOf("upgrade", "users")).contains("recovery_email", "recovery_email_verified_at", "pending_recovery_email");
         assertThat(tables("upgrade")).contains("auth_recovery_codes");
         assertThat(query("upgrade", "select count(*) from auth_recovery_codes")).containsExactly("0");
+
+        // V19 adds one table and nothing else: nobody could bookmark a word
+        // before it shipped, so an upgraded server starts with none.
+        assertThat(tables("upgrade")).contains("user_favorite_words");
+        assertThat(query("upgrade", "select count(*) from user_favorite_words")).containsExactly("0");
     }
 
     // --------------------------------------------------------------- helpers

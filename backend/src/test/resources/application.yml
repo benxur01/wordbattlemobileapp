@@ -15,7 +15,15 @@
 # behind it. Putting a game rule here would hide it from that check.
 spring:
   datasource:
-    url: jdbc:h2:mem:wordbattle;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    # A database per Spring context, hence the random name. The test framework
+    # keeps every context it starts for the rest of the run, and create-drop
+    # below rebuilds the schema whenever another one starts. On one shared name
+    # that restarted the ids at 1 underneath the contexts already running, whose
+    # live duels are held in memory and keyed by those ids: a brand new player
+    # was handed the id of somebody still fighting and refused as busy. Whether
+    # a test met one came down to the order the classes happened to run in,
+    # which is the order the disk lists them in and differs between machines.
+    url: jdbc:h2:mem:wordbattle-${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
     username: sa
     password: ""
     driver-class-name: org.h2.Driver
