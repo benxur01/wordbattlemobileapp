@@ -70,7 +70,8 @@ class SoundSettingsCard extends StatelessWidget {
                       activeTrackColor: WBTone.green.fill,
                       inactiveTrackColor: WBColors.borderStrong,
                       onChanged: (enabled) async {
-                        await HapticFeedback.selectionClick();
+                        // Not awaited: muting must not depend on the vibration finishing.
+                        HapticFeedback.selectionClick();
                         await sfx.setMuted(!enabled);
                         if (enabled) {
                           await sfx.playPreview();
