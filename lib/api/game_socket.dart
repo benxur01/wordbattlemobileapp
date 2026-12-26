@@ -58,6 +58,7 @@ class GameSocket {
   String? _token;
   int _attempt = 0;
   bool _closedByUs = false;
+  bool _away = false;
 
   /// Which socket the fields below currently describe.
   ///
@@ -118,6 +119,8 @@ class GameSocket {
       // and let `_onDone` undo it if it failed.
       _status.add(SocketStatus.connected);
       _startHeartbeat();
+      // A new connection is taken for one the player is looking at.
+      if (_away) _ping();
     } catch (_) {
       _onDone(generation);
     }
@@ -193,11 +196,30 @@ class GameSocket {
     _reconnectTimer = Timer(Duration(seconds: seconds), _open);
   }
 
-  /// Keeps intermediaries from dropping an idle socket.
+  /// Whether the app is out of the player's sight.
+  ///
+  /// Android goes on running an app that is behind another one or a dark screen,
+  /// for a while at least, and the heartbeat with it. To the server that was a
+  /// player who is there, and it would start a tournament match against a phone
+  /// in a pocket. So the heartbeat says which of the two it is, and says it at
+  /// once when it changes: iOS stops the app within seconds, and coming back is
+  /// not to wait for the next beat. It is a field on a frame there always was
+  /// because a server from before it ignores a field, and answers a frame it
+  /// does not know with an error.
+  set away(bool away) {
+    if (away == _away) return;
+    _away = away;
+    _ping();
+  }
+
+  /// Keeps intermediaries from dropping an idle socket, and tells the server
+  /// that the phone is still there.
   void _startHeartbeat() {
     _heartbeat?.cancel();
-    _heartbeat = Timer.periodic(const Duration(seconds: 25), (_) => send('ping'));
+    _heartbeat = Timer.periodic(const Duration(seconds: 25), (_) => _ping());
   }
+
+  void _ping() => send('ping', {if (_away) 'away': true});
 
   /// Writes a frame, and says whether it actually went out.
   ///

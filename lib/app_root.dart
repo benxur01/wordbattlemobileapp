@@ -96,6 +96,13 @@ QueueAction queueActionFor(AppLifecycleState state, WBScreen screen) {
   };
 }
 
+/// Whether the app is in front of the player. `inactive` counts as that, for the
+/// reason it is not a departure in [queueActionFor].
+bool appInFront(AppLifecycleState state) => switch (state) {
+      AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+      AppLifecycleState.paused || AppLifecycleState.detached || AppLifecycleState.hidden => false,
+    };
+
 /// Whether the friend counters are in front of the player: the "Do'stlar"
 /// badge for waiting requests and the "N onlayn" line, both read off one fetch
 /// of the friend list and the requests. No socket frame says when either has
@@ -106,14 +113,10 @@ QueueAction queueActionFor(AppLifecycleState state, WBScreen screen) {
 /// online count went on naming whoever had been online when they arrived. Both
 /// screens now ask again on a timer and on coming back to the app — but only
 /// while the app is actually on screen: a phone in a pocket has nobody to show
-/// a badge to. `inactive` still counts as on screen, for the reason it is not a
-/// departure in [queueActionFor].
+/// a badge to. See [appInFront].
 bool socialOnScreen(AppLifecycleState state, WBScreen screen) {
   if (screen != WBScreen.lobby && screen != WBScreen.friends) return false;
-  return switch (state) {
-    AppLifecycleState.resumed || AppLifecycleState.inactive => true,
-    AppLifecycleState.paused || AppLifecycleState.detached || AppLifecycleState.hidden => false,
-  };
+  return appInFront(state);
 }
 
 /// Whether a `duel.update` or `duel.finished` frame is about the duel the
@@ -680,6 +683,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _socket.away = !appInFront(state);
     // One an invite lies over is left the same way. It is claimed again when
     // the invite gives the screen back — see [_leaveIncoming].
     final search = _searchUnderInvite ?? screen;

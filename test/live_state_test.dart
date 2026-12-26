@@ -452,6 +452,30 @@ void main() {
       await app.close();
     });
 
+    testWidgets('tells the server when nobody is looking, and when somebody is again', (tester) async {
+      final app = await _boot(tester);
+      app.channel.sent.clear();
+
+      // The notification shade, which is not leaving.
+      await app.lifecycle(AppLifecycleState.inactive);
+      expect(app.pings, isEmpty);
+
+      await app.lifecycle(AppLifecycleState.hidden);
+      await app.lifecycle(AppLifecycleState.paused);
+      expect(app.pings, [
+        {'away': true},
+      ]);
+
+      await app.lifecycle(AppLifecycleState.hidden);
+      await app.lifecycle(AppLifecycleState.inactive);
+      await app.lifecycle(AppLifecycleState.resumed);
+      expect(app.pings, [
+        {'away': true},
+        <String, Object?>{},
+      ]);
+      await app.close();
+    });
+
     testWidgets('is asked for again on a server that does not say', (tester) async {
       final app = await _boot(tester);
       await app.tap('JANG BOSHLASH');

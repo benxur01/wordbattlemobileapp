@@ -155,6 +155,58 @@ void main() {
     });
   });
 
+  group('an app out of sight', () {
+    List<Object?> frames(FakeChannel channel) => [for (final frame in channel.sent) jsonDecode(frame)];
+    const inFront = {'type': 'ping', 'payload': <String, Object?>{}};
+    const outOfSight = {
+      'type': 'ping',
+      'payload': {'away': true},
+    };
+
+    test('says so at once, and once', () async {
+      final (:socket, :opened) = socketWithFakes();
+      socket.connect('token');
+
+      socket.away = false;
+      expect(opened.single.sent, isEmpty, reason: 'nothing has changed');
+
+      // Android goes through `hidden` on the way to `paused`.
+      socket.away = true;
+      socket.away = true;
+      expect(frames(opened.single), [outOfSight]);
+
+      socket.away = false;
+      expect(frames(opened.single), [outOfSight, inFront]);
+      await socket.dispose();
+    });
+
+    testWidgets('goes on saying so with every beat', (tester) async {
+      final (:socket, :opened) = socketWithFakes();
+      socket.connect('token');
+      await tester.pump(const Duration(seconds: 25));
+      expect(frames(opened.single), [inFront]);
+
+      socket.away = true;
+      await tester.pump(const Duration(seconds: 25));
+      expect(frames(opened.single), [inFront, outOfSight, outOfSight]);
+      await tester.runAsync(socket.dispose);
+    });
+
+    testWidgets('says so again on a connection made meanwhile', (tester) async {
+      final (:socket, :opened) = socketWithFakes();
+      socket.connect('token');
+      opened.single.die();
+      await tester.pump();
+      socket.away = true;
+
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(opened, hasLength(2));
+      expect(frames(opened.last), [outOfSight]);
+      await tester.runAsync(socket.dispose);
+    });
+  });
+
   group('what walking off a screen owes the server', () {
     test('leaving a duel is a forfeit', () {
       expect(exitFrameFor(WBScreen.duel, WBScreen.lobby), 'duel.forfeit');

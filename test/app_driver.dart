@@ -153,8 +153,20 @@ class AppDriver {
     await tester.pump();
   }
 
-  /// The frames the app has sent since it dialled, as `type` alone.
-  List<String> get sent => [for (final frame in channel.sent) (jsonDecode(frame) as Map)['type'] as String];
+  /// The frames the app has sent since it dialled, as `type` alone, and without
+  /// the heartbeat: that is not an answer to anything. See [pings].
+  List<String> get sent => [
+        for (final frame in _frames)
+          if (frame['type'] != 'ping') frame['type'] as String,
+      ];
+
+  /// What each beat of the heartbeat has said since the app dialled.
+  List<Object?> get pings => [
+        for (final frame in _frames)
+          if (frame['type'] == 'ping') frame['payload'],
+      ];
+
+  Iterable<Map<String, dynamic>> get _frames => channel.sent.map((frame) => jsonDecode(frame) as Map<String, dynamic>);
 
   /// The app sent to the background, or brought back from it.
   Future<void> lifecycle(AppLifecycleState state) async {
