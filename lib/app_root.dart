@@ -4117,7 +4117,11 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
               Positioned.fill(child: _screen()),
               if (banner != null)
                 Positioned.fill(
-                  child: _Banner(notice: banner!, onDismiss: _dismissBanner),
+                  child: _Banner(
+                    notice: banner!,
+                    overTabs: _tabOf(screen) != null,
+                    onDismiss: _dismissBanner,
+                  ),
                 ),
             ],
           ),
@@ -4500,9 +4504,14 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 /// network something has to say what went wrong — and for what has gone well, or
 /// has happened without the player, in colours of their own.
 class _Banner extends StatelessWidget {
-  const _Banner({required this.notice, required this.onDismiss});
+  const _Banner({required this.notice, required this.overTabs, required this.onDismiss});
 
   final _Notice notice;
+
+  /// Whether there is a tab bar, whose place the banner then takes: a little
+  /// less, and the bar's rounded ends would show around it. Above the bar it
+  /// would hide what there is to tap at the end of the lobby.
+  final bool overTabs;
   final VoidCallback onDismiss;
 
   @override
@@ -4514,26 +4523,31 @@ class _Banner extends StatelessWidget {
     return Align(
       alignment: typing ? Alignment.center : Alignment.bottomCenter,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: overTabs
+            ? const EdgeInsets.fromLTRB(BottomNav.sideMargin, 16, BottomNav.sideMargin, BottomNav.bottomMargin)
+            : const EdgeInsets.all(16),
         child: GestureDetector(
           onTap: onDismiss,
-          child: WBCard(
-            tone: tone,
-            radius: 16,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              children: [
-                Icon(notice.kind.icon, size: 20, color: tone.text),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    notice.text,
-                    style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: tone.text),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: overTabs ? BottomNav.fullHeight : 0),
+            child: WBCard(
+              tone: tone,
+              radius: 16,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(notice.kind.icon, size: 20, color: tone.text),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      notice.text,
+                      style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: tone.text),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Icon(Icons.close_rounded, size: 18, color: tone.text),
-              ],
+                  const SizedBox(width: 10),
+                  Icon(Icons.close_rounded, size: 18, color: tone.text),
+                ],
+              ),
             ),
           ),
         ),

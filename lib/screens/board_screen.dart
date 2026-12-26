@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/leaderboard_skeleton.dart';
 import '../widgets/provisional_badge.dart';
+import '../widgets/tab_scaffold.dart';
 import '../widgets/wb_card.dart';
 import '../widgets/wb_controls.dart';
 import '../widgets/wb_empty_state.dart';
@@ -49,100 +50,75 @@ class BoardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final data = board;
+    final me = data?.me;
 
-    return Stack(
-      children: [
-        Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Liderlar taxtasi',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: WBText.title(),
-                        ),
+    return TabScaffold(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Liderlar taxtasi',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: WBText.title(),
                       ),
-                      const SizedBox(width: 12),
-                      WBIconTile(icon: Icons.emoji_events_rounded, tone: WBTone.yellow),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  WBSegmentedBar(
-                    children: [
-                      WBSegment(label: 'Global', active: tabGlobal, onTap: _switchTo(onGlobalTab)),
-                      WBSegment(label: "Do'stlar", active: !tabGlobal, onTap: _switchTo(onClassTab)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: data == null
-                  ? LeaderboardSkeletonLoader()
-                  : data.rows.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: BottomNav.height),
-                            child: WBEmptyState(
-                              icon: tabGlobal ? Icons.emoji_events_rounded : Icons.people_alt_rounded,
-                              tone: tabGlobal ? WBTone.yellow : WBTone.blue,
-                              title: tabGlobal
-                                  ? "Hali hech kim jang qilmagan"
-                                  : "Do'stlaringiz yo'q — avval do'st qo'shing",
-                            ),
-                          ),
-                        )
-                      : ListView(
-                          // The pinned row, when there is one, stands on the
-                          // tab bar and takes this much more.
-                          padding: EdgeInsets.fromLTRB(
-                            18,
-                            14,
-                            18,
-                            BottomNav.height + 14 + (data.me != null ? 86 : 0),
-                          ),
-                          children: [
-                            for (final row in data.rows) ...[_row(row), const SizedBox(height: 9)],
-                          ],
-                        ),
-            ),
-          ],
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (data?.me != null)
-                Container(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
-                  decoration: BoxDecoration(
-                    color: WBColors.bg,
-                    border: Border(top: BorderSide(color: WBColors.border, width: 2)),
-                  ),
-                  child: _row(data!.me!),
+                    ),
+                    const SizedBox(width: 12),
+                    WBIconTile(icon: Icons.emoji_events_rounded, tone: WBTone.yellow),
+                  ],
                 ),
-              BottomNav(
-                active: WBTab.board,
-                previous: previousTab,
-                friendRequestCount: friendRequestCount,
-                onHome: onHome,
-                onFriends: onFriends,
-                onBoard: () {},
-                onProfile: onProfile,
-              ),
-            ],
+                const SizedBox(height: 14),
+                WBSegmentedBar(
+                  children: [
+                    WBSegment(label: 'Global', active: tabGlobal, onTap: _switchTo(onGlobalTab)),
+                    WBSegment(label: "Do'stlar", active: !tabGlobal, onTap: _switchTo(onClassTab)),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          Expanded(
+            child: data == null
+                ? LeaderboardSkeletonLoader()
+                : data.rows.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: BottomNav.height),
+                          child: WBEmptyState(
+                            icon: tabGlobal ? Icons.emoji_events_rounded : Icons.people_alt_rounded,
+                            tone: tabGlobal ? WBTone.yellow : WBTone.blue,
+                            title: tabGlobal
+                                ? "Hali hech kim jang qilmagan"
+                                : "Do'stlaringiz yo'q — avval do'st qo'shing",
+                          ),
+                        ),
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(18, 14, 18, BottomNav.height + 14),
+                        children: [
+                          for (final row in data.rows) ...[_row(row), const SizedBox(height: 9)],
+                          if (me != null) TabScaffold.pinnedSpace(_row(me)),
+                        ],
+                      ),
+          ),
+        ],
+      ),
+      pinned: me == null ? null : _row(me),
+      bar: BottomNav(
+        active: WBTab.board,
+        previous: previousTab,
+        friendRequestCount: friendRequestCount,
+        onHome: onHome,
+        onFriends: onFriends,
+        onBoard: () {},
+        onProfile: onProfile,
+      ),
     );
   }
 

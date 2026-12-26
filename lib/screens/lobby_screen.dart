@@ -12,6 +12,7 @@ import '../widgets/flame_badge.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/provisional_badge.dart';
 import '../widgets/streak_milestone_tracker.dart';
+import '../widgets/tab_scaffold.dart';
 import '../widgets/wb_card.dart';
 import '../widgets/wb_tiles.dart';
 import '../widgets/whole_words.dart';
@@ -101,14 +102,11 @@ class LobbyScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: ColoredBox(color: WBColors.bg),
-        ),
-
-        // Everything under the header scrolls, so no phone is too short for it.
-        Padding(
+    return TabScaffold(
+      // Everything under the header scrolls, so no phone is too short for it.
+      body: ColoredBox(
+        color: WBColors.bg,
+        child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
           child: Column(
             children: [
@@ -170,22 +168,16 @@ class LobbyScreen extends StatelessWidget {
             ],
           ),
         ),
-
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: BottomNav(
-            active: WBTab.home,
-            previous: previousTab,
-            friendRequestCount: friendRequestCount,
-            onHome: () {},
-            onFriends: onFriends,
-            onBoard: onBoard,
-            onProfile: onProfile,
-          ),
-        ),
-      ],
+      ),
+      bar: BottomNav(
+        active: WBTab.home,
+        previous: previousTab,
+        friendRequestCount: friendRequestCount,
+        onHome: () {},
+        onFriends: onFriends,
+        onBoard: onBoard,
+        onProfile: onProfile,
+      ),
     );
   }
 

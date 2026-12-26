@@ -10,6 +10,7 @@ import '../widgets/profile_skeleton.dart';
 import '../widgets/provisional_badge.dart';
 import '../widgets/sound_settings_card.dart';
 import '../widgets/streak_milestone_tracker.dart';
+import '../widgets/tab_scaffold.dart';
 import '../widgets/wb_card.dart';
 import '../widgets/wb_controls.dart';
 import '../widgets/wb_tiles.dart';
@@ -148,149 +149,122 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final profile = widget.profile;
-    final friendRequestCount = widget.friendRequestCount;
-    final previousTab = widget.previousTab;
-    final onHome = widget.onHome;
-    final onFriends = widget.onFriends;
-    final onBoard = widget.onBoard;
-    final data = profile;
-    if (data == null) {
-      return Column(
-        children: [
-          Expanded(child: ProfileSkeletonLoader()),
-          BottomNav(
-            active: WBTab.profile,
-            previous: previousTab,
-            friendRequestCount: friendRequestCount,
-            onHome: onHome,
-            onFriends: onFriends,
-            onBoard: onBoard,
-            onProfile: () {},
-          ),
-        ],
-      );
-    }
+    // The same scaffold with and without the data: the bar does not notice it
+    // arrive.
+    return TabScaffold(
+      body: profile == null ? ProfileSkeletonLoader() : _content(profile),
+      // Out of the way of the keyboard: it would stand on top of it, over the
+      // recovery email being typed.
+      showBar: MediaQuery.viewInsetsOf(context).bottom == 0,
+      bar: BottomNav(
+        active: WBTab.profile,
+        previous: widget.previousTab,
+        friendRequestCount: widget.friendRequestCount,
+        onHome: widget.onHome,
+        onFriends: widget.onFriends,
+        onBoard: widget.onBoard,
+        onProfile: () {},
+      ),
+    );
+  }
 
-    return Stack(
+  Widget _content(ProfileDto data) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, BottomNav.height + 18),
       children: [
-        ListView(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, BottomNav.height + 18),
+        _hero(data),
+        const SizedBox(height: 12),
+        _ratingChart(data.ratingHistory),
+        const SizedBox(height: 12),
+        // Rows rather than a GridView: that would need a fixed aspect
+        // ratio, and any guess at one clips the numbers by a few pixels.
+        Row(
           children: [
-            _hero(data),
-            const SizedBox(height: 12),
-            _ratingChart(data.ratingHistory),
-            const SizedBox(height: 12),
-            // Rows rather than a GridView: that would need a fixed aspect
-            // ratio, and any guess at one clips the numbers by a few pixels.
-            Row(
-              children: [
-                Expanded(
-                  child: _StatCard(
-                    icon: Icons.bolt_rounded,
-                    tone: WBTone.blue,
-                    value: '${data.battles}',
-                    label: 'jang',
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _StatCard(
-                    icon: Icons.emoji_events_rounded,
-                    tone: WBTone.green,
-                    value: '${data.winPercent}%',
-                    label: 'yutuq',
-                  ),
-                ),
-              ],
+            Expanded(
+              child: _StatCard(
+                icon: Icons.bolt_rounded,
+                tone: WBTone.blue,
+                value: '${data.battles}',
+                label: 'jang',
+              ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _StatCard(
-                    icon: Icons.link_rounded,
-                    tone: WBTone.purple,
-                    value: '${data.longestChain}',
-                    label: 'eng uzun zanjir',
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _StatCard(
-                    icon: Icons.local_fire_department_rounded,
-                    tone: WBTone.orange,
-                    value: '${data.streakDays}',
-                    label: 'kunlik streak',
-                    onTap: () => StreakMilestoneTracker.show(
-                      context,
-                      streakDays: data.streakDays,
-                    ),
-                  ),
-                ),
-              ],
+            const SizedBox(width: 10),
+            Expanded(
+              child: _StatCard(
+                icon: Icons.emoji_events_rounded,
+                tone: WBTone.green,
+                value: '${data.winPercent}%',
+                label: 'yutuq',
+              ),
             ),
-            const SizedBox(height: 12),
-            _historyRow(),
-            if (widget.onFavorites != null) ...[
-              const SizedBox(height: 10),
-              _favoritesRow(),
-            ],
-            const SizedBox(height: 26),
-            Row(
-              children: [
-                Expanded(child: _SectionTitle('Nishonlar')),
-                WBPill(
-                  label: '${data.badges.where((b) => b.unlocked).length} / ${data.badges.length}',
-                  tone: WBTone.yellow,
-                  size: 13,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            GridView.count(
-              crossAxisCount: 4,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: EdgeInsets.zero,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: badgeAspectRatio,
-              // The server says which badges are unlocked; the mark for each
-              // one stays a client-side detail keyed by its code.
-              children: [for (final badge in data.badges) _Badge(badge)],
-            ),
-            const SizedBox(height: 26),
-            _appearanceSection(),
-            const SizedBox(height: 26),
-            _privacySection(),
-            if (widget.passwordResetAvailable) ...[
-              const SizedBox(height: 26),
-              _recoveryEmailSection(),
-            ],
-            const SizedBox(height: 26),
-            _accountSection(),
           ],
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          // Out of the way of the keyboard: it would stand on top of it, over
-          // the recovery email being typed.
-          child: Visibility(
-            visible: MediaQuery.viewInsetsOf(context).bottom == 0,
-            maintainState: true,
-            child: BottomNav(
-              active: WBTab.profile,
-              previous: previousTab,
-              friendRequestCount: friendRequestCount,
-              onHome: onHome,
-              onFriends: onFriends,
-              onBoard: onBoard,
-              onProfile: () {},
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _StatCard(
+                icon: Icons.link_rounded,
+                tone: WBTone.purple,
+                value: '${data.longestChain}',
+                label: 'eng uzun zanjir',
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _StatCard(
+                icon: Icons.local_fire_department_rounded,
+                tone: WBTone.orange,
+                value: '${data.streakDays}',
+                label: 'kunlik streak',
+                onTap: () => StreakMilestoneTracker.show(
+                  context,
+                  streakDays: data.streakDays,
+                ),
+              ),
+            ),
+          ],
         ),
+        const SizedBox(height: 12),
+        _historyRow(),
+        if (widget.onFavorites != null) ...[
+          const SizedBox(height: 10),
+          _favoritesRow(),
+        ],
+        const SizedBox(height: 26),
+        Row(
+          children: [
+            Expanded(child: _SectionTitle('Nishonlar')),
+            WBPill(
+              label: '${data.badges.where((b) => b.unlocked).length} / ${data.badges.length}',
+              tone: WBTone.yellow,
+              size: 13,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 4,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: badgeAspectRatio,
+          // The server says which badges are unlocked; the mark for each
+          // one stays a client-side detail keyed by its code.
+          children: [for (final badge in data.badges) _Badge(badge)],
+        ),
+        const SizedBox(height: 26),
+        _appearanceSection(),
+        const SizedBox(height: 26),
+        _privacySection(),
+        if (widget.passwordResetAvailable) ...[
+          const SizedBox(height: 26),
+          _recoveryEmailSection(),
+        ],
+        const SizedBox(height: 26),
+        _accountSection(),
       ],
     );
   }

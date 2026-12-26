@@ -9,6 +9,7 @@ import '../widgets/friend_search_empty_state.dart';
 import '../widgets/friends_skeleton.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/provisional_badge.dart';
+import '../widgets/tab_scaffold.dart';
 import '../widgets/wb_card.dart';
 import '../widgets/wb_empty_state.dart';
 import '../widgets/wb_tiles.dart';
@@ -99,154 +100,147 @@ class FriendsScreen extends StatelessWidget {
       resultsCount: searchResults.length,
     );
 
-    return Stack(
-      children: [
-        Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-              child: Column(
-                children: [
-                  Row(
+    return TabScaffold(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        "Do'stlar",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: WBText.title(),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    WBIconTile(icon: Icons.people_alt_rounded, tone: WBTone.blue),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                FriendSearchBar(
+                  value: search,
+                  loading: searchLoading,
+                  focusNode: searchFocusNode,
+                  onChanged: onSearchChanged,
+                  onClear: _clearSearch,
+                ),
+                const SizedBox(height: 10),
+                WBCard(
+                  tone: WBTone.yellow,
+                  onTap: onOrganizeTournament,
+                  padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+                  child: Row(
                     children: [
+                      WBIconTile(icon: Icons.emoji_events_rounded, tone: WBTone.yellow, size: 34),
+                      const SizedBox(width: 11),
                       Expanded(
                         child: Text(
-                          "Do'stlar",
+                          'Turnir tashkil qilish',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: WBText.title(),
+                          style: WBText.grotesk(size: 15.5, weight: FontWeight.w700),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      WBIconTile(icon: Icons.people_alt_rounded, tone: WBTone.blue),
+                      Icon(Icons.chevron_right_rounded, size: 24, color: WBTone.yellow.text),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  FriendSearchBar(
-                    value: search,
-                    loading: searchLoading,
-                    focusNode: searchFocusNode,
-                    onChanged: onSearchChanged,
-                    onClear: _clearSearch,
-                  ),
-                  const SizedBox(height: 10),
-                  WBCard(
-                    tone: WBTone.yellow,
-                    onTap: onOrganizeTournament,
-                    padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-                    child: Row(
-                      children: [
-                        WBIconTile(icon: Icons.emoji_events_rounded, tone: WBTone.yellow, size: 34),
-                        const SizedBox(width: 11),
-                        Expanded(
-                          child: Text(
-                            'Turnir tashkil qilish',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: WBText.grotesk(size: 15.5, weight: FontWeight.w700),
-                          ),
-                        ),
-                        Icon(Icons.chevron_right_rounded, size: 24, color: WBTone.yellow.text),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 2, 18, BottomNav.height + 14),
-                children: [
-                  if (searchPhase != FriendSearchPhase.idle) ...[
-                    _SectionLabel('QIDIRUV NATIJASI'),
-                    switch (searchPhase) {
-                      FriendSearchPhase.loading => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: FriendsSkeletonLoader.search(),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 2, 18, BottomNav.height + 14),
+              children: [
+                if (searchPhase != FriendSearchPhase.idle) ...[
+                  _SectionLabel('QIDIRUV NATIJASI'),
+                  switch (searchPhase) {
+                    FriendSearchPhase.loading => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: FriendsSkeletonLoader.search(),
+                      ),
+                    FriendSearchPhase.error => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          searchError!,
+                          style: WBText.grotesk(size: 14, weight: FontWeight.w500, color: WBColors.red),
                         ),
-                      FriendSearchPhase.error => Padding(
+                      ),
+                    FriendSearchPhase.empty => FriendSearchEmptyState(
+                        query: search,
+                        onClear: _clearSearch,
+                      ),
+                    FriendSearchPhase.results => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final user in searchResults) ...[
+                            _searchRow(user),
+                            const SizedBox(height: 10),
+                          ],
+                        ],
+                      ),
+                    FriendSearchPhase.idle => const SizedBox.shrink(),
+                  },
+                  const SizedBox(height: 10),
+                ],
+                if (requests.isNotEmpty) ...[
+                  _SectionLabel("DO'STLIK TAKLIFLARI · ${requests.length}", tone: WBTone.blue),
+                  for (final request in requests) ...[_requestRow(request), const SizedBox(height: 10)],
+                  const SizedBox(height: 10),
+                ],
+                _SectionLabel('ONLAYN · ${friends.where((f) => f.online).length}', tone: WBTone.green),
+                if (friendsLoading)
+                  FriendsSkeletonLoader(itemCount: 4, shrinkWrap: true)
+                else if (friends.where((f) => f.online).isEmpty)
+                  friends.isEmpty
+                      // The very first time a player opens the tab, before
+                      // they have ever added anyone — not the same thing as
+                      // nobody being online right now.
+                      ? WBEmptyState(
+                          icon: Icons.person_add_alt_1_rounded,
+                          tone: WBTone.blue,
+                          title: "Hali do'stlaringiz yo'q",
+                          body: "Yuqoridagi qidiruvdan raqiblaringizni toping va do'stlik so'rovi yuboring",
+                        )
+                      : Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Text(
-                            searchError!,
-                            style: WBText.grotesk(size: 14, weight: FontWeight.w500, color: WBColors.red),
+                            "Hozir hech kim onlayn emas",
+                            style: WBText.grotesk(size: 14, color: WBColors.textA(.62)),
                           ),
-                        ),
-                      FriendSearchPhase.empty => FriendSearchEmptyState(
-                          query: search,
-                          onClear: _clearSearch,
-                        ),
-                      FriendSearchPhase.results => Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final user in searchResults) ...[
-                              _searchRow(user),
-                              const SizedBox(height: 10),
-                            ],
-                          ],
-                        ),
-                      FriendSearchPhase.idle => const SizedBox.shrink(),
-                    },
+                        )
+                else
+                  for (final friend in friends.where((f) => f.online)) ...[
+                    _friendRow(friend),
                     const SizedBox(height: 10),
                   ],
-                  if (requests.isNotEmpty) ...[
-                    _SectionLabel("DO'STLIK TAKLIFLARI · ${requests.length}", tone: WBTone.blue),
-                    for (final request in requests) ...[_requestRow(request), const SizedBox(height: 10)],
+                if (friends.any((f) => !f.online)) ...[
+                  const SizedBox(height: 10),
+                  _SectionLabel('OFLAYN'),
+                  for (final friend in friends.where((f) => !f.online)) ...[
+                    _friendRow(friend),
                     const SizedBox(height: 10),
-                  ],
-                  _SectionLabel('ONLAYN · ${friends.where((f) => f.online).length}', tone: WBTone.green),
-                  if (friendsLoading)
-                    FriendsSkeletonLoader(itemCount: 4, shrinkWrap: true)
-                  else if (friends.where((f) => f.online).isEmpty)
-                    friends.isEmpty
-                        // The very first time a player opens the tab, before
-                        // they have ever added anyone — not the same thing as
-                        // nobody being online right now.
-                        ? WBEmptyState(
-                            icon: Icons.person_add_alt_1_rounded,
-                            tone: WBTone.blue,
-                            title: "Hali do'stlaringiz yo'q",
-                            body: "Yuqoridagi qidiruvdan raqiblaringizni toping va do'stlik so'rovi yuboring",
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              "Hozir hech kim onlayn emas",
-                              style: WBText.grotesk(size: 14, color: WBColors.textA(.62)),
-                            ),
-                          )
-                  else
-                    for (final friend in friends.where((f) => f.online)) ...[
-                      _friendRow(friend),
-                      const SizedBox(height: 10),
-                    ],
-                  if (friends.any((f) => !f.online)) ...[
-                    const SizedBox(height: 10),
-                    _SectionLabel('OFLAYN'),
-                    for (final friend in friends.where((f) => !f.online)) ...[
-                      _friendRow(friend),
-                      const SizedBox(height: 10),
-                    ],
                   ],
                 ],
-              ),
+              ],
             ),
-          ],
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: BottomNav(
-            active: WBTab.friends,
-            previous: previousTab,
-            friendRequestCount: requests.length,
-            onHome: onHome,
-            onFriends: () {},
-            onBoard: onBoard,
-            onProfile: onProfile,
           ),
-        ),
-      ],
+        ],
+      ),
+      bar: BottomNav(
+        active: WBTab.friends,
+        previous: previousTab,
+        friendRequestCount: requests.length,
+        onHome: onHome,
+        onFriends: () {},
+        onBoard: onBoard,
+        onProfile: onProfile,
+      ),
     );
   }
 
