@@ -51,8 +51,8 @@ import 'screens/tournament_bracket_screen.dart';
 import 'screens/organize_tournament_screen.dart';
 import 'screens/organize_tournament_manage_screen.dart';
 import 'screens/tournaments_browse_screen.dart';
+import 'widgets/app_canvas.dart';
 import 'widgets/bottom_nav.dart';
-import 'widgets/device_frame.dart';
 import 'widgets/favorite_words_sheet.dart';
 import 'widgets/friend_head_to_head_sheet.dart';
 import 'widgets/player_actions.dart';
@@ -285,14 +285,30 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// The screen on show. A setter rather than a plain field because [go] is
   /// far from the only thing that moves it — socket frames, the invite clocks
   /// and the login paths all set it directly — and every one of those moves
-  /// has to start or stop [_socialRefresh] along with it.
+  /// has to start or stop [_socialRefresh] along with it, and to keep hold of
+  /// [_searchUnderInvite].
   WBScreen get screen => _currentScreen;
   set screen(WBScreen next) {
+    if (next == WBScreen.incoming || next == WBScreen.teamIncoming) {
+      if (screen == WBScreen.match || screen == WBScreen.teamQueue) _searchUnderInvite = screen;
+    } else {
+      _searchUnderInvite = null;
+    }
     _currentScreen = next;
     _syncSocialRefresh();
   }
 
   WBScreen _currentScreen = WBScreen.loading;
+
+  /// The search an incoming invite has come up over; null when it came up over
+  /// anything else, and whenever no invite is on show. Kept by [screen].
+  ///
+  /// The server does not stop a search for an invite: it may still pair the
+  /// player while they are thinking the invite over. So the search is theirs to
+  /// go back to when the invite is over, and has to be left out loud when they
+  /// go anywhere else. Ending up in the lobby without a word, as every invite
+  /// used to, left them in the queue, and a rated duel opened on them there.
+  WBScreen? _searchUnderInvite;
   String? banner; // transient error / notice shown over the current screen
 
   // ---- account ----
@@ -428,6 +444,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   // ---- tournaments ----
   TournamentInvite? tournamentInvite;
   TournamentMatchPrompt? tournamentMatchReady;
+
+  /// The match whose "Boshlash" has just been tapped, until the server answers
+  /// it — see [startReadyTournamentMatch].
+  TournamentMatchPrompt? _startingTournamentMatch;
   TournamentSummary? activeTournament;
   TournamentDetail? tournamentDetail;
   int? _viewingTournamentId;
@@ -461,9 +481,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   StreamSubscription<SocketStatus>? _socketStatus;
   StreamSubscription<Uri>? _linkSub;
 
-  /// A shared link that arrived before there was a session to open it with —
-  /// see [_handleDeepLink], which parks it here, and [_openPendingDeepLink],
-  /// which spends it.
+  /// A shared link that arrived before there was a session to open it with, or
+  /// during a duel — see [_handleDeepLink] and [openTournamentBracket], which
+  /// park it here, and [_openPendingDeepLink], which spends it.
   Uri? _pendingDeepLink;
 
   DateTime _lastTick = DateTime.now();
@@ -515,9 +535,12 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    switch (queueActionFor(state, screen)) {
+    // One an invite lies over is left the same way. It is claimed again when
+    // the invite gives the screen back — see [_leaveIncoming].
+    final search = _searchUnderInvite ?? screen;
+    switch (queueActionFor(state, search)) {
       case QueueAction.leave:
-        _socket.send(screen == WBScreen.teamQueue ? 'team.queue.leave' : 'queue.leave');
+        _socket.send(search == WBScreen.teamQueue ? 'team.queue.leave' : 'queue.leave');
       case QueueAction.rejoin:
         _rejoinQueue();
       case QueueAction.none:
@@ -903,7 +926,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// Before this existed a token that expired mid-session left the app in a
   /// reconnect loop with no way out but reinstalling.
   void _onApiError(ApiException e) {
-    if (!mounted) return;
+    if (!mounted || e.isAfterSignOut) return;
     if (_isSessionOver(e)) {
       unawaited(_endSession("Sessiya tugadi — qaytadan kiring"));
       return;
@@ -944,8 +967,15 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       friendRequests = const [];
       _resetSearchState();
       _sentRequests.clear();
+      favoriteWords = const [];
       duel = null;
+      duelChat = const [];
+      duelReaction = null;
+      duelPowerUps = const DuelPowerUps();
       finished = null;
+      spectating = null;
+      teamSpectating = null;
+      screenBeforeSpectate = null;
       outgoingInvite = null;
       incomingInvite = null;
       _settledInviteId = null;
@@ -953,6 +983,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       queuedAt = null;
       teamPartner = null;
       teamDuel = null;
+      teamChat = const [];
+      teamReaction = null;
       teamFinished = null;
       outgoingTeamInvite = null;
       incomingTeamInvite = null;
@@ -961,6 +993,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       teamQueuedAt = null;
       tournamentInvite = null;
       tournamentMatchReady = null;
+      _startingTournamentMatch = null;
       activeTournament = null;
       tournamentDetail = null;
       _viewingTournamentId = null;
@@ -1389,7 +1422,14 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   /// Opens the bracket screen — for the tournament's own participants and for
   /// a spectator alike, since the screen is read-only either way.
+  ///
+  /// A duel comes first: a bracket asked for during one, by a link or by a
+  /// request that `match.found` has overtaken, waits in [_pendingDeepLink].
   void openTournamentBracket(int id) {
+    if (_inDuel) {
+      _pendingDeepLink = Uri.parse(ApiConfig.tournamentLink(id));
+      return;
+    }
     setState(() {
       _viewingTournamentId = id;
       tournamentDetail = null;
@@ -1460,10 +1500,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     openTournamentBracket(id);
   }
 
-  /// Opens the link that was waiting on sign-in, if there was one. Only one is
-  /// ever held: a second link arriving before the first could be opened is the
-  /// newer intent, and the older one is what the player has already moved on
-  /// from.
+  /// Opens the link that was waiting on sign-in, or on the end of a duel, if
+  /// there was one. Only one is ever held: a second link arriving before the
+  /// first could be opened is the newer intent, and the older one is what the
+  /// player has already moved on from.
   void _openPendingDeepLink() {
     final pending = _pendingDeepLink;
     if (pending == null) return;
@@ -1493,12 +1533,29 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// press it — both already committed to playing by accepting the tournament
   /// — and the duel that follows arrives through the ordinary `match.found`
   /// path, tagged as a tournament match only on the server.
+  ///
+  /// The button goes while the server is asked, and comes back when the answer
+  /// is an error: it is the only way into the match, and the server does not
+  /// offer it again before the next reconnect. A tap that never left the phone
+  /// gets no answer at all, so it keeps its button and says so, the way
+  /// [startBotBattle] does.
   void startReadyTournamentMatch() {
     final ready = tournamentMatchReady;
     if (ready == null) return;
-    _socket.send('tournament.match_start', {'tournamentMatchId': ready.tournamentMatchId});
-    setState(() => tournamentMatchReady = null);
+    if (!_socket.send('tournament.match_start', {'tournamentMatchId': ready.tournamentMatchId})) {
+      setState(() => banner = "Aloqa yo'q — jang boshlanmadi");
+      return;
+    }
+    setState(() {
+      tournamentMatchReady = null;
+      _startingTournamentMatch = ready;
+    });
   }
+
+  /// The refusals that say the match itself is over, called off, or already
+  /// being played. Asking again could only bring the same answer, so they alone
+  /// do not give the button back.
+  static const _matchGone = {'match_not_found', 'not_your_match', 'match_not_ready', 'tournament_cancelled'};
 
   // --------------------------------------------- tournaments: self-organized
 
@@ -2045,6 +2102,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           _onBadFrame();
           return;
         }
+        _startingTournamentMatch = null;
+        // A challenge taken up in the middle of a 2v2 search. The server drops
+        // the team from its queue by itself, but only this tells the partner.
+        if (_searchUnderInvite == WBScreen.teamQueue) _socket.send('team.queue.leave');
         setState(() {
           duel = found;
           duelError = '';
@@ -2125,7 +2186,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       case 'invite.sent':
         final sentId = event.payload['inviteId'] as String;
         switch (inviteSentActionFor(
-          screen: screen,
+          screen: _searchUnderInvite ?? screen,
           inviteId: sentId,
           settledInviteId: _settledInviteId,
         )) {
@@ -2168,6 +2229,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       case 'invite.expired':
         _settleInvite(event.payload['inviteId'] as String?, refused: false);
       case 'team.formed':
+        // Joining a team ends a 1v1 search, and the server only takes a player
+        // out of that queue for a duel. Left in it, they would be pulled out of
+        // the lobby, away from their new partner, by the next opponent found.
+        if (screen == WBScreen.teamIncoming && _searchUnderInvite != null) _socket.send('queue.leave');
         setState(() {
           teamPartner = UserDto.fromJson(event.payload['partner'] as Map<String, dynamic>);
           // Either slot might have held the invite this just answered,
@@ -2182,6 +2247,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           final partner = teamPartner;
           teamPartner = null;
           teamQueuedAt = null;
+          if (_searchUnderInvite == WBScreen.teamQueue) _searchUnderInvite = null;
           if (screen == WBScreen.teamQueue) screen = WBScreen.lobby;
           banner = reason == 'disconnected'
               ? "${partner?.label ?? 'Sherigingiz'} aloqadan uzildi — jamoa tarqadi"
@@ -2190,7 +2256,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       case 'team_invite.sent':
         final sentId = event.payload['inviteId'] as String;
         switch (inviteSentActionFor(
-          screen: screen,
+          screen: _searchUnderInvite ?? screen,
           inviteId: sentId,
           settledInviteId: _settledTeamInviteId,
         )) {
@@ -2231,7 +2297,13 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
             ?? teamQueuedAt
             ?? DateTime.now());
       case 'team.queue.left':
-        setState(() => teamQueuedAt = null);
+        setState(() {
+          teamQueuedAt = null;
+          // The search belongs to both, and one of them has called it off:
+          // going back to it from an invite would put the other in the queue
+          // again without being asked.
+          if (_searchUnderInvite == WBScreen.teamQueue) _searchUnderInvite = null;
+        });
       case 'team_duel.match_found':
         final found = TeamDuelView.fromMatchFound(event.payload);
         if (found == null) {
@@ -2240,6 +2312,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           _onBadFrame();
           return;
         }
+        _startingTournamentMatch = null;
         setState(() {
           teamDuel = found;
           teamDuelError = '';
@@ -2333,6 +2406,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           banner = "'$name' turniri bekor qilindi";
           if (tournamentInvite?.tournamentId == id) tournamentInvite = null;
           if (tournamentMatchReady?.tournamentId == id) tournamentMatchReady = null;
+          if (_startingTournamentMatch?.tournamentId == id) _startingTournamentMatch = null;
           if (activeTournament?.id == id) activeTournament = null;
           if (tournamentDetail?.id == id) tournamentDetail = null;
         });
@@ -2389,7 +2463,12 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           if (reason == 'aborted') banner = 'Kuzatilayotgan jang bekor qilindi';
         });
       case 'error':
-        setState(() => banner = event.payload['message'] as String? ?? 'Xatolik');
+        final refused = _startingTournamentMatch;
+        _startingTournamentMatch = null;
+        setState(() {
+          banner = event.payload['message'] as String? ?? 'Xatolik';
+          if (!_matchGone.contains(event.payload['code'])) tournamentMatchReady ??= refused;
+        });
     }
   }
 
@@ -2420,7 +2499,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       }
       if (settlesIncoming) {
         incomingInvite = null;
-        if (screen == WBScreen.incoming) screen = WBScreen.lobby;
+        if (screen == WBScreen.incoming) _leaveIncoming();
       }
       if (!settlesOutgoing && !settlesIncoming) _settledInviteId = inviteId;
       if (refused) {
@@ -2444,7 +2523,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       }
       if (settlesIncoming) {
         incomingTeamInvite = null;
-        if (screen == WBScreen.teamIncoming) screen = WBScreen.lobby;
+        if (screen == WBScreen.teamIncoming) _leaveIncoming();
       }
       if (!settlesOutgoing && !settlesIncoming) _settledTeamInviteId = inviteId;
       if (refused) {
@@ -2452,6 +2531,19 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       }
       if (outgoingTeamInvite == null && incomingTeamInvite == null) _teamInviteStartedAt = null;
     });
+  }
+
+  /// Leaves an incoming invite that has ended without a duel or a team, for the
+  /// lobby — or for the search it came up over, which has been going on
+  /// underneath and whose clock reads on from there.
+  ///
+  /// The place in the queue is claimed again on the way: a reconnect or a trip
+  /// to the background may have cost it while the invite was up. In the
+  /// background that is left to the return, as for any other search.
+  void _leaveIncoming() {
+    screen = _searchUnderInvite ?? WBScreen.lobby;
+    final state = WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+    if (queueActionFor(state, screen) != QueueAction.leave) _rejoinQueue();
   }
 
   /// Puts a player back on the board after the app process itself went away.
@@ -2480,6 +2572,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       _onBadFrame();
       return;
     }
+    _startingTournamentMatch = null;
     setState(() {
       duel = resumed;
       duelError = '';
@@ -2501,6 +2594,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       _onBadFrame();
       return;
     }
+    _startingTournamentMatch = null;
     setState(() {
       teamDuel = resumed;
       teamDuelError = '';
@@ -2608,7 +2702,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         screen = WBScreen.friends;
       } else if (screen == WBScreen.incoming) {
         incomingInvite = null;
-        screen = WBScreen.lobby;
+        _leaveIncoming();
       }
       if (outgoingInvite == null && incomingInvite == null) _inviteStartedAt = null;
     });
@@ -2636,7 +2730,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         screen = WBScreen.friends;
       } else if (screen == WBScreen.teamIncoming) {
         incomingTeamInvite = null;
-        screen = WBScreen.lobby;
+        _leaveIncoming();
       }
       if (outgoingTeamInvite == null && incomingTeamInvite == null) _teamInviteStartedAt = null;
     });
@@ -2647,7 +2741,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// Runs after the frame that added the row, so the extent it aims at counts
   /// the new bubble. This half only answers to words arriving; the chain can
   /// also lose its place when the keyboard resizes the viewport under it, and
-  /// `DuelScreen.didChangeDependencies` is the half that handles that.
+  /// `DuelChainPhysics` is the half that handles that.
   void _scrollChainToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!chainScrollController.hasClients) return;
@@ -2847,7 +2941,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     final invite = incomingInvite;
     if (invite != null) _socket.send('invite.decline', {'inviteId': invite.inviteId});
     setState(() => incomingInvite = null);
-    go(WBScreen.lobby);
+    go(_searchUnderInvite ?? WBScreen.lobby);
   }
 
   void cancelOutgoingInvite() {
@@ -2872,7 +2966,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     final invite = incomingTeamInvite;
     if (invite != null) _socket.send('team_invite.decline', {'inviteId': invite.inviteId});
     setState(() => incomingTeamInvite = null);
-    go(WBScreen.lobby);
+    go(_searchUnderInvite ?? WBScreen.lobby);
   }
 
   void cancelOutgoingTeamInvite() {
@@ -2945,13 +3039,25 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         _ => null,
       };
 
-  void go(WBScreen next) {
+  /// Whether a live duel is on the screen, 1v1 or 2v2.
+  bool get _inDuel => screen == WBScreen.duel || screen == WBScreen.teamDuel;
+
+  /// Opens a screen the player has asked for, and tells the server what that
+  /// takes them out of.
+  ///
+  /// Out of a duel it takes them only with [forfeit], which is theirs to say
+  /// and which only [confirmLeaveDuel] passes on. Whatever else ends up here
+  /// during one — a link tapped in another app, an answer to a request that
+  /// `match.found` has overtaken — is not worth losing the duel for.
+  void go(WBScreen next, {bool forfeit = false}) {
+    if (_inDuel && !forfeit) return;
+
     final from = _tabOf(screen);
     final to = _tabOf(next);
     previousNavTab = from != null && to != null && from != to ? from : null;
 
     // Walking out of a duel is a forfeit — the server decides the rest.
-    final exit = exitFrameFor(screen, next);
+    final exit = exitFrameFor(_searchUnderInvite ?? screen, next);
     final delivered = exit == null || _socket.send(exit);
 
     setState(() {
@@ -3003,9 +3109,20 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       case WBScreen.lobby:
         unawaited(_refreshSocial());
         unawaited(_refreshActiveTournament());
+      // Only ever returned to, from an invite — see [_leaveIncoming].
+      case WBScreen.match:
+      case WBScreen.teamQueue:
+        _rejoinQueue();
       default:
         break;
     }
+
+    // The way back from a duel ends here, past its result: now the link that
+    // came in the middle of it can open. After a forfeit the result is still to
+    // come. An aborted duel does not come through here at all, and rightly so —
+    // it means the server is going away, with nothing to show a bracket from —
+    // so there the link keeps until the player is next back in the lobby.
+    if (next == WBScreen.lobby && !forfeit) _openPendingDeepLink();
   }
 
   /// The only way out of a live duel, shared by the Android back gesture and
@@ -3039,7 +3156,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     // out, or the opponent walked out first — and the result screen that
     // replaced it is not something to forfeit out of.
     if (!mounted || answer != true || screen != from) return;
-    go(WBScreen.lobby);
+    go(WBScreen.lobby, forfeit: true);
   }
 
   void handleBack() {
@@ -3083,14 +3200,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   // ----------------------------------------------------------------- layout
 
-  /// The design is a fixed-width 412dp canvas, scaled by width only: fitting it
-  /// by height letterboxes the UI on a real phone.
-  static const _designWidth = 412.0;
-
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -3098,58 +3209,15 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       },
       child: ColoredBox(
         color: WBColors.bg,
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final isDesktop = constraints.maxWidth > 580.0;
-              final effectiveWidth = isDesktop ? 400.0 : (constraints.maxWidth > 500.0 ? 500.0 : constraints.maxWidth);
-              final scale = effectiveWidth / _designWidth;
-              final available = constraints.maxHeight - media.viewInsets.bottom;
-              final designHeight = isDesktop
-                  ? 844.0
-                  : ((available < 0 ? 0.0 : available) / scale);
-
-              final mobileCanvas = SizedBox(
-                width: isDesktop ? 400.0 : _designWidth,
-                height: isDesktop ? null : designHeight,
-                child: MediaQuery(
-                  data: media.copyWith(
-                    textScaler: isDesktop
-                        ? media.textScaler
-                        : TextScaler.linear(media.textScaler.scale(1) / scale),
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: _screen()),
-                      if (banner != null)
-                        Positioned(
-                          left: 16,
-                          right: 16,
-                          bottom: 16,
-                          child: _Banner(message: banner!, onDismiss: () => setState(() => banner = null)),
-                        ),
-                    ],
-                  ),
+        child: AppCanvas(
+          child: Stack(
+            children: [
+              Positioned.fill(child: _screen()),
+              if (banner != null)
+                Positioned.fill(
+                  child: _Banner(message: banner!, onDismiss: () => setState(() => banner = null)),
                 ),
-              );
-
-              if (isDesktop) {
-                return DeviceFrameWrapper(
-                  screenWidth: 400.0,
-                  screenHeight: 844.0,
-                  isDesktop: true,
-                  child: mobileCanvas,
-                );
-              }
-
-              return Center(
-                child: FittedBox(
-                  fit: BoxFit.fitWidth,
-                  alignment: Alignment.topCenter,
-                  child: mobileCanvas,
-                ),
-              );
-            },
+            ],
           ),
         ),
       ),
@@ -3516,25 +3584,34 @@ class _Banner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tone = WBTone.red;
-    return GestureDetector(
-      onTap: onDismiss,
-      child: WBCard(
-        tone: tone,
-        radius: 16,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            Icon(Icons.error_rounded, size: 20, color: tone.text),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: tone.text),
-              ),
+    // The bottom of the screen is where the word field is while the keyboard is
+    // up: over it, the banner would hide what is being typed.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return Align(
+      alignment: typing ? Alignment.center : Alignment.bottomCenter,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: GestureDetector(
+          onTap: onDismiss,
+          child: WBCard(
+            tone: tone,
+            radius: 16,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Icon(Icons.error_rounded, size: 20, color: tone.text),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: WBText.grotesk(size: 13.5, weight: FontWeight.w600, color: tone.text),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Icon(Icons.close_rounded, size: 18, color: tone.text),
+              ],
             ),
-            const SizedBox(width: 10),
-            Icon(Icons.close_rounded, size: 18, color: tone.text),
-          ],
+          ),
         ),
       ),
     );
