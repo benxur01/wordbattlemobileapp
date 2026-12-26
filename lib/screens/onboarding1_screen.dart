@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import '../utils/password_rules.dart';
 import '../widgets/google_logo.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/spinner_ring.dart';
@@ -75,6 +76,10 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
   String _resetEmail = '';
   String _resetCode = '';
   String _resetNewPassword = '';
+
+  /// Why the new password will not do. Worked out when it is submitted, so as
+  /// not to scold its first letters, and from then on at every change.
+  String? _resetPasswordProblem;
   Timer? _resetResendTimer;
   DateTime? _resetResendAfter;
   int _resetResendSeconds = 0;
@@ -310,6 +315,7 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
                         _resetEmail = '';
                         _resetCode = '';
                         _resetNewPassword = '';
+                        _resetPasswordProblem = null;
                         _resetResendTimer?.cancel();
                         _resetResendAfter = null;
                         _resetResendSeconds = 0;
@@ -376,12 +382,25 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
             label: 'YANGI PAROL',
             hint: 'kamida 6 ta belgi, harf va raqam',
             value: _resetNewPassword,
-            onChanged: (v) => setState(() => _resetNewPassword = v),
+            onChanged: (v) => setState(() {
+              _resetNewPassword = v;
+              if (_resetPasswordProblem != null) _resetPasswordProblem = PasswordRules.problemWith(v);
+            }),
             obscureText: true,
             maxLength: 72,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _completePasswordReset(),
+            tone: _resetPasswordProblem == null ? null : WBTone.red,
           ),
+          if (_resetPasswordProblem != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _resetPasswordProblem!,
+                textAlign: TextAlign.center,
+                style: WBText.grotesk(size: 13, height: 1.35, color: WBTone.red.text),
+              ),
+            ),
           if (_resetResendSeconds > 0)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -453,7 +472,10 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
 
   Future<void> _completePasswordReset() async {
     final complete = widget.onCompletePasswordReset;
-    if (complete == null || widget.busy || !_validResetEmail || _resetCode.trim().length != 8) return;
+    if (complete == null || widget.busy) return;
+    final problem = PasswordRules.problemWith(_resetNewPassword);
+    setState(() => _resetPasswordProblem = problem);
+    if (problem != null || !_validResetEmail || _resetCode.trim().length != 8) return;
     final changed = await complete(_resetEmail.trim(), _resetCode.trim(), _resetNewPassword);
     if (mounted && changed) {
       setState(() {
@@ -481,9 +503,11 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
     TextInputAction textInputAction = TextInputAction.next,
     ValueChanged<String>? onSubmitted,
     FocusNode? focusNode,
+    WBTone? tone,
   }) {
     return WBFieldBox(
       label: label,
+      tone: tone,
       child: SyncedTextField(
         value: value,
         onChanged: onChanged,

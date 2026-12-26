@@ -1,11 +1,14 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../utils/favorite_words_store.dart';
+import '../utils/rare_letter_drill.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
 import 'models.dart';
 
-/// Remembers the login between launches. The token is the only thing stored;
-/// everything else is fetched fresh, so a stale profile can never be shown.
+/// Remembers the login between launches. The token is the only thing stored
+/// here; everything else is fetched fresh, so a stale profile can never be
+/// shown.
 ///
 /// It lives in the Keychain on iOS and in Keystore-backed encrypted storage on
 /// Android rather than in `shared_preferences`, which is a plain XML file any
@@ -33,7 +36,12 @@ class Session {
   /// caller shows the offline screen and retries instead.
   Future<bool> restore() async {
     final token = await _storage.read(key: _tokenKey);
-    if (token == null || token.isEmpty) return false;
+    if (token == null || token.isEmpty) {
+      // Nobody is signed in, so there is nobody for these words to belong to:
+      // versions that signed out without clearing them left them behind.
+      await _clearWords();
+      return false;
+    }
 
     _api.token = token;
     try {
@@ -53,10 +61,19 @@ class Session {
     await _storage.write(key: _tokenKey, value: token);
   }
 
+  /// Forgets the player, however their session ended, along with the words the
+  /// practice screen keeps on the phone for them. The next one to sign in here
+  /// may be somebody else, and used to be shown the favourites of the last.
   Future<void> clear() async {
     _api.token = null;
     user = null;
     await _storage.delete(key: _tokenKey);
+    await _clearWords();
+  }
+
+  Future<void> _clearWords() async {
+    await FavoriteWordsStore.clear();
+    await RareLetterDrillHelper.clearProgress();
   }
 
   String? get token => _api.token;

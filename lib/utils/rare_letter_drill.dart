@@ -182,4 +182,14 @@ class RareLetterDrillHelper {
       // Persistence failure should never interrupt active practice.
     }
   }
+
+  /// Forgets the solved words, which belong to the account that is signing out.
+  static Future<void> clearProgress({SharedPreferences? prefs}) async {
+    try {
+      final store = prefs ?? await SharedPreferences.getInstance();
+      await store.remove(prefsKey);
+    } catch (_) {
+      // Best-effort, as saving is: it must not keep anybody signed in.
+    }
+  }
 }

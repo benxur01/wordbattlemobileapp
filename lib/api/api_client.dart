@@ -1,5 +1,6 @@
 import 'package:http/http.dart' as http;
 
+import 'api_exception.dart';
 import 'models.dart';
 import 'rest_transport.dart';
 import 'tournament_models.dart';
@@ -28,13 +29,31 @@ class ApiClient {
 
   set token(String? value) => _rest.token = value;
 
-  Future<dynamic> _get(String path, [Map<String, dynamic>? query]) => _rest.get(path, query);
+  Future<dynamic> _get(String path, [Map<String, dynamic>? query]) => _inSession(() => _rest.get(path, query));
 
-  Future<dynamic> _post(String path, [Object? body]) => _rest.post(path, body);
+  Future<dynamic> _post(String path, [Object? body]) => _inSession(() => _rest.post(path, body));
 
-  Future<dynamic> _put(String path, Object body) => _rest.put(path, body);
+  Future<dynamic> _put(String path, Object body) => _inSession(() => _rest.put(path, body));
 
-  Future<dynamic> _delete(String path) => _rest.delete(path);
+  Future<dynamic> _delete(String path) => _inSession(() => _rest.delete(path));
+
+  /// Passes on what a [call] came to, unless the player who made it has signed
+  /// out meanwhile.
+  ///
+  /// An answer still on its way at logout is about the account that left. Taken
+  /// as it comes, it puts that account's profile back on the screen, or its
+  /// favourites back on the phone, for whoever signs in next — and a 401, which
+  /// is all the old token is good for by then, signs that player out too.
+  Future<dynamic> _inSession(Future<dynamic> Function() call) async {
+    final asker = token;
+    try {
+      final answer = await call();
+      if (token == asker) return answer;
+    } on ApiException {
+      if (token == asker) rethrow;
+    }
+    throw ApiException.signedOut();
+  }
 
   // ---------------------------------------------------------------- auth
 

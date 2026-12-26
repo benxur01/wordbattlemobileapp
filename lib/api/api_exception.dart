@@ -7,10 +7,16 @@ class ApiException implements Exception {
       ApiException('network', "Serverga ulanib bo'lmadi — internetni tekshiring", statusCode: null)
         ..cause = cause;
 
+  /// The player who asked has signed out before the answer came — see
+  /// `ApiClient`. Nobody is waiting for it, so it is not worth a word either.
+  factory ApiException.signedOut() => ApiException('signed_out', 'Sessiya tugadi');
+
   final String code;
   final String message;
   final int? statusCode;
   Object? cause;
+
+  bool get isAfterSignOut => code == 'signed_out';
 
   bool get isUnauthorized => statusCode == 401;
 

@@ -106,4 +106,14 @@ class FavoriteWordsStore {
       // Cache persistence is best-effort and must not block interaction.
     }
   }
+
+  /// Forgets the list, which belongs to the account that is signing out.
+  static Future<void> clear({SharedPreferences? prefs}) async {
+    try {
+      final store = prefs ?? await SharedPreferences.getInstance();
+      await store.remove(prefsKey);
+    } catch (_) {
+      // Best-effort, as saving is: it must not keep anybody signed in.
+    }
+  }
 }

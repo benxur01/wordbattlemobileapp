@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -105,6 +106,24 @@ void main() {
 
     expect(sent.single.url.path, '/api/auth/logout');
     expect(sent.single.headers['authorization'], 'Bearer test-token');
+  });
+
+  test('an answer that comes after the player has signed out reaches nobody', () async {
+    for (final status in [200, 401]) {
+      final answer = Completer<http.Response>();
+      final api = ApiClient(httpClient: MockClient((_) => answer.future))..token = 'first';
+      final asked = expectLater(
+        api.me(),
+        throwsA(isA<ApiException>()
+            .having((e) => e.isAfterSignOut, 'isAfterSignOut', isTrue)
+            // Or the refusal of the old token would sign the next player out.
+            .having((e) => e.endsSession, 'endsSession', isFalse)),
+      );
+
+      api.token = 'second';
+      answer.complete(http.Response(jsonEncode({'id': 1}), status));
+      await asked;
+    }
   });
 
   test('a report goes out by the names the server knows, with nothing blank in it', () async {
