@@ -15,12 +15,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -215,6 +217,76 @@ class TournamentServiceTest {
                 .andExpect(status().isForbidden());
     }
 
+    /**
+     * An organizer may invite more people than there are seats — some of them
+     * will say no. The seats still run out, and a fifth yes to four of them used
+     * to leave a bracket whose count could never be right again: too many to
+     * start, and no way to take one back.
+     */
+    @Test
+    void anInviteCannotBeAcceptedOnceEverySeatIsTaken() {
+        long adminId = adminUserId();
+        long[] ids = new long[5];
+        for (int i = 0; i < 5; i++) ids[i] = createPlayer("tbfull" + i, 1200);
+        TournamentEntity tournament = tournaments.create(adminId, "To'lgan turnir", 4);
+        for (long id : ids) tournaments.invite(adminId, tournament.getId(), id);
+        for (int i = 0; i < 4; i++) tournaments.accept(ids[i], tournament.getId());
+
+        assertThatThrownBy(() -> tournaments.accept(ids[4], tournament.getId()))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("tournament_full"));
+
+        tournaments.start(adminId, tournament.getId());
+        // Still unanswered, and still not a way in: the bracket has been drawn.
+        assertThatThrownBy(() -> tournaments.accept(ids[4], tournament.getId()))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("tournament_not_open"));
+        assertThat(tournaments.summaryOf(tournaments.require(tournament.getId())).acceptedCount()).isEqualTo(4);
+        // Turning it down is still theirs to do.
+        tournaments.decline(ids[4], tournament.getId());
+    }
+
+    @Test
+    void answeringAnInviteToATournamentThatDoesNotExistIsNotFound() {
+        long player = createPlayer("tbnowhere", 1200);
+        assertThatThrownBy(() -> tournaments.accept(player, Long.MAX_VALUE))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("invite_not_found"));
+        assertThatThrownBy(() -> tournaments.decline(player, Long.MAX_VALUE))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("invite_not_found"));
+    }
+
+    /**
+     * A duel called off has no winner to move on, so the match it was played
+     * for goes back to waiting — left as "being played", it would never be
+     * offered to its two players again and the bracket would stop there.
+     */
+    @Test
+    void aMatchWhoseDuelIsAbortedCanBeStartedAgain() throws Exception {
+        long adminId = adminUserId();
+        long[] ids = {createPlayer("tbabort0", 1300), createPlayer("tbabort1", 1200),
+                createPlayer("tbabort2", 1100), createPlayer("tbabort3", 1000)};
+        TournamentEntity tournament = tournaments.create(adminId, "Uzilgan jang", 4);
+        for (long id : ids) tournaments.invite(adminId, tournament.getId(), id);
+        for (long id : ids) tournaments.accept(id, tournament.getId());
+        tournaments.start(adminId, tournament.getId());
+        TournamentMatch match = matchesOf(tournament.getId(), 1).get(0);
+        tournaments.startMatch(match.getPlayerOneUserId(), match.getId());
+        assertThat(statusOf(match)).isEqualTo(TournamentMatch.Status.LIVE);
+
+        ReflectionTestUtils.invokeMethod(
+                duels, "abort", duels.duelOf(match.getPlayerOneUserId()).orElseThrow());
+
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (statusOf(match) != TournamentMatch.Status.READY && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(statusOf(match)).isEqualTo(TournamentMatch.Status.READY);
+        assertThat(tournaments.mine(match.getPlayerTwoUserId()).readyMatches())
+                .extracting(TournamentMatchPromptDto::tournamentMatchId)
+                .containsExactly(match.getId());
+
+        playOutFavouringLowerIndex(match, ids);
+        assertThat(statusOf(match)).isEqualTo(TournamentMatch.Status.DONE);
+    }
+
     // ------------------------------------------------------------------- cancel
 
     @Test
@@ -379,6 +451,10 @@ class TournamentServiceTest {
         duels.forfeitAndAwaitSettlement(loser);
     }
 
+    private TournamentMatch.Status statusOf(TournamentMatch match) {
+        return matchRepo.findById(match.getId()).orElseThrow().getStatus();
+    }
+
     private static int indexOf(long[] ids, long value) {
         for (int i = 0; i < ids.length; i++) {
             if (ids[i] == value) return i;
@@ -416,9 +492,11 @@ class TournamentServiceTest {
         });
     }
 
+    /** Counted rather than drawn from the clock, which now and then gave two admins one nickname. */
+    private static final AtomicInteger nextAdmin = new AtomicInteger();
+
     private long adminUserId() {
-        String suffix = String.valueOf(System.nanoTime() % 100000);
-        String token = adminLogin("TAdmin", "tadm" + suffix);
+        String token = adminLogin("TAdmin", "tadm" + nextAdmin.incrementAndGet());
         return userId(token);
     }
 

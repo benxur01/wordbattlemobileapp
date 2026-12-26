@@ -34,8 +34,7 @@ public class TeamInviteService {
     private final SocketRegistry sockets;
     private final UserService users;
     private final FriendService friends;
-    private final DuelService duels;
-    private final TeamDuelService teamDuels;
+    private final LiveDuels live;
     private final TeamService teams;
     private final BlockService blocks;
 
@@ -44,16 +43,14 @@ public class TeamInviteService {
             SocketRegistry sockets,
             UserService users,
             FriendService friends,
-            DuelService duels,
-            TeamDuelService teamDuels,
+            LiveDuels live,
             TeamService teams,
             BlockService blocks) {
         this.props = props;
         this.sockets = sockets;
         this.users = users;
         this.friends = friends;
-        this.duels = duels;
-        this.teamDuels = teamDuels;
+        this.live = live;
         this.teams = teams;
         this.blocks = blocks;
     }
@@ -73,11 +70,11 @@ public class TeamInviteService {
             sockets.sendError(fromUserId, "not_friends", "Avval do'st bo'lish kerak");
             return;
         }
-        if (busy(fromUserId)) {
+        if (live.isBusy(fromUserId)) {
             sockets.sendError(fromUserId, "already_in_duel", "Siz allaqachon jangdasiz");
             return;
         }
-        if (busy(toUserId)) {
+        if (live.isBusy(toUserId)) {
             sockets.sendError(fromUserId, "opponent_busy", "Raqib hozir jangda");
             return;
         }
@@ -138,12 +135,12 @@ public class TeamInviteService {
             sockets.send(invite.fromUserId(), "team_invite.expired", Map.of("inviteId", inviteId));
             return;
         }
-        if (busy(userId)) {
+        if (live.isBusy(userId)) {
             invites.remove(inviteId);
             sockets.sendError(userId, "already_in_duel", "Siz allaqachon jangdasiz");
             return;
         }
-        if (teams.teamOf(invite.fromUserId()).isPresent() || busy(invite.fromUserId())) {
+        if (teams.teamOf(invite.fromUserId()).isPresent() || live.isBusy(invite.fromUserId())) {
             invites.remove(inviteId);
             sockets.sendError(userId, "opponent_busy", "Chaqiruvchi band");
             sockets.send(invite.fromUserId(), "team_invite.expired", Map.of("inviteId", inviteId));
@@ -190,10 +187,5 @@ public class TeamInviteService {
             sockets.send(invite.fromUserId(), "team_invite.expired", Map.of("inviteId", invite.id()));
             return true;
         });
-    }
-
-    /** Playing anything at all — a 1v1 duel or a team duel. */
-    private boolean busy(long userId) {
-        return duels.isPlaying(userId) || teamDuels.isPlaying(userId);
     }
 }

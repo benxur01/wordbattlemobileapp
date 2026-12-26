@@ -101,9 +101,10 @@ public class DuelService {
 
     /**
      * How long {@link #forfeitAndAwaitSettlement} waits for the result to reach
-     * the database. Only account deletion waits at all, and it holds a request
-     * thread while it does, so the cap is short: past it the deletion goes
-     * ahead regardless, which is the same outcome as before the wait existed.
+     * the database. Only a request that ends an account's sessions waits at all
+     * — a deletion, a ban, a sign-out, a password reset — and it holds a request
+     * thread while it does, so the cap is short: past it the request goes ahead
+     * regardless, which is the same outcome as before the wait existed.
      */
     private static final long SETTLEMENT_WAIT_SECONDS = 5;
 
@@ -125,9 +126,10 @@ public class DuelService {
 
     /**
      * Which duels were started as a tournament match, keyed by duel id. Read
-     * once, in {@link #settle}, to tell {@link TournamentService} to advance the
-     * bracket — and nowhere else, so an ordinary duel never has to know this
-     * exists.
+     * once, when the duel is over — in {@link #settle}, to tell {@link
+     * TournamentService} to advance the bracket, or in {@link #abort}, to tell
+     * it there is nobody to advance — and nowhere else, so an ordinary duel
+     * never has to know this exists.
      */
     private final Map<String, Long> tournamentMatchByDuel = new ConcurrentHashMap<>();
 
@@ -142,14 +144,6 @@ public class DuelService {
     private final Map<String, Set<Long>> spectatorsByDuelId = new ConcurrentHashMap<>();
 
     private final Map<Long, String> spectatingDuelByUser = new ConcurrentHashMap<>();
-
-    /**
-     * Guards the check-and-register in {@link #start} — see there for why the
-     * two halves cannot stand apart. Nothing else takes it: every other writer
-     * of the registries above only ever <em>frees</em> a player, and does so
-     * conditionally on the entry still being its own.
-     */
-    private final Object startLock = new Object();
 
     /**
      * Turn timers, bot moves and the settlement of finished duels all run here.
@@ -174,6 +168,7 @@ public class DuelService {
     private final TournamentService tournaments;
     private final FriendService friends;
     private final BlockService blocks;
+    private final LiveDuels live;
 
     /**
      * {@code tournaments} is {@code @Lazy}: {@link TournamentService} starts a
@@ -191,7 +186,8 @@ public class DuelService {
             MatchResultService results,
             @Lazy TournamentService tournaments,
             FriendService friends,
-            BlockService blocks) {
+            BlockService blocks,
+            LiveDuels live) {
         this.props = props;
         this.dictionary = dictionary;
         this.sockets = sockets;
@@ -201,6 +197,8 @@ public class DuelService {
         this.tournaments = tournaments;
         this.friends = friends;
         this.blocks = blocks;
+        this.live = live;
+        live.addEngine(this::isPlaying);
     }
 
     /**
@@ -241,7 +239,7 @@ public class DuelService {
 
     /** Starts a human-vs-human duel and tells both sides. Null if either is busy. */
     public DuelSession start(long playerOne, long playerTwo) {
-        return start(playerOne, playerTwo, false, null, null);
+        return start(playerOne, playerTwo, false, null, null, null);
     }
 
     /**
@@ -249,7 +247,7 @@ public class DuelService {
      * themselves — see {@code wordbattle.matchmaking.bot-rating-offset}.
      */
     public DuelSession startAgainstBot(long player) {
-        return start(player, DuelSession.BOT_ID, true, null, null);
+        return start(player, DuelSession.BOT_ID, true, null, null, null);
     }
 
     /**
@@ -264,7 +262,7 @@ public class DuelService {
      */
     public DuelSession startAgainstChosenBot(long player, double botRating, WordTheme theme) {
         double clamped = Math.max(MIN_BOT_RATING, Math.min(MAX_BOT_RATING, botRating));
-        return start(player, DuelSession.BOT_ID, true, clamped, theme);
+        return start(player, DuelSession.BOT_ID, true, clamped, theme, null);
     }
 
     /**
@@ -274,9 +272,7 @@ public class DuelService {
      * player already playing, or banned.
      */
     public DuelSession startTournamentMatch(long playerOne, long playerTwo, long tournamentMatchId) {
-        DuelSession session = start(playerOne, playerTwo);
-        if (session != null) tournamentMatchByDuel.put(session.id(), tournamentMatchId);
-        return session;
+        return start(playerOne, playerTwo, false, null, null, tournamentMatchId);
     }
 
     /**
@@ -291,16 +287,28 @@ public class DuelService {
      * challenges in the same instant each looked, each saw nobody playing, and
      * each started a duel. Only the last one registered was ever seen by the
      * player they share — the other ran its turn timer out unwatched and
-     * charged them for losing a duel they were never shown. Duels start rarely,
-     * so a lock held across a handful of map writes costs nothing; the
-     * announcement stays outside, and so does the database read behind it.
+     * charged them for losing a duel they were never shown. That step is
+     * {@link LiveDuels#register}, taken in turn with the 2v2 engine: a player
+     * in a team duel is every bit as busy. Duels start rarely, so a lock held
+     * across a handful of map writes costs nothing; the announcement stays
+     * outside, and so does the database read behind it.
      *
      * <p>{@code chosenBotRating} is the strength a player asked for, and null
      * everywhere else: a fallback bot is rated off the human it was given to,
      * and a human duel has no bot to rate at all. {@code theme} is null for
-     * every duel but a themed bot practice.
+     * every duel but a themed bot practice, and {@code tournamentMatchId} for
+     * every duel but a tournament's. That one is registered with the duel
+     * rather than after it, because a player can give up the moment they are
+     * told of it: a result settled before the tag was there never reached the
+     * bracket at all.
      */
-    private DuelSession start(long playerOne, long playerTwo, boolean bot, Double chosenBotRating, WordTheme theme) {
+    private DuelSession start(
+            long playerOne,
+            long playerTwo,
+            boolean bot,
+            Double chosenBotRating,
+            WordTheme theme,
+            Long tournamentMatchId) {
         // The only database calls on this path, so they are made before the
         // lock: this one is shared by every duel start on the server, and a
         // slow query underneath it would stall all of them. Registering the
@@ -343,13 +351,10 @@ public class DuelService {
 
         Players players = new Players(UserDto.of(userOne), bot ? botProfile(botRating) : UserDto.of(userTwo));
 
-        synchronized (startLock) {
-            if (isPlaying(playerOne) || (!bot && isPlaying(playerTwo))) {
-                log.warn("Refusing duel {} vs {}: already playing", playerOne, playerTwo);
-                return null;
-            }
+        boolean registered = live.register(bot ? List.of(playerOne) : List.of(playerOne, playerTwo), () -> {
             duels.put(session.id(), session);
             duelPlayers.put(session.id(), players);
+            if (tournamentMatchId != null) tournamentMatchByDuel.put(session.id(), tournamentMatchId);
             duelByPlayer.put(playerOne, session.id());
             presence.battleStarted(playerOne);
             // A new duel supersedes any result still waiting to be collected.
@@ -359,6 +364,10 @@ public class DuelService {
                 presence.battleStarted(playerTwo);
                 missedFinishes.remove(playerTwo);
             }
+        });
+        if (!registered) {
+            log.warn("Refusing duel {} vs {}: already playing", playerOne, playerTwo);
+            return null;
         }
 
         announce(session, playerOne);
@@ -496,10 +505,11 @@ public class DuelService {
     }
 
     /**
-     * Forfeits and waits for the result to reach the database. Deleting an
-     * account comes through here, and the transaction doing the deleting erases
-     * this player's rows moments later: a settlement still in flight would put
-     * a rating-history row and their learned words straight back in behind it.
+     * Forfeits and waits for the result to reach the database. Everything that
+     * ends an account's sessions comes through here, and one of those callers
+     * needs the wait: the transaction deleting an account erases this player's
+     * rows moments later, and a settlement still in flight would put a
+     * rating-history row and their learned words straight back in behind it.
      * Waiting makes the order certain instead of leaving it to two threads.
      */
     public void forfeitAndAwaitSettlement(long playerId) {
@@ -511,7 +521,8 @@ public class DuelService {
             Thread.currentThread().interrupt();
         } catch (ExecutionException | TimeoutException e) {
             // Whatever went wrong has been logged where it happened, and the
-            // player must not be blocked from deleting their account over it.
+            // player must not be blocked from deleting or leaving their account
+            // over it.
             log.warn("Settlement for {} did not land within {}s", playerId, SETTLEMENT_WAIT_SECONDS);
         }
     }
@@ -762,8 +773,8 @@ public class DuelService {
         // A player mid-duel is the wrong side of this socket to be watching
         // another one: their own duel's frames and the friend's would arrive
         // interleaved on the one connection, and the turn timer runs whether or
-        // not they are looking at their own board.
-        if (isPlaying(callerId)) {
+        // not they are looking at their own board. Either kind of duel.
+        if (live.isBusy(callerId)) {
             sockets.sendError(callerId, "already_in_duel", "Jang paytida tomosha qilib bo'lmaydi");
             return;
         }
@@ -905,6 +916,9 @@ public class DuelService {
     public void sendMissedFinish(long playerId) {
         MissedFinish missed = missedFinishes.remove(playerId);
         if (missed == null || missed.at().isBefore(Instant.now().minus(MISSED_FINISH_TTL))) return;
+        // start() clears the shelf for a 1v1 and never hears of a 2v2, so a
+        // result a team duel has superseded is found here and dropped here.
+        if (live.isBusy(playerId)) return;
         // Back on the shelf if the write did not land. A shelved result is only
         // ever reached for on a reconnect, so taking it off for a socket that
         // turns out to be gone spends the one attempt it was being kept for and
@@ -912,9 +926,9 @@ public class DuelService {
         // is empty again: anything there now belongs to a duel this player has
         // started since, and that one supersedes this result rather than
         // queueing behind it — the rule start() and notifyFinish() both keep.
-        if (!sockets.send(playerId, "duel.finished", missed.frame())) {
-            missedFinishes.putIfAbsent(playerId, missed);
-        }
+        sockets.send(playerId, "duel.finished", missed.frame()).thenAccept(went -> {
+            if (!went) missedFinishes.putIfAbsent(playerId, missed);
+        });
     }
 
     private void rememberMissedFinish(long playerId, DuelMessages.Finished frame) {
@@ -1170,6 +1184,27 @@ public class DuelService {
                     "message", "Server qayta ishga tushmoqda — jang bekor qilindi"));
         }
         log.info("Duel {} aborted (shutdown)", session.id());
+
+        // The bracket has to hear of it as well: a match left as being played,
+        // by a duel that is over, would never be offered to its players again.
+        // On the pool like a settlement, because the caller holds this duel's
+        // monitor and this is a database transaction.
+        Long tournamentMatchId = tournamentMatchByDuel.remove(session.id());
+        if (tournamentMatchId != null) scheduler.submit(() -> handBackTournamentMatch(session, tournamentMatchId));
+    }
+
+    /**
+     * Best effort, and enough: a server on its way down may already have let go
+     * of the tournament service, and whatever could not be handed back from
+     * here is found by {@code InterruptedMatchRecovery} on the next start.
+     */
+    private void handBackTournamentMatch(DuelSession session, long tournamentMatchId) {
+        try {
+            tournaments.onDuelAborted(tournamentMatchId);
+        } catch (RuntimeException e) {
+            log.warn("Tournament match {} of aborted duel {} is left to the next start: {}",
+                    tournamentMatchId, session.id(), e.toString());
+        }
     }
 
     /**
@@ -1212,10 +1247,12 @@ public class DuelService {
         // hand them that stale screen on their next reconnect — the same
         // supersession coming back through the other door. Only the player who
         // moved on is skipped: their opponent is told through their own call.
-        DuelSession current = duelOf(playerId).orElse(null);
-        if (current != null && current != session) {
-            log.info("Duel {} result withheld from {}: they are already in duel {}",
-                    session.id(), playerId, current.id());
+        //
+        // This duel left the registries before it was settled, so a player who
+        // is busy is busy with another one — a 2v2 as much as a 1v1, since the
+        // win or lose screen would take either board away.
+        if (live.isBusy(playerId)) {
+            log.info("Duel {} result withheld from {}: they are already in another one", session.id(), playerId);
             return;
         }
 
@@ -1305,13 +1342,19 @@ public class DuelService {
      * rating moved and the player never told which way. A send that comes back
      * false now lands on the same path as a player who was never connected at
      * all, which is the path that was already right.
+     *
+     * <p>That answer is there at once unless another thread was caught writing
+     * to the same phone, and then this does not wait for it: the shelving is
+     * left with the frame, for whoever learns that it did not go.
      */
     private void deliverFinish(long playerId, DuelMessages.Finished frame) {
-        // A player who lost the socket — the usual way a duel ends this way —
-        // cannot be told now, so the result is kept for their reconnect.
-        if (sockets.send(playerId, "duel.finished", frame)) return;
-        rememberMissedFinish(playerId, frame);
-        if (sockets.isConnected(playerId) && !isPlaying(playerId)) sendMissedFinish(playerId);
+        sockets.send(playerId, "duel.finished", frame).thenAccept(went -> {
+            // A player who lost the socket — the usual way a duel ends this way —
+            // cannot be told now, so the result is kept for their reconnect.
+            if (went) return;
+            rememberMissedFinish(playerId, frame);
+            if (sockets.isConnected(playerId) && !live.isBusy(playerId)) sendMissedFinish(playerId);
+        });
     }
 
     // ---------------------------------------------------------------- state

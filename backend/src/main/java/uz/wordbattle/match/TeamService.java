@@ -19,14 +19,12 @@ import uz.wordbattle.ws.SocketRegistry;
  * either member disconnects ({@link #cancelAllFor}), or it is found stale —
  * one member already playing or teamed elsewhere — at the moment
  * {@link TeamMatchmakingService} actually tries to use it. That last case is
- * deliberately not policed proactively: {@code DuelService}, {@code
- * MatchmakingService} and {@code InviteService} must stay untouched by this
- * feature, so nothing hooks into them to tell a formed team the instant one of
- * its members wanders off into an unrelated 1v1 duel. {@code InviteService}'s
- * own invites live with exactly the same gap — an invite is not cancelled the
- * moment its target starts some other duel either — and is re-validated at the
- * moment it is used rather than kept eagerly correct; teams take the same
- * approach here.
+ * deliberately not policed proactively: nothing tells a formed team the
+ * instant one of its members wanders off into an unrelated 1v1 duel. {@code
+ * InviteService}'s own invites live with exactly the same gap — an invite is
+ * not cancelled the moment its target starts some other duel either — and is
+ * re-validated at the moment it is used rather than kept eagerly correct; teams
+ * take the same approach here.
  */
 @Service
 public class TeamService {

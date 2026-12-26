@@ -30,6 +30,7 @@ public class InviteService {
     private final UserService users;
     private final FriendService friends;
     private final DuelService duels;
+    private final LiveDuels live;
     private final MatchmakingService matchmaking;
     private final BlockService blocks;
 
@@ -39,6 +40,7 @@ public class InviteService {
             UserService users,
             FriendService friends,
             DuelService duels,
+            LiveDuels live,
             MatchmakingService matchmaking,
             BlockService blocks) {
         this.props = props;
@@ -46,6 +48,7 @@ public class InviteService {
         this.users = users;
         this.friends = friends;
         this.duels = duels;
+        this.live = live;
         this.matchmaking = matchmaking;
         this.blocks = blocks;
     }
@@ -66,11 +69,11 @@ public class InviteService {
             sockets.sendError(fromUserId, "not_friends", "Avval do'st bo'lish kerak");
             return;
         }
-        if (duels.isPlaying(fromUserId)) {
+        if (live.isBusy(fromUserId)) {
             sockets.sendError(fromUserId, "already_in_duel", "Siz allaqachon jangdasiz");
             return;
         }
-        if (duels.isPlaying(toUserId)) {
+        if (live.isBusy(toUserId)) {
             sockets.sendError(fromUserId, "opponent_busy", "Raqib hozir jangda");
             return;
         }
@@ -122,7 +125,7 @@ public class InviteService {
             sockets.sendError(userId, "invite_gone", "Chaqiruv topilmadi yoki eskirgan");
             return;
         }
-        if (duels.isPlaying(userId)) {
+        if (live.isBusy(userId)) {
             sockets.sendError(userId, "already_in_duel", "Siz allaqachon jangdasiz");
             return;
         }
@@ -133,7 +136,7 @@ public class InviteService {
             sockets.send(invite.fromUserId(), "invite.expired", Map.of("inviteId", inviteId));
             return;
         }
-        if (duels.isPlaying(invite.fromUserId())) {
+        if (live.isBusy(invite.fromUserId())) {
             invites.remove(inviteId);
             sockets.sendError(userId, "opponent_busy", "Chaqiruvchi boshqa jangga kirib ketdi");
             sockets.send(invite.fromUserId(), "invite.expired", Map.of("inviteId", inviteId));
@@ -157,7 +160,7 @@ public class InviteService {
         // Either side may have been searching for a random opponent while this
         // invite waited out its timeout, and nothing so far has told the queue
         // that they just found one. A second duel is already impossible —
-        // DuelService.start refuses it under its own lock — but the abandoned
+        // LiveDuels.register refuses it under its own lock — but the abandoned
         // entry keeps counting toward queueSize(), keeps isQueued() lying, and
         // costs pair() a wasted start against some unrelated third player, who
         // is dropped from the queue and requeued for nothing. Leaving here is

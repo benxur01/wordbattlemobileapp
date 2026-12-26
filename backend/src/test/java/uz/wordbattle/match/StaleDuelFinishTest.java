@@ -2,6 +2,7 @@ package uz.wordbattle.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 
@@ -32,6 +33,7 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.dictionary.DictionaryService;
+import uz.wordbattle.user.UserService;
 
 /**
  * The result of a duel that arrives after its player has started another one.
@@ -57,6 +59,18 @@ class StaleDuelFinishTest {
 
     @MockitoBean
     private MatchResultService results;
+
+    @MockitoBean
+    private TeamMatchResultService teamResults;
+
+    @Autowired
+    private DuelService duels;
+
+    @Autowired
+    private TeamDuelService teamDuels;
+
+    @Autowired
+    private UserService users;
 
     @LocalServerPort
     private int port;
@@ -203,6 +217,73 @@ class StaleDuelFinishTest {
         assertThat(quitter.await("duel.update", 5).path("duelId").asText())
                 .isEqualTo(secondDuel.path("duelId").asText());
         newRival.await("duel.update", 5);
+    }
+
+    /**
+     * The same with the next duel in the other mode. The app had no 1v1 board
+     * in memory to compare the frame against, took it for one it had missed,
+     * and opened the lose screen over the team's.
+     */
+    @Test
+    void theResultOfAnAbandonedDuelDoesNotReachAPlayerAlreadyInATeamDuel() throws Exception {
+        given(results.record(any(), anyLong(), any())).willAnswer(invocation -> {
+            holdSettlement();
+            return MatchResultService.Outcome.unrecorded();
+        });
+        quitter = new Client(login("Walked into a team"));
+        abandoned = new Client(login("Left by a team mate"));
+        long quitterId = quitter.await("hello", 5).path("user").path("id").asLong();
+        long abandonedId = abandoned.await("hello", 5).path("user").path("id").asLong();
+
+        assertThat(duels.start(quitterId, abandonedId)).isNotNull();
+        duels.forfeit(quitterId);
+        assertThat(settlementReached.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(teamDuels.start(quitterId, absent("Mate"), absent("Foe one"), absent("Foe two")))
+                .isNotNull();
+        try {
+            releaseSettlement.countDown();
+
+            assertThat(abandoned.await("duel.finished", 5).path("result").asText()).isEqualTo("win");
+            quitter.expectNothing("duel.finished", 2);
+        } finally {
+            teamDuels.forfeit(quitterId);
+        }
+    }
+
+    @Test
+    void theResultOfAnAbandonedTeamDuelDoesNotReachAPlayerAlreadyInAOneOnOne() throws Exception {
+        given(teamResults.record(any(), anyBoolean(), any())).willAnswer(invocation -> {
+            holdSettlement();
+            return TeamMatchResultService.Outcome.unrecorded();
+        });
+        quitter = new Client(login("Walked out of a team"));
+        abandoned = new Client(login("Left with the win"));
+        long quitterId = quitter.await("hello", 5).path("user").path("id").asLong();
+        long abandonedId = abandoned.await("hello", 5).path("user").path("id").asLong();
+
+        assertThat(teamDuels.start(quitterId, absent("Mate left"), abandonedId, absent("Foe left")))
+                .isNotNull();
+        teamDuels.forfeit(quitterId);
+        assertThat(settlementReached.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(duels.start(quitterId, absent("Next one"))).isNotNull();
+        try {
+            releaseSettlement.countDown();
+
+            assertThat(abandoned.await("team_duel.finished", 5).path("result").asText()).isEqualTo("win");
+            quitter.expectNothing("team_duel.finished", 2);
+        } finally {
+            duels.forfeit(quitterId);
+        }
+    }
+
+    private void holdSettlement() throws InterruptedException {
+        settlementReached.countDown();
+        releaseSettlement.await(10, TimeUnit.SECONDS);
+    }
+
+    /** Somebody to fill a seat who is not connected and is told nothing. */
+    private long absent(String name) {
+        return users.createDevUser(name).getId();
     }
 
     /** Has whoever holds the opening turn answer the seed word. */

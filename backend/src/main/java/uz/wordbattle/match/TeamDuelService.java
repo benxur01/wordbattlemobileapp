@@ -40,9 +40,11 @@ import uz.wordbattle.ws.SocketRegistry;
 
 /**
  * Runs live 2v2 duels — the four-participant counterpart to {@link DuelService},
- * built the same way but never sharing a registry, a lock or a scheduler with
- * it: nothing in this class can change how a 1v1 duel behaves, and nothing in
- * {@link DuelService} had to move to make room for this one.
+ * built the same way but never sharing a registry or a scheduler with it:
+ * nothing in this class can change how a 1v1 duel behaves once it is running.
+ * What the two do share is {@link LiveDuels}, the door both kinds of duel come
+ * in by, because a player can only be on one board at a time whichever kind it
+ * is.
  *
  * <p>Turn order is the fixed rotation {@link TeamDuelSession} carries —
  * team-A-member-one, team-B-member-one, team-A-member-two, team-B-member-two —
@@ -103,9 +105,6 @@ public class TeamDuelService {
 
     private final Map<Long, String> spectatingDuelByUser = new ConcurrentHashMap<>();
 
-    /** Guards the check-and-register in {@link #start}, exactly as {@code DuelService.startLock} does. */
-    private final Object startLock = new Object();
-
     /**
      * A pool of its own rather than {@code DuelService}'s: a burst of 2v2
      * settlements must not delay a 1v1 turn timer, or the other way round, and
@@ -127,25 +126,17 @@ public class TeamDuelService {
     private final PresenceService presence;
     private final TeamMatchResultService results;
     private final FriendService friends;
-    private final DuelService oneOnOneDuels;
+    private final LiveDuels live;
     private final TournamentService tournaments;
     private final BlockService blocks;
 
     /**
-     * {@code oneOnOneDuels} is read only for {@link DuelService#isPlaying(long)}
-     * — the backstop in {@link #start} must refuse a player already mid-
-     * 1v1-duel, not only one already mid-team-duel, or a player paired into
-     * both at once by two unrelated queues would corrupt whichever registry
-     * loses the race. {@link DuelService} has no reference back to this class,
-     * so there is no cycle to build a {@code @Lazy} proxy around.
-     *
-     * <p>{@code tournaments} is the one that does need it, for exactly the
-     * reason {@code DuelService}'s field of the same name is {@code @Lazy}:
-     * {@link TournamentService} starts a {@code TEAM} tournament's match
-     * through this class, so a straight constructor cycle between the two beans
-     * would refuse to come up at all. The proxy defers resolving the real bean
-     * until {@link #settle} first reaches for it, by which time both are fully
-     * constructed.
+     * {@code tournaments} is {@code @Lazy} for exactly the reason {@code
+     * DuelService}'s field of the same name is: {@link TournamentService}
+     * starts a {@code TEAM} tournament's match through this class, so a
+     * straight constructor cycle between the two beans would refuse to come up
+     * at all. The proxy defers resolving the real bean until {@link #settle}
+     * first reaches for it, by which time both are fully constructed.
      */
     public TeamDuelService(
             AppProperties props,
@@ -155,7 +146,7 @@ public class TeamDuelService {
             PresenceService presence,
             TeamMatchResultService results,
             FriendService friends,
-            DuelService oneOnOneDuels,
+            LiveDuels live,
             @Lazy TournamentService tournaments,
             BlockService blocks) {
         this.props = props;
@@ -165,9 +156,10 @@ public class TeamDuelService {
         this.presence = presence;
         this.results = results;
         this.friends = friends;
-        this.oneOnOneDuels = oneOnOneDuels;
+        this.live = live;
         this.tournaments = tournaments;
         this.blocks = blocks;
+        live.addEngine(this::isPlaying);
     }
 
     /** Ends every live 2v2 duel unrated on shutdown — see {@code DuelService.shutdown}. */
@@ -197,6 +189,16 @@ public class TeamDuelService {
      */
     public TeamDuelSession start(
             long teamAMemberOne, long teamAMemberTwo, long teamBMemberOne, long teamBMemberTwo) {
+        return start(teamAMemberOne, teamAMemberTwo, teamBMemberOne, teamBMemberTwo, null);
+    }
+
+    /** {@code tournamentMatchId} is null for every duel but a tournament's — see {@code DuelService.start}. */
+    private TeamDuelSession start(
+            long teamAMemberOne,
+            long teamAMemberTwo,
+            long teamBMemberOne,
+            long teamBMemberTwo,
+            Long tournamentMatchId) {
         String seed = SEED_WORDS.get(ThreadLocalRandom.current().nextInt(SEED_WORDS.size()));
         TeamDuelSession session = new TeamDuelSession(
                 UUID.randomUUID().toString(),
@@ -214,19 +216,19 @@ public class TeamDuelService {
 
         Roster roster = new Roster(UserDto.of(a1), UserDto.of(a2), UserDto.of(b1), UserDto.of(b2));
 
-        synchronized (startLock) {
-            if (busyAnywhere(teamAMemberOne) || busyAnywhere(teamAMemberTwo)
-                    || busyAnywhere(teamBMemberOne) || busyAnywhere(teamBMemberTwo)) {
-                log.warn("Refusing team duel {} vs {}: already playing", teamA(session), teamB(session));
-                return null;
-            }
+        boolean registered = live.register(session.order(), () -> {
             duels.put(session.id(), session);
             duelPlayers.put(session.id(), roster);
+            if (tournamentMatchId != null) tournamentMatchByDuel.put(session.id(), tournamentMatchId);
             for (long playerId : session.order()) {
                 teamDuelByPlayer.put(playerId, session.id());
                 presence.battleStarted(playerId);
                 missedFinishes.remove(playerId);
             }
+        });
+        if (!registered) {
+            log.warn("Refusing team duel {} vs {}: already playing", teamA(session), teamB(session));
+            return null;
         }
 
         for (long playerId : session.order()) {
@@ -257,9 +259,7 @@ public class TeamDuelService {
             long teamBMemberOne,
             long teamBMemberTwo,
             long tournamentMatchId) {
-        TeamDuelSession session = start(teamAMemberOne, teamAMemberTwo, teamBMemberOne, teamBMemberTwo);
-        if (session != null) tournamentMatchByDuel.put(session.id(), tournamentMatchId);
-        return session;
+        return start(teamAMemberOne, teamAMemberTwo, teamBMemberOne, teamBMemberTwo, tournamentMatchId);
     }
 
     private List<Long> teamA(TeamDuelSession session) {
@@ -506,7 +506,8 @@ public class TeamDuelService {
      * friend of any one of the four is enough. Whoever asked reached this
      * through one friend's name, but all four play the one board, and there is
      * nothing on it the other three could keep from somebody the fourth has
-     * already let watch.
+     * already let watch. Nothing but a block: see {@link
+     * #friendOfAnyParticipant}.
      *
      * <p>Watching somebody else drops whatever this caller was already
      * watching first, exactly as the 1v1 side does.
@@ -519,7 +520,7 @@ public class TeamDuelService {
         // As the 1v1 path does, and against both boards: whichever kind of duel
         // the caller is in, its frames and the watched one's would arrive
         // interleaved on their single socket.
-        if (busyAnywhere(callerId)) {
+        if (live.isBusy(callerId)) {
             sockets.sendError(callerId, "already_in_duel", "Jang paytida tomosha qilib bo'lmaydi");
             return;
         }
@@ -560,7 +561,16 @@ public class TeamDuelService {
         sockets.send(callerId, "team_duel.spectate_state", state);
     }
 
+    /**
+     * A friend of one of the four, with no block between the caller and any of
+     * them. In a 1v1 the friendship answers for both, because a block ends it;
+     * here the friend and whoever placed the block can be two different people,
+     * and a mutual friend must not be the way round it. Which of the two was
+     * missing is not said: a blocked player hears what a stranger does, as they
+     * do on the 1v1 path.
+     */
     private boolean friendOfAnyParticipant(long callerId, TeamDuelSession session) {
+        if (blocks.blockedAcross(List.of(callerId), session.order())) return false;
         for (long playerId : session.order()) {
             if (friends.areFriends(callerId, playerId)) return true;
         }
@@ -658,9 +668,10 @@ public class TeamDuelService {
     public void sendMissedFinish(long playerId) {
         MissedFinish missed = missedFinishes.remove(playerId);
         if (missed == null || missed.at().isBefore(Instant.now().minus(MISSED_FINISH_TTL))) return;
-        if (!sockets.send(playerId, "team_duel.finished", missed.frame())) {
-            missedFinishes.putIfAbsent(playerId, missed);
-        }
+        if (live.isBusy(playerId)) return;
+        sockets.send(playerId, "team_duel.finished", missed.frame()).thenAccept(went -> {
+            if (!went) missedFinishes.putIfAbsent(playerId, missed);
+        });
     }
 
     private void rememberMissedFinish(long playerId, TeamDuelMessages.TeamFinished frame) {
@@ -771,6 +782,20 @@ public class TeamDuelService {
                     "message", "Server qayta ishga tushmoqda — jang bekor qilindi"));
         }
         log.info("Team duel {} aborted (shutdown)", session.id());
+
+        // Off this duel's monitor, as DuelService.abort does it.
+        Long tournamentMatchId = tournamentMatchByDuel.remove(session.id());
+        if (tournamentMatchId != null) scheduler.submit(() -> handBackTournamentMatch(session, tournamentMatchId));
+    }
+
+    /** Best effort, with the next start behind it — see {@code DuelService}'s method of the same name. */
+    private void handBackTournamentMatch(TeamDuelSession session, long tournamentMatchId) {
+        try {
+            tournaments.onDuelAborted(tournamentMatchId);
+        } catch (RuntimeException e) {
+            log.warn("Tournament match {} of aborted team duel {} is left to the next start: {}",
+                    tournamentMatchId, session.id(), e.toString());
+        }
     }
 
     private void deregister(TeamDuelSession session) {
@@ -788,13 +813,11 @@ public class TeamDuelService {
             TeamDuelSession session, long playerId, boolean teamAWon, EndReason reason,
             TeamMatchResultService.Outcome outcome) {
 
-        // A player who has already moved on to a new duel must not be told
-        // this one's result on their live socket — see DuelService.notifyFinish
-        // for the reconnect race this guards against.
-        TeamDuelSession current = teamDuelOf(playerId).orElse(null);
-        if (current != null && current != session) {
-            log.info("Team duel {} result withheld from {}: they are already in duel {}",
-                    session.id(), playerId, current.id());
+        // A player who has already moved on to a new duel, of either kind, must
+        // not be told this one's result on their live socket — see
+        // DuelService.notifyFinish for the reconnect race this guards against.
+        if (live.isBusy(playerId)) {
+            log.info("Team duel {} result withheld from {}: they are already in another one", session.id(), playerId);
             return;
         }
 
@@ -831,9 +854,11 @@ public class TeamDuelService {
     }
 
     private void deliverFinish(long playerId, TeamDuelMessages.TeamFinished frame) {
-        if (sockets.send(playerId, "team_duel.finished", frame)) return;
-        rememberMissedFinish(playerId, frame);
-        if (sockets.isConnected(playerId) && !isPlaying(playerId)) sendMissedFinish(playerId);
+        sockets.send(playerId, "team_duel.finished", frame).thenAccept(went -> {
+            if (went) return;
+            rememberMissedFinish(playerId, frame);
+            if (sockets.isConnected(playerId) && !live.isBusy(playerId)) sendMissedFinish(playerId);
+        });
     }
 
     // ---------------------------------------------------------------- state
@@ -894,10 +919,5 @@ public class TeamDuelService {
 
     public boolean isPlaying(long playerId) {
         return teamDuelOf(playerId).isPresent();
-    }
-
-    /** Playing anything at all — a 1v1 duel or a team duel. See the constructor note on {@link #oneOnOneDuels}. */
-    private boolean busyAnywhere(long playerId) {
-        return isPlaying(playerId) || oneOnOneDuels.isPlaying(playerId);
     }
 }

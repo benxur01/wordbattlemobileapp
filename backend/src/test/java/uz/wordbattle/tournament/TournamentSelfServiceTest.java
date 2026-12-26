@@ -222,6 +222,34 @@ class TournamentSelfServiceTest {
                 });
     }
 
+    /**
+     * The other way a public tournament fills: its organizer's own friends
+     * accepting invites, which starts nothing. It is still open and has no seat
+     * left, and a stranger let in then would be the fifth of four.
+     */
+    @Test
+    void aPublicTournamentFilledByInvitesTakesNoMoreStrangers() throws Exception {
+        long organizerId = createPlayer("selffull");
+        TournamentEntity tournament =
+                tournaments.createByUser(organizerId, "To'lgan ommaviy", 4, TournamentEntity.Visibility.PUBLIC);
+        for (int i = 0; i < 4; i++) {
+            long friendId = createPlayer("selffull" + i);
+            befriend(organizerId, friendId);
+            tournaments.inviteByUser(organizerId, tournament.getId(), friendId);
+            tournaments.accept(friendId, tournament.getId());
+        }
+
+        String stranger = login("SelfFullStranger");
+        mvc.perform(post("/api/tournaments/" + tournament.getId() + "/join")
+                        .header("Authorization", "Bearer " + stranger))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("tournament_full"))
+                .andExpect(jsonPath("$.message").value("Turnirda bo'sh joy qolmagan"));
+
+        assertThat(tournaments.startByUser(organizerId, tournament.getId()).getStatus())
+                .isEqualTo(TournamentEntity.Status.IN_PROGRESS);
+    }
+
     @Test
     void anOrdinaryPlayerCanCreateInviteAndStartOverRestWithNoAdminRole() throws Exception {
         String organizer = login("RestOrganizer");

@@ -40,7 +40,7 @@ public class TeamMatchmakingService {
 
     private final AppProperties props;
     private final TeamDuelService teamDuels;
-    private final DuelService duels;
+    private final LiveDuels live;
     private final TeamService teams;
     private final UserService users;
     private final SocketRegistry sockets;
@@ -49,14 +49,14 @@ public class TeamMatchmakingService {
     public TeamMatchmakingService(
             AppProperties props,
             TeamDuelService teamDuels,
-            DuelService duels,
+            LiveDuels live,
             TeamService teams,
             UserService users,
             SocketRegistry sockets,
             BlockService blocks) {
         this.props = props;
         this.teamDuels = teamDuels;
-        this.duels = duels;
+        this.live = live;
         this.teams = teams;
         this.users = users;
         this.sockets = sockets;
@@ -69,7 +69,7 @@ public class TeamMatchmakingService {
             sockets.sendError(userId, "no_team", "Avval jamoa tuzish kerak");
             return;
         }
-        if (busy(team.memberOne()) || busy(team.memberTwo())) {
+        if (live.isBusy(team.memberOne()) || live.isBusy(team.memberTwo())) {
             sockets.sendError(userId, "already_in_duel", "Jamoangizdan biri allaqachon jangda");
             return;
         }
@@ -173,12 +173,8 @@ public class TeamMatchmakingService {
                 && teams.isCurrentTeam(waiting.memberTwo(), waiting.teamId())
                 && sockets.isConnected(waiting.memberOne())
                 && sockets.isConnected(waiting.memberTwo())
-                && !busy(waiting.memberOne())
-                && !busy(waiting.memberTwo());
-    }
-
-    private boolean busy(long userId) {
-        return duels.isPlaying(userId) || teamDuels.isPlaying(userId);
+                && !live.isBusy(waiting.memberOne())
+                && !live.isBusy(waiting.memberTwo());
     }
 
     private void requeue(Waiting waiting) {

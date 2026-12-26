@@ -14,12 +14,14 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -186,6 +188,42 @@ class TeamTournamentServiceTest {
         assertThat(detail.champion().id()).isEqualTo(a.primary());
         assertThat(detail.championPartner().id()).isEqualTo(a.partner());
         assertThat(detail.rounds().get(0).matches().get(0).playerOnePartner()).isNotNull();
+    }
+
+    /** {@code TournamentServiceTest}'s case of the same name, for the other engine. */
+    @Test
+    void aTeamMatchWhoseDuelIsAbortedCanBeStartedAgain() throws Exception {
+        long organizerId = createPlayer("ttaborg", 1500);
+        List<Team> teams = List.of(
+                team("ttaba", 1900, 1900, organizerId),
+                team("ttabb", 1800, 1800, organizerId),
+                team("ttabc", 1700, 1700, organizerId),
+                team("ttabd", 1600, 1600, organizerId));
+        TournamentEntity tournament = tournaments.createByUser(
+                organizerId, "Uzilgan 2v2", 4, TournamentEntity.Visibility.PRIVATE, TournamentEntity.Format.TEAM);
+        for (Team team : teams) {
+            tournaments.inviteTeamByUser(organizerId, tournament.getId(), team.primary(), team.partner());
+            tournaments.accept(team.primary(), tournament.getId());
+            tournaments.accept(team.partner(), tournament.getId());
+        }
+        tournaments.startByUser(organizerId, tournament.getId());
+        TournamentMatch match = matchFor(matchesOf(tournament.getId(), 1), teams.get(0).primary());
+        tournaments.startMatch(teams.get(0).partner(), match.getId());
+
+        ReflectionTestUtils.invokeMethod(
+                teamDuels, "abort", teamDuels.teamDuelOf(teams.get(0).primary()).orElseThrow());
+
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (matchRepo.findById(match.getId()).orElseThrow().getStatus() != TournamentMatch.Status.READY
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(matchRepo.findById(match.getId()).orElseThrow().getStatus())
+                .isEqualTo(TournamentMatch.Status.READY);
+
+        playOutLosing(match, teams.get(3));
+        assertThat(matchRepo.findById(match.getId()).orElseThrow().getWinnerUserId())
+                .isEqualTo(teams.get(0).primary());
     }
 
     @Test
@@ -514,9 +552,11 @@ class TeamTournamentServiceTest {
         });
     }
 
+    /** Counted rather than drawn from the clock, which now and then gave two admins one nickname. */
+    private static final AtomicInteger nextAdmin = new AtomicInteger();
+
     private long adminUserId() {
-        String suffix = String.valueOf(System.nanoTime() % 100000);
-        return userId(adminLogin("TTAdmin", "ttadm" + suffix));
+        return userId(adminLogin("TTAdmin", "ttadm" + nextAdmin.incrementAndGet()));
     }
 
     private String adminLogin(String name, String nickname) {

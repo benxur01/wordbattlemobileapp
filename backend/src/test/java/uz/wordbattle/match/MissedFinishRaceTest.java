@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -222,8 +223,8 @@ class MissedFinishRaceTest {
         // really is.
         AtomicBoolean held = new AtomicBoolean();
         willAnswer(invocation -> {
-            boolean sent = (boolean) invocation.callRealMethod();
-            if (!sent && held.compareAndSet(false, true)) {
+            CompletableFuture<?> sent = (CompletableFuture<?>) invocation.callRealMethod();
+            if (Boolean.FALSE.equals(sent.join()) && held.compareAndSet(false, true)) {
                 settlementAtTheRegistry.countDown();
                 reconnectHasLooked.await(10, TimeUnit.SECONDS);
             }

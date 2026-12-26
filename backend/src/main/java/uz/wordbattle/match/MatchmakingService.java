@@ -33,21 +33,28 @@ public class MatchmakingService {
 
     private final AppProperties props;
     private final DuelService duels;
+    private final LiveDuels live;
     private final UserService users;
     private final SocketRegistry sockets;
     private final BlockService blocks;
 
     public MatchmakingService(
-            AppProperties props, DuelService duels, UserService users, SocketRegistry sockets, BlockService blocks) {
+            AppProperties props,
+            DuelService duels,
+            LiveDuels live,
+            UserService users,
+            SocketRegistry sockets,
+            BlockService blocks) {
         this.props = props;
         this.duels = duels;
+        this.live = live;
         this.users = users;
         this.sockets = sockets;
         this.blocks = blocks;
     }
 
     public void join(long userId) {
-        if (duels.isPlaying(userId)) {
+        if (live.isBusy(userId)) {
             sockets.sendError(userId, "already_in_duel", "Siz allaqachon jangdasiz");
             return;
         }
@@ -86,7 +93,7 @@ public class MatchmakingService {
      * work rather than failing to arrive.
      */
     public void joinAgainstBot(long userId, double botRating, String themeId) {
-        if (duels.isPlaying(userId)) {
+        if (live.isBusy(userId)) {
             sockets.sendError(userId, "already_in_duel", "Siz allaqachon jangdasiz");
             return;
         }
@@ -137,7 +144,7 @@ public class MatchmakingService {
         for (int i = 0; i < waiting.size(); i++) {
             Waiting first = waiting.get(i);
             if (!queue.containsKey(first.userId())) continue;
-            if (!sockets.isConnected(first.userId()) || duels.isPlaying(first.userId())) {
+            if (!sockets.isConnected(first.userId()) || live.isBusy(first.userId())) {
                 queue.remove(first.userId());
                 continue;
             }
@@ -155,7 +162,7 @@ public class MatchmakingService {
                 // duels.start would refuse it, and a genuinely free player
                 // would lose a whole tick to it before the outer loop ever got
                 // round to that index and cleared it.
-                if (!sockets.isConnected(other.userId()) || duels.isPlaying(other.userId())) {
+                if (!sockets.isConnected(other.userId()) || live.isBusy(other.userId())) {
                     queue.remove(other.userId());
                     continue;
                 }
@@ -195,7 +202,7 @@ public class MatchmakingService {
      * about is playing, and belongs nowhere near the queue.
      */
     private void requeue(Waiting waiting) {
-        if (duels.isPlaying(waiting.userId()) || !sockets.isConnected(waiting.userId())) return;
+        if (live.isBusy(waiting.userId()) || !sockets.isConnected(waiting.userId())) return;
         queue.putIfAbsent(waiting.userId(), waiting);
     }
 
@@ -204,7 +211,7 @@ public class MatchmakingService {
         for (Waiting waiting : new ArrayList<>(queue.values())) {
             if (Duration.between(waiting.since(), Instant.now()).toSeconds() < limit) continue;
             if (queue.remove(waiting.userId()) == null) continue;
-            if (!sockets.isConnected(waiting.userId()) || duels.isPlaying(waiting.userId())) continue;
+            if (!sockets.isConnected(waiting.userId()) || live.isBusy(waiting.userId())) continue;
             log.info("No human for {} after {}s, starting a bot duel", waiting.userId(), limit);
             // Nothing to do if this one is refused: the only reason is a duel
             // that started underneath us, and their screen has moved on to it.

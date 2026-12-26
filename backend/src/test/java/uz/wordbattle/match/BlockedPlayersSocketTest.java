@@ -174,6 +174,35 @@ class BlockedPlayersSocketTest {
         bOne.expectNothing("team_duel.reaction", 1);
     }
 
+    /**
+     * In a 1v1 the block does this on its own, by ending the friendship that
+     * lets anybody watch. Here the friend on the board and the player who
+     * placed the block are two different people.
+     */
+    @Test
+    void aBlockKeepsAPlayerFromWatchingATeamDuelThroughAMutualFriend() throws Exception {
+        Client friend = new Client("Mutual friend");
+        Client rival = new Client("Mutual rival");
+        Client blockedWatcher = new Client("Blocked watcher");
+        Client blockingWatcher = new Client("Blocking watcher");
+        Client welcomeWatcher = new Client("Welcome watcher");
+        for (Client watcher : List.of(blockedWatcher, blockingWatcher, welcomeWatcher)) watcher.befriend(friend);
+        rival.block(blockedWatcher);
+        blockingWatcher.block(rival);
+        assertThat(teamDuels.start(
+                        friend.id, new Client("Mutual mate").id, rival.id, new Client("Mutual other").id))
+                .isNotNull();
+
+        for (Client watcher : List.of(blockedWatcher, blockingWatcher)) {
+            watcher.send("duel.spectate", Map.of("userId", friend.id));
+            assertThat(watcher.await("error", 5).path("code").asText()).isEqualTo("not_friends");
+            watcher.expectNothing("team_duel.spectate_state", 1);
+        }
+
+        welcomeWatcher.send("duel.spectate", Map.of("userId", friend.id));
+        welcomeWatcher.await("team_duel.spectate_state", 5);
+    }
+
     @Test
     void neitherSideCanChallengeOrTeamUpWithTheOther() throws Exception {
         Client host = new Client("Blocked host");

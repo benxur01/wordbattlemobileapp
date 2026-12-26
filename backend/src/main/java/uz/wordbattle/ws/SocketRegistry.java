@@ -3,6 +3,7 @@ package uz.wordbattle.ws;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,7 +13,8 @@ import org.springframework.web.socket.WebSocketSession;
 import uz.wordbattle.friend.PresenceService;
 
 /**
- * Keeps one live socket per player and serialises outbound frames.
+ * Keeps one live socket per player. What goes down it, and in what order, is
+ * {@link PlayerSocket}'s.
  *
  * <p>Also the answer to who is online: this map is the only place that knows,
  * so {@link PresenceService} asks it rather than keeping a list beside it —
@@ -23,7 +25,7 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
 
     private static final Logger log = LoggerFactory.getLogger(SocketRegistry.class);
 
-    private final Map<Long, WebSocketSession> sessions = new ConcurrentHashMap<>();
+    private final Map<Long, PlayerSocket> sessions = new ConcurrentHashMap<>();
     private final ObjectMapper mapper;
 
     public SocketRegistry(ObjectMapper mapper) {
@@ -31,15 +33,9 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
     }
 
     public void register(Long userId, WebSocketSession session) {
-        WebSocketSession previous = sessions.put(userId, session);
-        if (previous != null && previous.isOpen() && !previous.getId().equals(session.getId())) {
-            // Second device / reconnect: drop the stale socket.
-            try {
-                previous.close();
-            } catch (IOException ignored) {
-                // nothing useful to do, the socket is already gone
-            }
-        }
+        PlayerSocket previous = sessions.put(userId, new PlayerSocket(userId, session));
+        // Second device / reconnect: drop the stale socket.
+        if (previous != null && previous.isOpen() && !previous.wraps(session)) previous.close();
     }
 
     /**
@@ -50,37 +46,39 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
      * then leave the player's state alone.
      */
     public boolean unregister(Long userId, WebSocketSession session) {
-        return sessions.remove(userId, session);
+        PlayerSocket current = sessions.get(userId);
+        // Removed only if it is still the entry just looked at, so a reconnect
+        // that swaps it between the two lines keeps its own.
+        return current != null && current.wraps(session) && sessions.remove(userId, current);
     }
 
     /**
      * Closes the player's socket, if they have one.
      *
      * <p>The entry goes now rather than when the close callback runs, because
-     * the caller is account deletion and nothing more may be sent to a player
-     * being erased. That leaves the callback with no session to recognise, so
-     * it reads its own close as a replaced socket and returns early — meaning
-     * whoever calls this owns the teardown that callback would have done.
-     * {@code SocketSessionEnder} does: matchmaking, invites and the duel, all
-     * of which it runs after this rather than before, so that nothing new can
-     * be started for a player who can no longer be reached — see there. It did
-     * not own presence, and could not have known it had to, which is why
-     * presence is read from here instead.
+     * the caller is ending the account's sessions and nothing more may be sent
+     * to a player being erased or signed out. That leaves the callback with no
+     * session to recognise, so it reads its own close as a replaced socket and
+     * returns early — meaning whoever calls this owns the teardown that callback
+     * would have done. {@code SocketSessionEnder} does: matchmaking, invites and
+     * the duel, all of which it runs after this rather than before, so that
+     * nothing new can be started for a player who can no longer be reached — see
+     * there. It did not own presence, and could not have known it had to, which
+     * is why presence is read from here instead.
+     *
+     * @return whether there was a socket to close
      */
-    public void disconnect(Long userId) {
-        WebSocketSession session = sessions.remove(userId);
-        if (session == null) return;
-        try {
-            session.close();
-        } catch (IOException ignored) {
-            // already gone
-        }
+    public boolean disconnect(Long userId) {
+        PlayerSocket socket = sessions.remove(userId);
+        if (socket == null) return false;
+        socket.close();
+        return true;
     }
 
     @Override
     public boolean isConnected(Long userId) {
-        WebSocketSession session = sessions.get(userId);
-        return session != null && session.isOpen();
+        PlayerSocket socket = sessions.get(userId);
+        return socket != null && socket.isOpen();
     }
 
     /**
@@ -92,44 +90,38 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
      */
     @Override
     public int connectedCount() {
-        return (int) sessions.values().stream().filter(WebSocketSession::isOpen).count();
+        return (int) sessions.values().stream().filter(PlayerSocket::isOpen).count();
     }
 
     /**
-     * Writes a frame to the player's socket.
+     * Sends a frame to the player, and answers whether it went.
+     *
+     * <p>The answer is there by the time this returns, but for one case: another
+     * thread is in the middle of writing to the same player. The frame is then
+     * left with that thread, so that a phone slow to read holds up nobody else,
+     * and the answer comes once the frame has gone or it is certain that it
+     * never will — see {@link PlayerSocket}.
      *
      * <p>{@code false} means it did not go — there was no socket, it had closed
-     * since, or the write itself failed. Most callers have nothing to do about
-     * any of the three and ignore the answer, which is why this stayed void for
-     * so long. A duel's finish frame is the exception: it is the only thing a
+     * since, or the write failed. Most callers have nothing to do about any of
+     * the three and ignore the answer, which is why this stayed void for so
+     * long. A duel's finish frame is the exception: it is the only thing a
      * player is ever owed rather than merely sent, and its caller has a shelf to
      * put it on for their return — but only if it is told the write did not
      * land. It was not, so a socket that closed between being looked up and
      * being written to swallowed the result, at DEBUG, and the duel ended with
      * the rating moved and the player never told which way. See {@code
      * DuelService.deliverFinish}.
-     *
-     * <p>{@code IllegalStateException} is caught the same way {@code IOException}
-     * is, and for the same closed-in-between reason: {@link WebSocketSession#isOpen()}
-     * above and Tomcat's own write are two separate checks, not one atomic
-     * step, and a session whose close has begun on another thread since this
-     * method's own {@code isOpen()} passed answers the write with this
-     * exception instead — two players' sockets closing in the same instant is
-     * exactly the shape a bulk disconnect (a test tearing down, or a browser
-     * tab closed with several tabs open) takes.
      */
-    public boolean send(Long userId, String type, Object payload) {
-        WebSocketSession session = sessions.get(userId);
-        if (session == null || !session.isOpen()) return false;
+    public CompletableFuture<Boolean> send(Long userId, String type, Object payload) {
+        PlayerSocket socket = sessions.get(userId);
+        if (socket == null || !socket.isOpen()) return CompletableFuture.completedFuture(false);
         try {
             String json = mapper.writeValueAsString(Map.of("type", type, "payload", payload));
-            synchronized (session) {
-                session.sendMessage(new TextMessage(json));
-            }
-            return true;
-        } catch (IOException | IllegalStateException e) {
+            return socket.send(new TextMessage(json));
+        } catch (IOException e) {
             log.debug("Frame to {} dropped: {}", userId, e.getMessage());
-            return false;
+            return CompletableFuture.completedFuture(false);
         }
     }
 

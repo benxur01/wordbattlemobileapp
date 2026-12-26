@@ -9,9 +9,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.data.domain.Page;
@@ -102,22 +102,6 @@ public class TournamentService {
     private final AdminAuditService audit;
     private final DuelService duels;
     private final TeamDuelService teamDuels;
-
-    /**
-     * One lock per tournament, guarding every read-modify-write that could
-     * otherwise race: {@link #onDuelFinished} advancing a winner into the next
-     * round's match, and {@link #join} seating the last player a public
-     * tournament has room for. Two round-1 duels can finish within the same
-     * instant and feed the same round-2 slot pair — and two strangers can
-     * just as easily race for the very last open seat — and without this each
-     * pair could both read the state before either had written to it: a lost
-     * update that leaves a match missing a player, or seats one more player
-     * than the bracket has room for. A plain Java lock is enough because the
-     * server this runs on is meant to be a single instance — see the README —
-     * the same assumption {@code PresenceService} and {@code
-     * MatchmakingService} already make.
-     */
-    private final Map<Long, Object> tournamentLocks = new ConcurrentHashMap<>();
 
     public TournamentService(
             TournamentRepository tournaments,
@@ -250,6 +234,38 @@ public class TournamentService {
                 .orElseThrow(() -> ApiException.notFound("tournament_not_found", "Turnir topilmadi"));
     }
 
+    /**
+     * {@link #require}, with the tournament's row held until this transaction
+     * commits. Every method that changes a bracket begins with it, so no two of
+     * them are ever at work on the same one: two round-1 duels can finish
+     * within the same instant and feed the same round-2 match, two teammates
+     * can answer one invite together, and two players can be after the very
+     * last seat.
+     *
+     * <p>The database's lock and not one of the server's own, which this used
+     * to be. A Java lock is let go when the method returns and the transaction
+     * commits after that, so whoever had waited for it was let in to read the
+     * rows as they were before the change they had waited for, and wrote them
+     * back whole — a final with one finalist, an answer nobody ever gave, one
+     * player more than the bracket has room for.
+     *
+     * <p>It has to come first. A match or a seat already read by this
+     * transaction is handed back by Hibernate as it was then, however long the
+     * wait for the lock turned out to be.
+     */
+    private TournamentEntity lock(long id) {
+        return tournaments.lockById(id)
+                .orElseThrow(() -> ApiException.notFound("tournament_not_found", "Turnir topilmadi"));
+    }
+
+    /** One match, read under its bracket's {@link #lock}. Empty when there is no such match. */
+    private Optional<TournamentMatch> lockMatch(long tournamentMatchId) {
+        return matches.findTournamentIdOf(tournamentMatchId).flatMap(tournamentId -> {
+            lock(tournamentId);
+            return matches.findById(tournamentMatchId);
+        });
+    }
+
     public Page<TournamentEntity> list(Pageable pageable) {
         return tournaments.findAllByOrderByIdDesc(pageable);
     }
@@ -264,7 +280,7 @@ public class TournamentService {
      */
     @Transactional
     public void invite(long adminId, long tournamentId, long userId) {
-        TournamentEntity tournament = require(tournamentId);
+        TournamentEntity tournament = lock(tournamentId);
         TournamentParticipant saved = inviteInternal(tournament, userId);
         if (saved == null) return;
         audit.record(adminId, AdminAuditService.TOURNAMENT_INVITE, userId, tournament.getName());
@@ -283,7 +299,7 @@ public class TournamentService {
      */
     @Transactional
     public void inviteTeam(long adminId, long tournamentId, long primaryUserId, long partnerUserId) {
-        TournamentEntity tournament = require(tournamentId);
+        TournamentEntity tournament = lock(tournamentId);
         if (tournament.getFormat() != TournamentEntity.Format.TEAM) {
             throw ApiException.badRequest("not_a_team_tournament", "Bu turnirga jamoa taklif qilinmaydi");
         }
@@ -306,7 +322,7 @@ public class TournamentService {
      */
     @Transactional
     public void inviteByUser(long organizerId, long tournamentId, long userId) {
-        TournamentEntity tournament = require(tournamentId);
+        TournamentEntity tournament = lock(tournamentId);
         requireOrganizer(tournament, organizerId);
         if (!friends.areFriends(organizerId, userId)) {
             throw ApiException.badRequest("not_friends", "Faqat do'stlaringizni turnirga taklif qila olasiz");
@@ -329,7 +345,7 @@ public class TournamentService {
      */
     @Transactional
     public void inviteTeamByUser(long organizerId, long tournamentId, long primaryUserId, long partnerUserId) {
-        TournamentEntity tournament = require(tournamentId);
+        TournamentEntity tournament = lock(tournamentId);
         requireOrganizer(tournament, organizerId);
         if (tournament.getFormat() != TournamentEntity.Format.TEAM) {
             throw ApiException.badRequest("not_a_team_tournament", "Bu turnirga jamoa taklif qilinmaydi");
@@ -414,7 +430,8 @@ public class TournamentService {
      * further down the ladder: see {@link #decline}.
      */
     @Transactional
-    public void inviteTopRankedSolo(TournamentEntity tournament) {
+    public void inviteTopRankedSolo(TournamentEntity opened) {
+        TournamentEntity tournament = lock(opened.getId());
         for (User candidate : users.topEligibleByRating(PageRequest.of(0, tournament.getSize()))) {
             TournamentParticipant saved = inviteInternal(tournament, candidate.getId());
             if (saved != null) sendInvite(tournament, saved, candidate.getId());
@@ -434,7 +451,8 @@ public class TournamentService {
      * nothing either of them can see.
      */
     @Transactional
-    public void inviteTopRankedTeam(TournamentEntity tournament) {
+    public void inviteTopRankedTeam(TournamentEntity opened) {
+        TournamentEntity tournament = lock(opened.getId());
         List<User> ranked = users.topEligibleByRating(PageRequest.of(0, tournament.getSize() * 2));
         // An odd one out in the middle has nobody to be seated with, and is
         // left uninvited rather than seated alone.
@@ -459,8 +477,8 @@ public class TournamentService {
      * that a teammate who already accepted keeps their acceptance and is not
      * made to answer again for somebody else's change of mind.
      *
-     * <p>Callers hold this tournament's lock: two refusals landing together
-     * must not be offered the same replacement.
+     * <p>Callers hold this tournament's {@link #lock}: two refusals landing
+     * together must not be offered the same replacement.
      */
     private void backfillGlobalSeat(TournamentEntity tournament, TournamentParticipant seat, long decliningUserId) {
         if (tournament.getKind() != TournamentEntity.Kind.GLOBAL
@@ -524,22 +542,24 @@ public class TournamentService {
     public int expireStaleGlobalInvites(Duration ttl) {
         Instant cutoff = Instant.now().minus(ttl);
         int expired = 0;
-        for (TournamentEntity tournament : tournaments.findOpenGlobal()) {
-            synchronized (tournamentLocks.computeIfAbsent(tournament.getId(), id -> new Object())) {
-                for (TournamentParticipant seat : participantsOf(tournament.getId())) {
-                    if (!seat.getInvitedAt().isBefore(cutoff)) continue;
-                    // Resolved before anything is written: a backfill moves an
-                    // id out of this seat, and the member still to be looked at
-                    // would no longer be found in it.
-                    List<Long> silent = membersOf(seat).stream()
-                            .filter(memberId -> seat.answerOf(memberId) == TournamentParticipant.Status.INVITED)
-                            .toList();
-                    for (long memberId : silent) {
-                        seat.declineAs(memberId);
-                        participants.save(seat);
-                        backfillGlobalSeat(tournament, seat, memberId);
-                        expired++;
-                    }
+        for (long tournamentId : tournaments.findOpenGlobalIds()) {
+            TournamentEntity tournament = lock(tournamentId);
+            // Its hour can have come round while this waited for the lock, and
+            // from then on every invite left has been answered for good.
+            if (tournament.getStatus() != TournamentEntity.Status.OPEN) continue;
+            for (TournamentParticipant seat : participantsOf(tournamentId)) {
+                if (!seat.getInvitedAt().isBefore(cutoff)) continue;
+                // Resolved before anything is written: a backfill moves an
+                // id out of this seat, and the member still to be looked at
+                // would no longer be found in it.
+                List<Long> silent = membersOf(seat).stream()
+                        .filter(memberId -> seat.answerOf(memberId) == TournamentParticipant.Status.INVITED)
+                        .toList();
+                for (long memberId : silent) {
+                    seat.declineAs(memberId);
+                    participants.save(seat);
+                    backfillGlobalSeat(tournament, seat, memberId);
+                    expired++;
                 }
             }
         }
@@ -582,11 +602,10 @@ public class TournamentService {
     @Transactional
     public List<TournamentEntity> finalizeOpenGlobal(TournamentEntity.Format format) {
         List<TournamentEntity> finalized = new ArrayList<>();
-        for (TournamentEntity tournament : tournaments.findOpenGlobal()) {
-            if (tournament.getFormat() != format) continue;
-            synchronized (tournamentLocks.computeIfAbsent(tournament.getId(), id -> new Object())) {
-                finalized.add(finalizeInternal(tournament));
-            }
+        for (long tournamentId : tournaments.findOpenGlobalIds()) {
+            TournamentEntity tournament = lock(tournamentId);
+            if (tournament.getFormat() != format || tournament.getStatus() != TournamentEntity.Status.OPEN) continue;
+            finalized.add(finalizeInternal(tournament));
         }
         return finalized;
     }
@@ -689,7 +708,7 @@ public class TournamentService {
      */
     @Transactional
     public TournamentEntity start(long adminId, long tournamentId) {
-        TournamentEntity tournament = require(tournamentId);
+        TournamentEntity tournament = lock(tournamentId);
         TournamentEntity saved = startInternal(tournament);
         audit.record(adminId, AdminAuditService.TOURNAMENT_START, null, tournament.getName());
         return saved;
@@ -698,7 +717,7 @@ public class TournamentService {
     /** The friends-screen equivalent of {@link #start} — the organizer only, no audit log. */
     @Transactional
     public TournamentEntity startByUser(long organizerId, long tournamentId) {
-        TournamentEntity tournament = require(tournamentId);
+        TournamentEntity tournament = lock(tournamentId);
         requireOrganizer(tournament, organizerId);
         return startInternal(tournament);
     }
@@ -792,6 +811,18 @@ public class TournamentService {
                 .toList();
     }
 
+    /**
+     * Refuses one player more than the bracket has seats for. More may be
+     * invited than can play — some of them will say no — so it is the answer
+     * that has to be turned away, not the invite: a fifth yes to four seats is
+     * a count {@link #startInternal} never accepts and nobody can take back.
+     */
+    private void requireFreeSeat(TournamentEntity tournament) {
+        if (acceptedSeats(tournament.getId()).size() >= tournament.getSize()) {
+            throw ApiException.conflict("tournament_full", "Turnirda bo'sh joy qolmagan");
+        }
+    }
+
     /** Everyone holding this seat: one player, or a team's two. */
     private static List<Long> membersOf(TournamentParticipant seat) {
         return seat.getPartnerUserId() == null
@@ -823,10 +854,12 @@ public class TournamentService {
      * floor below, because it invites the top of the ladder itself rather than
      * waiting to be found — see {@link #inviteTopRankedSolo}.
      *
-     * <p>The whole thing runs under this tournament's lock, the same one
-     * {@link #onDuelFinished} uses: two players racing for the last open slot
-     * must not both see room and both get seated, which an unguarded
-     * check-then-insert would allow.
+     * <p>The whole thing runs under this tournament's {@link #lock}, the same
+     * one {@link #onDuelFinished} takes: two players racing for the last open
+     * slot must not both see room and both get seated, which an unguarded
+     * check-then-insert would allow. Taking that slot starts the bracket, but
+     * one filled by its organizer's invites instead — see {@link #accept} — is
+     * full and still open, so having a seat left is checked in its own right.
      *
      * <p>Closed to a {@code TEAM} bracket, whose seats are held by two: there
      * is nobody for a stranger arriving on their own to play alongside, and
@@ -835,34 +868,33 @@ public class TournamentService {
     @Transactional
     public TournamentEntity join(long userId, long tournamentId) {
         User user = userService.require(userId);
-        synchronized (tournamentLocks.computeIfAbsent(tournamentId, id -> new Object())) {
-            TournamentEntity tournament = require(tournamentId);
-            if (tournament.getStatus() != TournamentEntity.Status.OPEN
-                    || tournament.getVisibility() != TournamentEntity.Visibility.PUBLIC
-                    || tournament.getFormat() != TournamentEntity.Format.SOLO) {
-                throw ApiException.badRequest("tournament_not_joinable", "Bu turnirga o'zingiz qo'shila olmaysiz");
-            }
-            if (tournament.getKind() == TournamentEntity.Kind.GLOBAL && user.getRating() < tournament.getMinRating()) {
-                throw ApiException.badRequest("rating_too_low", "Reytingingiz bu turnir uchun yetarli emas");
-            }
+        TournamentEntity tournament = lock(tournamentId);
+        if (tournament.getStatus() != TournamentEntity.Status.OPEN
+                || tournament.getVisibility() != TournamentEntity.Visibility.PUBLIC
+                || tournament.getFormat() != TournamentEntity.Format.SOLO) {
+            throw ApiException.badRequest("tournament_not_joinable", "Bu turnirga o'zingiz qo'shila olmaysiz");
+        }
+        if (tournament.getKind() == TournamentEntity.Kind.GLOBAL && user.getRating() < tournament.getMinRating()) {
+            throw ApiException.badRequest("rating_too_low", "Reytingingiz bu turnir uchun yetarli emas");
+        }
 
-            TournamentParticipant existing =
-                    participants.findByTournamentIdAndUserId(tournamentId, userId).orElse(null);
-            if (existing != null && existing.getStatus() == TournamentParticipant.Status.ACCEPTED) {
-                return tournament;
-            }
-            if (existing == null) {
-                participants.save(TournamentParticipant.selfJoined(tournamentId, userId));
-            } else {
-                existing.accept();
-                participants.save(existing);
-            }
-
-            long acceptedCount = acceptedSeats(tournamentId).size();
-            if (acceptedCount == tournament.getSize()) return startInternal(tournament);
-            notifyOrganizer(tournamentId);
+        TournamentParticipant existing =
+                participants.findByTournamentIdAndUserId(tournamentId, userId).orElse(null);
+        if (existing != null && existing.getStatus() == TournamentParticipant.Status.ACCEPTED) {
             return tournament;
         }
+        requireFreeSeat(tournament);
+        if (existing == null) {
+            participants.save(TournamentParticipant.selfJoined(tournamentId, userId));
+        } else {
+            existing.accept();
+            participants.save(existing);
+        }
+
+        long acceptedCount = acceptedSeats(tournamentId).size();
+        if (acceptedCount == tournament.getSize()) return startInternal(tournament);
+        notifyOrganizer(tournamentId);
+        return tournament;
     }
 
     // ---------------------------------------------------------------------------- admin: cancel
@@ -874,7 +906,7 @@ public class TournamentService {
      */
     @Transactional
     public TournamentEntity cancel(long adminId, long tournamentId) {
-        TournamentEntity tournament = require(tournamentId);
+        TournamentEntity tournament = lock(tournamentId);
         TournamentEntity saved = cancelInternal(tournament);
         audit.record(adminId, AdminAuditService.TOURNAMENT_CANCEL, null, tournament.getName());
         return saved;
@@ -883,7 +915,7 @@ public class TournamentService {
     /** The friends-screen equivalent of {@link #cancel} — the organizer only, no audit log. */
     @Transactional
     public TournamentEntity cancelByUser(long organizerId, long tournamentId) {
-        TournamentEntity tournament = require(tournamentId);
+        TournamentEntity tournament = lock(tournamentId);
         requireOrganizer(tournament, organizerId);
         return cancelInternal(tournament);
     }
@@ -896,7 +928,6 @@ public class TournamentService {
         tournament.setStatus(TournamentEntity.Status.CANCELLED);
         tournament.setFinishedAt(Instant.now());
         TournamentEntity saved = tournaments.save(tournament);
-        tournamentLocks.remove(tournament.getId());
 
         Map<String, Object> payload = Map.of("tournamentId", tournament.getId(), "name", tournament.getName());
         for (TournamentParticipant participant : participantsOf(tournament.getId())) {
@@ -916,10 +947,19 @@ public class TournamentService {
      * {@link #finalizeOpenGlobal} — because the one tournament everybody is in
      * has to kick off when it said it would and not whenever the last invite
      * happened to be answered.
+     *
+     * <p>Being invited is not being promised a seat, though: once the bracket
+     * has been drawn, or every seat in it taken, there is nothing left here to
+     * say yes to.
      */
     @Transactional
     public void accept(long userId, long tournamentId) {
         TournamentParticipant participant = requireAnswerable(tournamentId, userId);
+        TournamentEntity tournament = require(tournamentId);
+        if (tournament.getStatus() != TournamentEntity.Status.OPEN) {
+            throw ApiException.badRequest("tournament_not_open", "Turnir allaqachon boshlangan");
+        }
+        requireFreeSeat(tournament);
         participant.acceptAs(userId);
         participants.save(participant);
         notifyOrganizer(tournamentId);
@@ -929,18 +969,16 @@ public class TournamentService {
      * "Hozir emas". On a {@code GLOBAL} bracket the seat does not simply go
      * empty: it cascades on down the ladder — see {@link #backfillGlobalSeat} —
      * because there is no organizer to notice the hole and invite somebody into
-     * it. Under this tournament's lock, so two refusals landing together are
-     * not handed the same replacement.
+     * it. Under this tournament's {@link #lock}, so two refusals landing
+     * together are not handed the same replacement.
      */
     @Transactional
     public void decline(long userId, long tournamentId) {
-        synchronized (tournamentLocks.computeIfAbsent(tournamentId, id -> new Object())) {
-            TournamentParticipant participant = requireAnswerable(tournamentId, userId);
-            participant.declineAs(userId);
-            participants.save(participant);
-            backfillGlobalSeat(require(tournamentId), participant, userId);
-            notifyOrganizer(tournamentId);
-        }
+        TournamentParticipant participant = requireAnswerable(tournamentId, userId);
+        participant.declineAs(userId);
+        participants.save(participant);
+        backfillGlobalSeat(require(tournamentId), participant, userId);
+        notifyOrganizer(tournamentId);
     }
 
     /**
@@ -948,8 +986,15 @@ public class TournamentService {
      * two answers for themselves, so what has to be unanswered is this
      * player's own half of it rather than the seat as a whole — for a
      * {@code SOLO} seat the two are the same thing.
+     *
+     * <p>Read under the bracket's {@link #lock}, because both halves are
+     * columns of one row: two teammates answering together would otherwise each
+     * write back the other's answer as they had found it. The lock is not asked
+     * whether there was anything to hold — somebody naming a tournament that
+     * does not exist has no invite to it either, and is told just that.
      */
     private TournamentParticipant requireAnswerable(long tournamentId, long userId) {
+        tournaments.lockById(tournamentId);
         TournamentParticipant participant = participants.findSeatOf(tournamentId, userId)
                 .orElseThrow(() -> ApiException.notFound("invite_not_found", "Taklif topilmadi"));
         if (require(tournamentId).getStatus() == TournamentEntity.Status.CANCELLED) {
@@ -970,9 +1015,15 @@ public class TournamentService {
      * way accepting a friend's challenge needs only the acceptor's tap. In a
      * {@code TEAM} bracket any of the four may press it, and it starts the one
      * 2v2 duel for all of them.
+     *
+     * <p>Under the bracket's {@link #lock} from beginning to end, duel and all.
+     * One of the players can give up the moment the duel is announced, and its
+     * result must find the match already marked as being played rather than be
+     * written first and marked over.
      */
+    @Transactional
     public void startMatch(long userId, long tournamentMatchId) {
-        TournamentMatch match = matches.findById(tournamentMatchId)
+        TournamentMatch match = lockMatch(tournamentMatchId)
                 .orElseThrow(() -> ApiException.notFound("match_not_found", "Jang topilmadi"));
         if (!match.hasPlayer(userId)) {
             throw ApiException.badRequest("not_your_match", "Bu turnir jangi sizniki emas");
@@ -1030,16 +1081,14 @@ public class TournamentService {
      */
     @Transactional
     public void onDuelFinished(long tournamentMatchId, long winnerUserId, Long matchEntityId) {
-        TournamentMatch match = matches.findById(tournamentMatchId).orElse(null);
+        TournamentMatch match = lockMatch(tournamentMatchId).orElse(null);
         // Gone, or already recorded — the second of two racing settlements for
         // the very same match, which cannot happen but is worth refusing calmly
         // rather than corrupting the bracket if it ever did.
         if (match == null || match.getStatus() == TournamentMatch.Status.DONE) return;
 
-        synchronized (tournamentLocks.computeIfAbsent(match.getTournamentId(), id -> new Object())) {
-            match.setMatchId(matchEntityId);
-            advance(match, winnerUserId);
-        }
+        match.setMatchId(matchEntityId);
+        advance(match, winnerUserId);
         broadcastBracketUpdate(match.getTournamentId());
     }
 
@@ -1054,13 +1103,31 @@ public class TournamentService {
      */
     @Transactional
     public void onTeamDuelFinished(long tournamentMatchId, long winningPrimaryUserId, Long teamMatchEntityId) {
-        TournamentMatch match = matches.findById(tournamentMatchId).orElse(null);
+        TournamentMatch match = lockMatch(tournamentMatchId).orElse(null);
         if (match == null || match.getStatus() == TournamentMatch.Status.DONE) return;
 
-        synchronized (tournamentLocks.computeIfAbsent(match.getTournamentId(), id -> new Object())) {
-            match.setTeamMatchId(teamMatchEntityId);
-            advance(match, winningPrimaryUserId);
-        }
+        match.setTeamMatchId(teamMatchEntityId);
+        advance(match, winningPrimaryUserId);
+        broadcastBracketUpdate(match.getTournamentId());
+    }
+
+    /**
+     * Both engines' hook for a duel that ended with nobody having won it — see
+     * {@code DuelService.abort}. There is no result to move anybody on with, so
+     * the match goes back to waiting and its players are offered it again; left
+     * as being played, it would never be. In a bracket called off in the
+     * meantime there is nothing to offer.
+     */
+    @Transactional
+    public void onDuelAborted(long tournamentMatchId) {
+        TournamentMatch match = lockMatch(tournamentMatchId).orElse(null);
+        if (match == null || match.getStatus() != TournamentMatch.Status.LIVE) return;
+        TournamentEntity tournament = require(match.getTournamentId());
+        if (tournament.getStatus() != TournamentEntity.Status.IN_PROGRESS) return;
+
+        match.setStatus(TournamentMatch.Status.READY);
+        matches.save(match);
+        notifyMatchReady(tournament, match);
         broadcastBracketUpdate(match.getTournamentId());
     }
 
@@ -1079,7 +1146,6 @@ public class TournamentService {
             tournament.setStatus(TournamentEntity.Status.COMPLETED);
             tournament.setFinishedAt(Instant.now());
             tournaments.save(tournament);
-            tournamentLocks.remove(tournament.getId());
             return;
         }
 

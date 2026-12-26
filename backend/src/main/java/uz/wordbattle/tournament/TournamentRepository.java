@@ -1,15 +1,26 @@
 package uz.wordbattle.tournament;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface TournamentRepository extends JpaRepository<TournamentEntity, Long> {
 
     Page<TournamentEntity> findAllByOrderByIdDesc(Pageable pageable);
+
+    /**
+     * The tournament with its row held until the transaction ends. Everything
+     * that changes a bracket starts here — see {@code TournamentService#lock}.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from TournamentEntity t where t.id = :id")
+    Optional<TournamentEntity> lockById(@Param("id") Long id);
 
     /**
      * The lobby's "an active tournament exists" discovery banner, bounded so
@@ -49,8 +60,13 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, Lo
             + "uz.wordbattle.tournament.TournamentEntity.Status.IN_PROGRESS)")
     boolean existsActiveGlobal(@Param("format") TournamentEntity.Format format);
 
-    /** Brackets still waiting on their invited players — all the expiry sweep has any business touching. */
-    @Query("select t from TournamentEntity t where t.kind = uz.wordbattle.tournament.TournamentEntity.Kind.GLOBAL "
-            + "and t.status = uz.wordbattle.tournament.TournamentEntity.Status.OPEN")
-    List<TournamentEntity> findOpenGlobal();
+    /**
+     * Brackets still waiting on their invited players — all the expiry sweep
+     * has any business touching. Ids and not tournaments, because each has to
+     * be read again under its own lock before anything is done about it, and in
+     * one order, so that two sweeps can never hold a row the other is after.
+     */
+    @Query("select t.id from TournamentEntity t where t.kind = uz.wordbattle.tournament.TournamentEntity.Kind.GLOBAL "
+            + "and t.status = uz.wordbattle.tournament.TournamentEntity.Status.OPEN order by t.id")
+    List<Long> findOpenGlobalIds();
 }
