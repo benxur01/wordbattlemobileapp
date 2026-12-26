@@ -76,7 +76,8 @@ class RestTransport {
   Future<dynamic> put(String path, Object body) =>
       send(() => _http.put(ApiConfig.rest(path), headers: _headers, body: jsonEncode(body)));
 
-  Future<dynamic> delete(String path) => send(() => _http.delete(ApiConfig.rest(path), headers: _headers));
+  Future<dynamic> delete(String path, [Object? body]) =>
+      send(() => _http.delete(ApiConfig.rest(path), headers: _headers, body: body == null ? null : jsonEncode(body)));
 
   void close() => _http.close();
 }

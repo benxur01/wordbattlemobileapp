@@ -20,11 +20,15 @@ class AdminUsersScreen extends StatefulWidget {
     required this.api,
     required this.onAuthFailure,
     required this.onOpenUser,
+    this.notice,
   });
 
   final AdminApiClient api;
   final void Function(ApiException error) onAuthFailure;
   final void Function(int userId) onOpenUser;
+
+  /// What was just done to an account that this list is come back to from.
+  final String? notice;
 
   @override
   State<AdminUsersScreen> createState() => _AdminUsersScreenState();
@@ -37,7 +41,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> with AdminLoading {
   Timer? _debounce;
   AdminPage<AdminUserRow>? _page;
   String _query = '';
-  String? _notice;
+  late String? _notice = widget.notice;
 
   @override
   void Function(ApiException error) get onAuthFailure => widget.onAuthFailure;

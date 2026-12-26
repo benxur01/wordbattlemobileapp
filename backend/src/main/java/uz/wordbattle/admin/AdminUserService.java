@@ -1,6 +1,9 @@
 package uz.wordbattle.admin;
 
 import java.time.Instant;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -9,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uz.wordbattle.common.ApiException;
+import uz.wordbattle.match.DuelSession;
 import uz.wordbattle.user.AccountDeletionService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserRepository;
@@ -16,7 +20,7 @@ import uz.wordbattle.user.UserService;
 
 /**
  * What an admin can do to somebody else's account: find it, take it away, give
- * it back, and rename it.
+ * it back, rename it, and delete it for a player who asked.
  *
  * <p>Every one of those writes an audit row in the same transaction as the
  * change — see {@link AdminAuditService} — so the panel cannot make a change
@@ -27,8 +31,12 @@ public class AdminUserService {
 
     private static final Logger log = LoggerFactory.getLogger(AdminUserService.class);
 
+    /** Anybody's address, whoever it belongs to. */
+    private static final Pattern EMAIL = Pattern.compile("\\S+@\\S+");
+
     private final UserRepository users;
     private final UserService userService;
+    private final AccountDeletionService deletion;
     private final AdminAuditService audit;
     private final AccountDeletionService.SessionEnder sessionEnder;
     private final AccountDeletionService.SeatReleaser seatReleaser;
@@ -37,12 +45,14 @@ public class AdminUserService {
     public AdminUserService(
             UserRepository users,
             UserService userService,
+            AccountDeletionService deletion,
             AdminAuditService audit,
             AccountDeletionService.SessionEnder sessionEnder,
             AccountDeletionService.SeatReleaser seatReleaser,
             PlatformTransactionManager transactionManager) {
         this.users = users;
         this.userService = userService;
+        this.deletion = deletion;
         this.audit = audit;
         this.sessionEnder = sessionEnder;
         this.seatReleaser = seatReleaser;
@@ -180,6 +190,75 @@ public class AdminUserService {
             log.info("Admin {} renamed account {} to {}", adminId, targetId, renamed.getNickname());
             return renamed;
         });
+    }
+
+    /**
+     * Deletes the account of a player who asked for it by email, which is how
+     * somebody without the app, or banned from it, asks. It goes the way it does
+     * when they press the button themselves — see {@link AccountDeletionService}
+     * — with a row in the log beside it.
+     *
+     * <p>Unlike a ban this cannot be taken back, so nothing about it is
+     * idempotent or guessed at: an account already gone is refused rather than
+     * waved through, and no administrator goes this way, themselves included.
+     *
+     * <p>Everything is asked twice. First before the player is thrown out of
+     * whatever they are in the middle of, which a refusal must not cost them;
+     * then in the transaction that erases the row, where of two deletions made
+     * at once the second finds out that it is the second.
+     */
+    public void delete(Long adminId, Long targetId, String reason) {
+        if (targetId != null && targetId == DuelSession.BOT_ID) {
+            throw ApiException.badRequest("bot_account", "Bu — bot, uning akkaunti yo'q");
+        }
+        String why = reason.strip();
+        refuseToDelete(adminId, require(targetId), why);
+        deletion.delete(
+                targetId,
+                account -> refuseToDelete(adminId, account, why),
+                () -> audit.record(adminId, AdminAuditService.DELETE, targetId, why));
+        log.info("Admin {} deleted account {}", adminId, targetId);
+    }
+
+    private static void refuseToDelete(Long adminId, User account, String reason) {
+        if (account.isDeleted()) {
+            throw ApiException.conflict("already_deleted", "Bu akkaunt allaqachon o'chirilgan");
+        }
+        if (account.getId().equals(adminId)) {
+            throw ApiException.badRequest("cannot_delete_self", "O'zingizni bu yerdan o'chira olmaysiz");
+        }
+        if (account.isAdmin()) {
+            throw ApiException.badRequest("cannot_delete_admin", "Administrator akkauntini bu yerdan o'chirib bo'lmaydi");
+        }
+        if (names(reason, account)) {
+            throw ApiException.badRequest(
+                    "reason_names_account",
+                    "Sabab jurnalda qoladi — unda o'yinchining taxallusi, ismi yoki emaili bo'lmasin");
+        }
+    }
+
+    /**
+     * Whether {@code reason} says whose account it was, which the log would then
+     * go on saying after the account has stopped. A name counts with whatever is
+     * added to its end, since that is how it is written in a sentence: "Malikaning".
+     */
+    private static boolean names(String reason, User account) {
+        if (EMAIL.matcher(reason).find()) return true;
+        return Stream.of(
+                        Stream.of(account.getNickname(), account.getDisplayName()),
+                        Stream.of(account.getRecoveryEmail(), account.getPendingRecoveryEmail())
+                                .filter(Objects::nonNull)
+                                .map(email -> email.substring(0, Math.max(0, email.indexOf('@')))),
+                        account.getDisplayName() == null
+                                ? Stream.<String>empty()
+                                : Stream.of(account.getDisplayName().split("\\s+")))
+                .flatMap(names -> names)
+                .filter(name -> name != null && !name.isBlank())
+                // A letter or two on their own begin half the words there are.
+                .map(name -> Pattern.quote(name.strip()) + (name.strip().length() < 3 ? "(?![\\p{L}\\p{N}])" : ""))
+                .anyMatch(name -> Pattern.compile("(?<![\\p{L}\\p{N}])" + name, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
+                        .matcher(reason)
+                        .find());
     }
 
     /** The query as an id when it is one, and an id no row can hold when it is not. */

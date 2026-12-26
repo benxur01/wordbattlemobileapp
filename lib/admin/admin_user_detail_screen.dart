@@ -22,12 +22,16 @@ class AdminUserDetailScreen extends StatefulWidget {
     required this.userId,
     required this.onAuthFailure,
     required this.onBack,
+    required this.onDeleted,
   });
 
   final AdminApiClient api;
   final int userId;
   final void Function(ApiException error) onAuthFailure;
   final VoidCallback onBack;
+
+  /// The account is gone, and with it the reason to look at this screen.
+  final VoidCallback onDeleted;
 
   @override
   State<AdminUserDetailScreen> createState() => _AdminUserDetailScreenState();
@@ -71,6 +75,9 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> with Admi
         wordsLearned: current.wordsLearned,
         streakDays: current.streakDays,
         lastPlayedOn: current.lastPlayedOn,
+        recoveryEmail: current.recoveryEmail,
+        googleSignIn: current.googleSignIn,
+        passwordSignIn: current.passwordSignIn,
       );
     });
   }
@@ -99,6 +106,15 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> with Admi
       final updated = await widget.api.rename(user.id, nickname);
       _replace(updated);
       if (mounted) setState(() => _notice = 'Yangi taxallus: ${updated.nickname}');
+    });
+  }
+
+  Future<void> _delete(AdminUserRow user) async {
+    final reason = await askDeletion(context, user);
+    if (reason == null) return;
+    await guard(() async {
+      await widget.api.deleteUser(user.id, reason);
+      if (mounted) widget.onDeleted();
     });
   }
 
@@ -192,6 +208,15 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> with Admi
           _line('Oxirgi faollik', adminDate(user.lastSeenAt)),
           _line('Oxirgi o‘yin kuni', adminDate(detail.lastPlayedOn, withTime: false)),
           _line('Bloklangan', user.banned ? adminDate(user.bannedAt) : '—'),
+          if (!user.deleted) ...[
+            const SizedBox(height: 20),
+            Text('Egasini tekshirish',
+                style: WBText.grotesk(size: 14, weight: FontWeight.w600, color: WBColors.textA(.7))),
+            const SizedBox(height: 8),
+            _line('Tiklash emaili', detail.recoveryEmail ?? "yo'q yoki tasdiqlanmagan"),
+            _line('Google orqali kirish', detail.googleSignIn ? 'bor' : "yo'q"),
+            _line('Parol', detail.passwordSignIn ? 'bor' : "yo'q"),
+          ],
         ],
       ),
     );
@@ -220,6 +245,14 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> with Admi
             icon: const Icon(Icons.edit_outlined, size: 16),
             label: const Text("Taxallusni o'zgartirish"),
           ),
+          // Not for an administrator's account: the server deletes none.
+          if (!user.admin)
+            FilledButton.icon(
+              onPressed: loading ? null : () => _delete(user),
+              icon: const Icon(Icons.delete_forever, size: 16),
+              label: const Text("Akkauntni o'chirish"),
+              style: FilledButton.styleFrom(backgroundColor: WBTone.red.fill, foregroundColor: WBTone.red.ink),
+            ),
         ],
       );
 

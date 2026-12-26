@@ -321,7 +321,8 @@ faqat `ADMIN_BOOTSTRAP_USER_ID` orqali paydo bo'ladi (yuqoridagi jadval).
 | Method | Path | Izoh |
 |---|---|---|
 | GET | `/admin/users?q=&page=&size=` | taxallus, ism yoki id bo'yicha qidiruv; o'chirilgan va bloklangan akkauntlar ham ko'rinadi |
-| GET | `/admin/users/{id}` | profil, statistika, ban holati |
+| GET | `/admin/users/{id}` | profil, statistika, ban holati; xat egasini tekshirish uchun `recoveryEmail` (faqat tasdiqlangani, aks holda `null`), `googleSignIn`, `passwordSignIn`. Bu uchtasi ro'yxatlarda yo'q |
+| DELETE | `/admin/users/{id}` | `{reason}` (majburiy, 255 belgigacha) → `204`. O'yinchining o'zi o'chirgani bilan bir xil ish: jang yutqaziladi, soket yopiladi, tokenlar o'ladi, ma'lumotlar o'chadi. Qaytarib bo'lmaydi. Rad javoblari: `404 user_not_found`, `409 already_deleted`, `400 cannot_delete_self`, `cannot_delete_admin`, `bot_account`, `reason_names_account` (sababda taxallus, ism yoki email bor). Auditga `user_delete` yoziladi. Tartibi: [`docs/play/account-deletion.md`](../docs/play/account-deletion.md) |
 | POST | `/admin/users/{id}/ban` | `{reason}` (ixtiyoriy) — jangdan va soketdan chiqaradi, barcha tokenlarini o'ldiradi |
 | POST | `/admin/users/{id}/unban` | |
 | PUT | `/admin/users/{id}/nickname` | `{nickname}` — onboarding bilan bir xil qoidalar. O'yinchi uni 30 kun almashtira olmaydi (`users.nickname_locked_until`) |

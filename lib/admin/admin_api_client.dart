@@ -101,6 +101,12 @@ class AdminApiClient {
   Future<AdminUserRow> rename(int id, String nickname) async =>
       AdminUserRow.fromJson(await _rest.put('/admin/users/$id/nickname', {'nickname': nickname}) as Map<String, dynamic>);
 
+  /// Deletes the account for good, as its player would from the app — for one
+  /// who asked by email. [reason] stays in the audit log after the account is
+  /// gone, and the server refuses one that says whose it was. A second call is
+  /// refused as well, with `409 already_deleted`.
+  Future<void> deleteUser(int id, String reason) => _rest.delete('/admin/users/$id', {'reason': reason.trim()});
+
   // -------------------------------------------------------------- matches
 
   Future<AdminPage<AdminMatchRow>> matches({int page = 0, int size = 20}) async {

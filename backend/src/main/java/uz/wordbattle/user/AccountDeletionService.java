@@ -1,6 +1,7 @@
 package uz.wordbattle.user;
 
 import java.time.Instant;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -106,21 +107,38 @@ public class AccountDeletionService {
      * told to try again.
      */
     public void delete(Long userId) {
+        // Asked for again, an account already gone is the answer the player wanted.
+        delete(userId, account -> {}, () -> {});
+    }
+
+    /**
+     * The same deletion on somebody else's word: an administrator's, for a
+     * player who asked for it without the app. Both halves of what is added
+     * belong to the transaction that erases the account, and may run more than
+     * once, as it may.
+     *
+     * @param permit is shown the account while it is still whole, and throws to
+     *     leave it that way. One already deleted is shown to it as well.
+     * @param record writes down that the account was erased, and commits with
+     *     it or not at all. Not called when there was nothing left to erase.
+     */
+    public void delete(Long userId, Consumer<User> permit, Runnable record) {
         // Out of any duel and off the socket before the row is so much as read:
         // a live session holding a now-anonymous account has nothing sensible
         // to render, and ending a duel writes its result from another thread.
         // Reading the player first would mean deleting rows that settlement was
         // still creating, and writing back over a rating it had already moved.
         sessionEnder.endSessionOf(userId);
-        transactions.run("Deleting account " + userId, () -> erase(userId));
+        transactions.run("Deleting account " + userId, () -> erase(userId, permit, record));
         // Last, because the tournaments read from the row whether there is still
         // somebody to wait for.
         seatReleaser.releaseSeatsOf(userId);
     }
 
-    private void erase(Long userId) {
+    private void erase(Long userId, Consumer<User> permit, Runnable record) {
         User user = users.findById(userId)
                 .orElseThrow(() -> ApiException.notFound("user_not_found", "Foydalanuvchi topilmadi"));
+        permit.accept(user);
         if (user.isDeleted()) return;
 
         friendships.deleteByUserId(userId);
@@ -134,6 +152,9 @@ public class AccountDeletionService {
 
         user.anonymise(Instant.now());
         users.saveAndFlush(user);
+        // After the row, so that of two deletions at once the second waits for
+        // it here rather than at a log entry both of them have already made.
+        record.run();
         log.info("Account {} deleted", userId);
     }
 }

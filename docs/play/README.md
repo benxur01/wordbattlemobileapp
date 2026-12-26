@@ -6,6 +6,7 @@ Kalitdan ichki sinovgacha (Internal testing) qadamlar. Bu papkada:
 |---|---|
 | [`listing.md`](listing.md) | do'kon sahifasi matnlari: inglizcha, ruscha, o'zbekcha |
 | [`data-safety.md`](data-safety.md) | Console shakllariga javoblar va isbotlari |
+| [`account-deletion.md`](account-deletion.md) | email orqali kelgan o'chirish so'roviga javob berish tartibi |
 | `icon-512.png` | do'kon ikonkasi, 512×512 |
 | `feature-graphic.png` | 1024×500 banner |
 | `screenshot-1…6-*.png` | telefon skrinshotlari, 1080×1920 |

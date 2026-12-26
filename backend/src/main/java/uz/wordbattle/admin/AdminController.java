@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import uz.wordbattle.auth.AuthPrincipal;
 import uz.wordbattle.auth.CurrentUser;
@@ -120,7 +121,18 @@ public class AdminController {
             int longestChain,
             int wordsLearned,
             int streakDays,
-            LocalDate lastPlayedOn) {}
+            LocalDate lastPlayedOn,
+            /**
+             * What a request that came by email is checked against, which is why
+             * it is here and not on {@link UserRow}: one account at a time, and
+             * no list of addresses. Null while the player has not proven that the
+             * address is theirs — one merely typed in tells nothing about who is
+             * writing, and may belong to a stranger.
+             */
+            String recoveryEmail,
+            /** How the player signs in; whose Google account it is stays out of it. */
+            boolean googleSignIn,
+            boolean passwordSignIn) {}
 
     public record MatchRow(
             Long id,
@@ -169,6 +181,11 @@ public class AdminController {
 
     public record NicknameRequest(@NotBlank String nickname) {}
 
+    /** Required, unlike a ban's: this is all that will be left to say why. */
+    public record DeleteRequest(
+            @NotBlank(message = "Sababni yozing") @Size(max = 255, message = "Ko'pi bilan 255 ta belgi")
+                    String reason) {}
+
     // ------------------------------------------------------------------ users
 
     @GetMapping("/users")
@@ -189,7 +206,20 @@ public class AdminController {
                 user.getLongestChain(),
                 user.getWordsLearned(),
                 user.getStreakDays(),
-                user.getLastPlayedOn());
+                user.getLastPlayedOn(),
+                user.hasVerifiedRecoveryEmail() ? user.getRecoveryEmail() : null,
+                user.getGoogleSubject() != null,
+                user.getPasswordHash() != null);
+    }
+
+    /** For a player who asked without the app. Cannot be undone; see {@link AdminUserService#delete}. */
+    @DeleteMapping("/users/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @CurrentUser AuthPrincipal principal,
+            @PathVariable("id") Long id,
+            @Valid @RequestBody DeleteRequest request) {
+        admins.delete(principal.userId(), id, request.reason());
     }
 
     @PostMapping("/users/{id}/ban")

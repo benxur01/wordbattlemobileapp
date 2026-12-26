@@ -37,7 +37,7 @@ bilan shartnoma shu ta'rifga mosligini tasdiqlating.
 | Play turi | To'planadimi | Majburiymi | Maqsad | Isbot |
 |---|---|---|---|---|
 | Personal info → Name | Ha: taxallus va Google profil ismi | Majburiy | App functionality, Account management | `server/user/User.java` (`nickname`, `display_name`), `server/auth/GoogleAuthService.java` |
-| Personal info → Email address | Ha: parol bilan ro'yxatdan o'tganda kiritiladi, parolni tiklash uchun saqlanadi. Google emaili saqlanmaydi; Google ism bermasa, uning «@» gacha bo'lgan qismi ism o'rniga olinadi | Majburiy (parol yo'lida) | App functionality, Account management | `AuthController.RegisterRequest`, `migration/V18__verified_recovery_email.sql`, `GoogleAuthService.GoogleUser` |
+| Personal info → Email address | Ha: parol bilan ro'yxatdan o'tganda kiritiladi, parolni tiklash uchun saqlanadi. Google emaili saqlanmaydi; Google ism bermasa, uning «@» gacha bo'lgan qismi ism o'rniga olinadi. Tasdiqlangan manzilni administrator ham ko'radi — murojaat egasini tekshirish uchun | Majburiy (parol yo'lida) | App functionality, Account management | `AuthController.RegisterRequest`, `migration/V18__verified_recovery_email.sql`, `GoogleAuthService.GoogleUser` |
 | Personal info → User IDs | Ha: akkaunt raqami va Google identifikatori | Majburiy | App functionality, Account management | `User.googleSubject`, `migration/V3__google_identity.sql` |
 | Messages → Other in-app messages | Ha, **ephemeral**: jangdagi chat raqibga yetkaziladi, bazaga yozilmaydi | Ixtiyoriy | App functionality | `server/match/DuelService.java`, `TeamDuelService.java`; migratsiyalarda chat jadvali yo'q |
 | App activity → App interactions | Ha: janglar, natijalar, reyting, turnirlar, do'stlar, bloklashlar, oxirgi faollik vaqti | Majburiy | App functionality; Fraud prevention, security, and compliance | `migration/V1__init.sql`, `V11__tournaments.sql`, `V15__team_duels.sql`, `V17__blocks_and_reports.sql` |
@@ -58,7 +58,10 @@ tashlash kerak. **[YURIST]** Jurnallarni saqlash muddati.
 O'chirish darhol bajariladi (`server/user/AccountDeletionService.java`,
 `User.anonymise`). Janglar tarixi nomsiz yozuvda qoladi, shikoyatlar va
 moderatsiya jurnali xavfsizlik uchun saqlanadi. Jurnalda administrator
-almashtirgan taxallus matni qoladi (`AdminUserService.rename`). To'liq ro'yxat
+almashtirgan taxallus matni qoladi (`AdminUserService.rename`). Ilovasiz, email
+orqali so'ralganda ayni ishni administrator paneldan bajaradi
+(`AdminUserService.delete`); jurnalda uning sababi taxallus, ism va emailsiz
+qoladi. Tartibi: [`account-deletion.md`](account-deletion.md). To'liq ro'yxat
 `/delete-account` sahifasida. **[YURIST]** Bu yozuvlar uchun kodda muddat yo'q.
 
 ## 3. Reklama
@@ -96,7 +99,7 @@ manifestda `AD_ID` ruxsati yo'q. Advertising ID savoliga ham «Yo'q».
 | Ilovada shikoyat | Jang, chat va profildan | `lib/widgets/player_actions.dart`, `server/moderation/ReportService.java` |
 | Ilovada bloklash | Ha, ikki tomonga ta'sir qiladi | `server/moderation/BlockService.java` |
 | Filtr | Taxallus, chat va turnir nomida | `server/moderation/OffensiveLanguage.java` |
-| Choralar | Admin panel: shikoyatlar navbati, akkauntni bloklash, taxallusni almashtirish | `server/admin/AdminController.java` |
+| Choralar | Admin panel: shikoyatlar navbati, akkauntni bloklash, taxallusni almashtirish, so'rov bo'yicha o'chirish | `server/admin/AdminController.java` |
 
 **[EGASI]** Shartlarda shikoyat «odatda 24 soat ichida» ko'riladi deyilgan. Buni
 kim har kuni qiladi?

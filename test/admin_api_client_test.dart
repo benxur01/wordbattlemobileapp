@@ -199,6 +199,23 @@ void main() {
       expect(banned.banned, isTrue);
     });
 
+    test('a deletion carries its reason in the body, where no address bar or proxy log keeps it', () async {
+      http.Request? sent;
+      final api = AdminApiClient(
+        httpClient: MockClient((request) async {
+          sent = request;
+          return http.Response('', 204);
+        }),
+      )..token = 'admin-token';
+
+      await api.deleteUser(7, "  email orqali so'rov  ");
+
+      expect(sent!.method, 'DELETE');
+      expect(sent!.url.path, '/api/admin/users/7');
+      expect(sent!.url.hasQuery, isFalse);
+      expect(jsonDecode(sent!.body), {'reason': "email orqali so'rov"});
+    });
+
     test('the row the server answers with is the one that comes back', () async {
       final api = clientReturning(200, userRow(banned: false, nickname: 'ravshan_out'));
 

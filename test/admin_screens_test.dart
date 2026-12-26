@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -155,6 +156,170 @@ void main() {
       expect(find.text("Ruxsat yo'q"), findsNothing);
       // Still offered, because a different account may well work.
       expect(find.text('Google orqali kirish'), findsOneWidget);
+    });
+  });
+
+  group('deleting an account for somebody who asked', () {
+    const ask = "Akkauntni o'chirish";
+    const confirm = "Butunlay o'chirish";
+    const reason = "email orqali so'rov";
+
+    Map<String, dynamic> detail({String? nickname = 'umida_plays', bool admin = false, String? email}) => {
+          'user': {...userRow(nickname: nickname), 'admin': admin},
+          'globalRank': 12,
+          'winPercent': 57,
+          'longestChain': 14,
+          'wordsLearned': 90,
+          'streakDays': 3,
+          'lastPlayedOn': '2026-08-10',
+          'recoveryEmail': email,
+          'googleSignIn': false,
+          'passwordSignIn': true,
+        };
+
+    /// The panel with account #7 open, and what it was sent to delete.
+    Future<List<http.Request>> open(
+      WidgetTester tester,
+      Map<String, dynamic> account, {
+      Future<http.Response> Function()? onDelete,
+    }) async {
+      useDesktopWindow(tester);
+      FlutterSecureStorage.setMockInitialValues({'wb_admin_token': 'a-real-token'});
+      final deletions = <http.Request>[];
+      var lists = 0;
+      final api = AdminApiClient(httpClient: MockClient((request) async {
+        if (request.method == 'DELETE') {
+          deletions.add(request);
+          return onDelete == null ? http.Response('', 204) : await onDelete();
+        }
+        return switch (request.url.path) {
+          '/api/users/me' => json({'id': 1, 'nickname': 'feruz_admin', 'initial': 'F', 'rating': 1200}),
+          '/api/admin/metrics' => json({'totalUsers': 2}),
+          '/api/admin/users/7' => json(account),
+          '/api/admin/users' => json(onePage([
+              {...userRow(nickname: lists++ == 0 ? 'umida_plays' : null), 'displayName': null, 'deleted': lists > 1},
+            ])),
+          _ => json({'code': 'not_found', 'message': request.url.path}, 404),
+        };
+      }));
+      await tester.pumpWidget(MaterialApp(home: AdminRoot(api: api)));
+      await settle(tester);
+      await tester.tap(find.text('Foydalanuvchilar'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Batafsil'));
+      await settle(tester);
+      return deletions;
+    }
+
+    Future<void> openDialog(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(FilledButton, ask));
+      await settle(tester);
+    }
+
+    Future<void> fill(WidgetTester tester, {String why = '', String name = ''}) async {
+      final fields = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+      await tester.enterText(fields.first, why);
+      await tester.enterText(fields.last, name);
+      await tester.pump();
+    }
+
+    bool unlocked(WidgetTester tester) =>
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, confirm)).onPressed != null;
+
+    testWidgets('the detail shows what a letter is checked against', (tester) async {
+      await open(tester, detail(email: 'umida@example.test'));
+      expect(find.text('umida@example.test'), findsOneWidget);
+      expect(find.text('bor'), findsOneWidget, reason: 'the password');
+    });
+
+    testWidgets('an address nobody has proven is said to be missing', (tester) async {
+      await open(tester, detail());
+      expect(find.text("yo'q yoki tasdiqlanmagan"), findsOneWidget);
+    });
+
+    testWidgets('the button stays locked until there is a reason and the very nickname', (tester) async {
+      final deletions = await open(tester, detail());
+      await openDialog(tester);
+      expect(find.textContaining("qaytarib bo'lmaydi"), findsOneWidget);
+      expect(find.textContaining("do'stlar"), findsWidgets);
+      expect(unlocked(tester), isFalse);
+
+      for (final (why, name) in [
+        (reason, ''),
+        (reason, 'umida_play'),
+        (reason, 'Umida_plays'),
+        (reason, '#7'),
+        ('', 'umida_plays'),
+        ('   ', 'umida_plays'),
+      ]) {
+        await fill(tester, why: why, name: name);
+        expect(unlocked(tester), isFalse, reason: '"$why", "$name"');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await settle(tester);
+        expect(find.byType(AlertDialog), findsOneWidget, reason: 'Enter is no way round it');
+      }
+      await fill(tester, why: reason, name: 'umida_plays');
+      expect(unlocked(tester), isTrue);
+
+      await tester.tap(find.text('Bekor qilish'));
+      await settle(tester);
+      expect(deletions, isEmpty);
+      expect(find.text('Akkaunt #7'), findsOneWidget);
+    });
+
+    testWidgets('an account with no nickname is confirmed by its number', (tester) async {
+      await open(tester, detail(nickname: null));
+      await openDialog(tester);
+      await fill(tester, why: reason, name: 'Umida');
+      expect(unlocked(tester), isFalse);
+      await fill(tester, why: reason, name: '7');
+      expect(unlocked(tester), isTrue);
+    });
+
+    testWidgets('pressed twice it is sent once, and the list comes back fresh', (tester) async {
+      final answer = Completer<http.Response>();
+      final deletions = await open(tester, detail(), onDelete: () => answer.future);
+      await openDialog(tester);
+      await fill(tester, why: reason, name: 'umida_plays');
+      final button = tester.getCenter(find.widgetWithText(FilledButton, confirm));
+      await tester.tapAt(button);
+      await tester.tapAt(button);
+      await settle(tester);
+
+      expect(deletions, hasLength(1));
+      // Still on its way: none of the account's actions can be pressed again.
+      expect(find.byType(AlertDialog), findsNothing);
+      for (final label in [ask, 'Bloklash']) {
+        expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, label)).onPressed, isNull);
+      }
+
+      answer.complete(http.Response('', 204));
+      await settle(tester);
+      expect(deletions, hasLength(1));
+      expect(jsonDecode(deletions.single.body), {'reason': reason});
+      expect(find.text('Akkaunt #7'), findsNothing);
+      expect(find.text("Akkaunt #7 o'chirildi"), findsOneWidget);
+      expect(find.text("O'CHIRILGAN"), findsOneWidget);
+      expect(find.text('umida_plays'), findsNothing);
+    });
+
+    testWidgets('a refusal is shown on the account it was about', (tester) async {
+      await open(tester, detail(),
+          onDelete: () async => json({'code': 'already_deleted', 'message': "Bu akkaunt allaqachon o'chirilgan"}, 409));
+      await openDialog(tester);
+      await fill(tester, why: reason, name: 'umida_plays');
+      await tester.tap(find.widgetWithText(FilledButton, confirm));
+      await settle(tester);
+
+      expect(find.text("Bu akkaunt allaqachon o'chirilgan"), findsOneWidget);
+      expect(find.text('Akkaunt #7'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, ask)).onPressed, isNotNull);
+    });
+
+    testWidgets('an administrator is not offered for deletion', (tester) async {
+      await open(tester, detail(admin: true));
+      expect(find.text("Taxallusni o'zgartirish"), findsOneWidget);
+      expect(find.text(ask), findsNothing);
     });
   });
 

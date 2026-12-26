@@ -72,6 +72,9 @@ class _AdminRootState extends State<AdminRoot> {
   UserDto? _me;
   int? _openUserId;
   int? _openTournamentId;
+
+  /// Said over the user list once, after the account it is about has closed.
+  String? _usersNotice;
   String? _notice;
   String? _bootError;
 
@@ -197,6 +200,7 @@ class _AdminRootState extends State<AdminRoot> {
     setState(() {
       _me = null;
       _openUserId = null;
+      _usersNotice = null;
       _tab = AdminTab.metrics;
       _notice = notice;
       _stage = AdminStage.login;
@@ -220,6 +224,7 @@ class _AdminRootState extends State<AdminRoot> {
   void _openUser(int userId) => setState(() {
         _tab = AdminTab.users;
         _openUserId = userId;
+        _usersNotice = null;
       });
 
   void _openTournament(int tournamentId) => setState(() {
@@ -229,6 +234,7 @@ class _AdminRootState extends State<AdminRoot> {
 
   void _selectTab(AdminTab tab) => setState(() {
         _tab = tab;
+        _usersNotice = null;
         if (tab != AdminTab.users) _openUserId = null;
         if (tab != AdminTab.tournaments) _openTournamentId = null;
       });
@@ -283,12 +289,21 @@ class _AdminRootState extends State<AdminRoot> {
   Widget _content() => switch (_tab) {
         AdminTab.metrics => AdminMetricsScreen(api: _api, onAuthFailure: _onAuthFailure),
         AdminTab.users => _openUserId == null
-            ? AdminUsersScreen(api: _api, onAuthFailure: _onAuthFailure, onOpenUser: _openUser)
+            ? AdminUsersScreen(
+                api: _api,
+                onAuthFailure: _onAuthFailure,
+                onOpenUser: _openUser,
+                notice: _usersNotice,
+              )
             : AdminUserDetailScreen(
                 api: _api,
                 userId: _openUserId!,
                 onAuthFailure: _onAuthFailure,
                 onBack: () => setState(() => _openUserId = null),
+                onDeleted: () => setState(() {
+                  _usersNotice = "Akkaunt #$_openUserId o'chirildi";
+                  _openUserId = null;
+                }),
               ),
         AdminTab.reports => AdminReportsScreen(api: _api, onAuthFailure: _onAuthFailure, onOpenUser: _openUser),
         AdminTab.tournaments => _openTournamentId == null

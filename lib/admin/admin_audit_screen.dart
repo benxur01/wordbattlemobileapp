@@ -49,7 +49,7 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> with AdminLoading {
       });
 
   Color _actionColor(String action) => switch (action) {
-        'user_ban' => WBColors.red,
+        'user_ban' || 'user_delete' => WBColors.red,
         'user_unban' => WBColors.green,
         _ => WBColors.amber,
       };

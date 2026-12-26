@@ -26,6 +26,8 @@ import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.socket.WebSocketSession;
 import uz.wordbattle.friend.FriendRequestEntity.Status;
 import uz.wordbattle.friend.FriendRequestRepository;
@@ -82,14 +84,45 @@ class AccountDeletionTest {
     @Autowired
     private SocketRegistry sockets;
 
+    @Autowired
+    private TransactionTemplate transactions;
+
+    /** Whose word an account goes on. Nothing about what is left of it may depend on that. */
+    private interface Request {
+        MockHttpServletRequestBuilder toDelete(long userId, String token) throws Exception;
+    }
+
+    private static final Request BY_THE_PLAYER =
+            (userId, token) -> delete("/api/users/me").header("Authorization", "Bearer " + token);
+
+    /** An administrator, answering somebody who asked for it by email. */
+    private final Request byAnAdministrator = (userId, token) -> {
+        String admin = login("Admin");
+        long adminId = userId(admin);
+        transactions.executeWithoutResult(status -> assertThat(users.grantAdmin(adminId)).isEqualTo(1));
+        return delete("/api/admin/users/" + userId)
+                .header("Authorization", "Bearer " + admin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"xat orqali so'rov\"}");
+    };
+
     @Test
     void deletingAnAccountTakesEverythingPersonalWithItAndLeavesAnAnonymousShell() throws Exception {
-        String leaving = login("Zarina");
+        everythingPersonalGoes("zarina", BY_THE_PLAYER);
+    }
+
+    @Test
+    void anAdministratorDeletingItTakesTheVerySameThings() throws Exception {
+        everythingPersonalGoes("shoira", byAnAdministrator);
+    }
+
+    private void everythingPersonalGoes(String name, Request request) throws Exception {
+        String leaving = login(name);
         String friend = login("Otabek");
         String stranger = login("Kamron");
-        claim(leaving, "zarina_gone");
-        claim(friend, "otabek_stays");
-        claim(stranger, "kamron_asks");
+        claim(leaving, name + "_gone");
+        claim(friend, name + "_stays");
+        claim(stranger, name + "_asks");
         setCity(leaving, "Toshkent");
 
         long leavingId = userId(leaving);
@@ -110,8 +143,7 @@ class AccountDeletionTest {
         awaitRatingHistory(leavingId);
         userWords.save(new UserWord(leavingId, "battle"));
 
-        mvc.perform(delete("/api/users/me").header("Authorization", "Bearer " + leaving))
-                .andExpect(status().isNoContent());
+        mvc.perform(request.toDelete(leavingId, leaving)).andExpect(status().isNoContent());
 
         // The token outlives the account, and must stop working all the same.
         // It is refused at the door rather than by the endpoint behind it: the
@@ -155,9 +187,18 @@ class AccountDeletionTest {
     /** The one personal thing only an account without a Google identity has. */
     @Test
     void deletingAPasswordAccountTakesThePasswordWithIt() throws Exception {
+        passwordAndEmailGo("parolli_gone", BY_THE_PLAYER);
+    }
+
+    @Test
+    void anAdministratorDeletingAPasswordAccountTakesThemToo() throws Exception {
+        passwordAndEmailGo("parolli_asked", byAnAdministrator);
+    }
+
+    private void passwordAndEmailGo(String nickname, Request request) throws Exception {
         String registered = mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nickname\":\"parolli_gone\",\"email\":\"parolli_gone@example.test\","
+                        .content("{\"nickname\":\"" + nickname + "\",\"email\":\"" + nickname + "@example.test\","
                                 + "\"password\":\"jasur07\",\"acceptedTerms\":true}"))
                 .andExpect(status().isOk())
                 .andReturn()
@@ -165,12 +206,18 @@ class AccountDeletionTest {
                 .getContentAsString();
         String leaving = mapper.readTree(registered).get("token").asText();
         long leavingId = userId(leaving);
-        assertThat(users.findById(leavingId).orElseThrow().getPasswordHash()).isNotNull();
+        User account = users.findById(leavingId).orElseThrow();
+        assertThat(account.getPasswordHash()).isNotNull();
+        account.setRecoveryEmail(nickname + "@example.test", Instant.now());
+        users.save(account);
 
-        mvc.perform(delete("/api/users/me").header("Authorization", "Bearer " + leaving))
-                .andExpect(status().isNoContent());
+        mvc.perform(request.toDelete(leavingId, leaving)).andExpect(status().isNoContent());
 
-        assertThat(users.findById(leavingId).orElseThrow().getPasswordHash()).isNull();
+        User shell = users.findById(leavingId).orElseThrow();
+        assertThat(shell.getPasswordHash()).isNull();
+        assertThat(shell.getRecoveryEmail()).isNull();
+        assertThat(shell.getRecoveryEmailVerifiedAt()).isNull();
+        assertThat(shell.getPendingRecoveryEmail()).isNull();
     }
 
     /**
@@ -182,17 +229,25 @@ class AccountDeletionTest {
      */
     @Test
     void deletingMidDuelSettlesTheDuelFirstAndThenErases() throws Exception {
-        String leaving = login("Shahzod");
+        theDuelIsSettledFirst("shahzod", BY_THE_PLAYER);
+    }
+
+    @Test
+    void anAdministratorDeletingMidDuelSettlesItFirstAsWell() throws Exception {
+        theDuelIsSettledFirst("davron", byAnAdministrator);
+    }
+
+    private void theDuelIsSettledFirst(String name, Request request) throws Exception {
+        String leaving = login(name);
         String opponent = login("Nigora");
-        claim(leaving, "shahzod_out");
-        claim(opponent, "nigora_wins");
+        claim(leaving, name + "_out");
+        claim(opponent, name + "_wins");
 
         long leavingId = userId(leaving);
         long opponentId = userId(opponent);
         assertThat(duels.start(leavingId, opponentId)).isNotNull();
 
-        mvc.perform(delete("/api/users/me").header("Authorization", "Bearer " + leaving))
-                .andExpect(status().isNoContent());
+        mvc.perform(request.toDelete(leavingId, leaving)).andExpect(status().isNoContent());
 
         // No polling: the deletion does not return until the result is written.
         assertThat(duels.isPlaying(opponentId)).isFalse();

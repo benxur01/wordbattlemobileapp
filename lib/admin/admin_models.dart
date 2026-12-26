@@ -102,6 +102,9 @@ class AdminUserDetail {
     required this.wordsLearned,
     required this.streakDays,
     required this.lastPlayedOn,
+    required this.recoveryEmail,
+    required this.googleSignIn,
+    required this.passwordSignIn,
   });
 
   factory AdminUserDetail.fromJson(Map<String, dynamic> json) => AdminUserDetail(
@@ -113,6 +116,9 @@ class AdminUserDetail {
         streakDays: (json['streakDays'] as num?)?.toInt() ?? 0,
         // A `LocalDate`, so "2026-08-11" rather than an instant.
         lastPlayedOn: DateTime.tryParse(json['lastPlayedOn'] as String? ?? ''),
+        recoveryEmail: json['recoveryEmail'] as String?,
+        googleSignIn: json['googleSignIn'] as bool? ?? false,
+        passwordSignIn: json['passwordSignIn'] as bool? ?? false,
       );
 
   final AdminUserRow user;
@@ -122,6 +128,13 @@ class AdminUserDetail {
   final int wordsLearned;
   final int streakDays;
   final DateTime? lastPlayedOn;
+
+  /// The address the player has proven to be theirs, to hold against the one a
+  /// letter came from. Null when there is none, or only an unproven one, which
+  /// the server keeps to itself.
+  final String? recoveryEmail;
+  final bool googleSignIn;
+  final bool passwordSignIn;
 }
 
 class AdminMatchRow {
@@ -214,6 +227,7 @@ class AdminAuditEntry {
         'user_ban' => 'Bloklandi',
         'user_unban' => 'Blok olindi',
         'user_nickname' => "Taxallus o'zgardi",
+        'user_delete' => "Akkaunt o'chirildi",
         'tournament_create' => 'Turnir yaratildi',
         'tournament_invite' => 'Turnirga taklif qilindi',
         'tournament_remove' => 'Turnirdan chiqarildi',
