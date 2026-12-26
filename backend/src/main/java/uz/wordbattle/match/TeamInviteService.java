@@ -86,7 +86,7 @@ public class TeamInviteService {
             sockets.sendError(fromUserId, "opponent_teamed", "Bu o'yinchida allaqachon jamoa bor");
             return;
         }
-        if (!sockets.isConnected(toUserId)) {
+        if (!sockets.isPresent(toUserId)) {
             sockets.sendError(fromUserId, "opponent_offline", "Raqib oflayn");
             return;
         }

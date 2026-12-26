@@ -53,10 +53,12 @@ public class AdminTournamentController {
     public record CreateRequest(
             @NotBlank(message = "Turnir nomini kiriting") @Size(max = 64) String name, int size, String format) {}
 
-    public record InviteRequest(Long userId) {}
+    public record InviteRequest(@NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long userId) {}
 
     /** {@code userId} is the team's primary member and {@code partnerUserId} the teammate — see {@code TournamentService#inviteTeam}. */
-    public record InviteTeamRequest(Long userId, Long partnerUserId) {}
+    public record InviteTeamRequest(
+            @NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long userId,
+            @NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long partnerUserId) {}
 
     /** {@code userId} is whoever holds the seat — in a team's, either of the two. */
     public record RemoveRequest(@NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long userId) {}
@@ -139,14 +141,18 @@ public class AdminTournamentController {
 
     @PostMapping("/{id}/invite")
     public void invite(
-            @CurrentUser AuthPrincipal principal, @PathVariable("id") long id, @RequestBody InviteRequest request) {
+            @CurrentUser AuthPrincipal principal,
+            @PathVariable("id") long id,
+            @Valid @RequestBody InviteRequest request) {
         tournaments.invite(principal.userId(), id, request.userId());
     }
 
     /** The same for a {@code team} tournament, whose seats take two — and where an admin may pair any two players. */
     @PostMapping("/{id}/invite-team")
     public void inviteTeam(
-            @CurrentUser AuthPrincipal principal, @PathVariable("id") long id, @RequestBody InviteTeamRequest request) {
+            @CurrentUser AuthPrincipal principal,
+            @PathVariable("id") long id,
+            @Valid @RequestBody InviteTeamRequest request) {
         tournaments.inviteTeam(principal.userId(), id, request.userId(), request.partnerUserId());
     }
 

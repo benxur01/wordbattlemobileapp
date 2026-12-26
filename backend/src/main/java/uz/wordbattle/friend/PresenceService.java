@@ -1,5 +1,7 @@
 package uz.wordbattle.friend;
 
+import java.time.Instant;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
@@ -36,9 +38,14 @@ public class PresenceService {
      * {@code AccountDeletionService.SessionEnder} makes for the user package.
      */
     public interface ConnectedPlayers {
-        boolean isConnected(Long userId);
+        /** Connected, and heard from lately: an open socket alone may belong to a phone that is asleep. */
+        boolean isPresent(Long userId);
 
+        /** How many players {@link #isPresent} holds for. */
         int connectedCount();
+
+        /** When the player's connection last said anything. Empty when they have none. */
+        Optional<Instant> lastHeardFrom(Long userId);
     }
 
     private final ConnectedPlayers connected;
@@ -68,7 +75,15 @@ public class PresenceService {
     }
 
     public boolean isOnline(Long userId) {
-        return connected.isConnected(userId);
+        return connected.isPresent(userId);
+    }
+
+    /**
+     * When this player was last there, for somebody whose connection is still
+     * open: what is on record for them is only when it was made.
+     */
+    public Optional<Instant> lastHeardFrom(Long userId) {
+        return connected.lastHeardFrom(userId);
     }
 
     public boolean isInBattle(Long userId) {

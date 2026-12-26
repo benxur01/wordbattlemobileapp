@@ -9,6 +9,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,20 @@ public final class OnlinePlayers {
                         match.getPlayerTwoPartnerUserId())
                 .filter(Objects::nonNull)
                 .forEach(this::connect);
+    }
+
+    /** The connection stays, and what the player last said on it was then: now, for one who has just said something. */
+    public void heardFrom(long userId, Instant at) {
+        sockets.heardFrom(userId, at);
+    }
+
+    /** The app is out of sight, still pinging, and said so for the first time then. */
+    public void putAside(long userId, Instant since) {
+        sockets.setAway(userId, true, since);
+    }
+
+    public void bringBack(long userId) {
+        sockets.setAway(userId, false, Instant.now());
     }
 
     public void disconnect(long userId) {

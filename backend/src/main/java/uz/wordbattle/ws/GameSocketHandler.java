@@ -203,13 +203,15 @@ public class GameSocketHandler extends TextWebSocketHandler {
     protected void handleTextMessage(@NonNull WebSocketSession session, @NonNull TextMessage message) {
         Long userId = userIdOf(session);
         if (userId == null) return;
-        session.getAttributes().put(HEARD_AT, Instant.now());
+        Instant now = Instant.now();
+        session.getAttributes().put(HEARD_AT, now);
 
         // A device that has been replaced is still connected for the moment it
         // takes to be told so, and no longer speaks for the player. Leaving the
         // board on it, for one, is a forfeit — of the duel they have just gone
         // on with on the other device.
         if (!sockets.isCurrent(userId, session)) return;
+        sockets.heardFrom(userId, now);
 
         if (!rateLimiter.allow(userId)) {
             sockets.sendError(userId, "too_many_frames", "Juda ko'p so'rov — biroz kuting");
@@ -229,7 +231,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
         if (!"ping".equals(type)) log.debug("Frame from {}: {}", userId, type);
         try {
             switch (type) {
-                case "ping" -> sockets.send(userId, "pong", Map.of());
+                case "ping" -> {
+                    sockets.setAway(userId, flag(envelope, "away"), now);
+                    sockets.send(userId, "pong", Map.of());
+                }
                 case "queue.join" -> matchmaking.join(userId);
                 case "queue.leave" -> matchmaking.leave(userId);
                 case "queue.bot" -> matchmaking.joinAgainstBot(
@@ -358,6 +363,11 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
     private String text(Envelope envelope, String field) {
         return envelope.payload() == null ? null : envelope.payload().path(field).asText(null);
+    }
+
+    /** False when it is not there, which is what an app that does not know of the field sends. */
+    private boolean flag(Envelope envelope, String field) {
+        return envelope.payload() != null && envelope.payload().path(field).asBoolean();
     }
 
     private long longValue(Envelope envelope, String field) {

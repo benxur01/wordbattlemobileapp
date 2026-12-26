@@ -84,10 +84,12 @@ public class TournamentController {
      */
     public record CreateRequest(String name, int size, String visibility, String format) {}
 
-    public record InviteRequest(Long userId) {}
+    public record InviteRequest(@NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long userId) {}
 
     /** {@code userId} is the team's primary member and {@code partnerUserId} the teammate — see {@code TournamentService#inviteTeamByUser}. */
-    public record InviteTeamRequest(Long userId, Long partnerUserId) {}
+    public record InviteTeamRequest(
+            @NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long userId,
+            @NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long partnerUserId) {}
 
     /** {@code userId} is whoever holds the seat — in a team's, either of the two. */
     public record RemoveRequest(@NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long userId) {}
@@ -111,7 +113,10 @@ public class TournamentController {
 
     /** Restricted to the organizer's own friends — see {@code TournamentService#inviteByUser}. */
     @PostMapping("/{id}/invite")
-    public void invite(@CurrentUser AuthPrincipal principal, @PathVariable("id") long id, @RequestBody InviteRequest request) {
+    public void invite(
+            @CurrentUser AuthPrincipal principal,
+            @PathVariable("id") long id,
+            @Valid @RequestBody InviteRequest request) {
         tournaments.inviteByUser(principal.userId(), id, request.userId());
     }
 
@@ -120,7 +125,7 @@ public class TournamentController {
     public void inviteTeam(
             @CurrentUser AuthPrincipal principal,
             @PathVariable("id") long id,
-            @RequestBody InviteTeamRequest request) {
+            @Valid @RequestBody InviteTeamRequest request) {
         tournaments.inviteTeamByUser(principal.userId(), id, request.userId(), request.partnerUserId());
     }
 

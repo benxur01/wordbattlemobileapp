@@ -59,6 +59,7 @@ class FrameRateLimiterTest {
                 new AppProperties.Rating(Duration.ofHours(24), 3),
                 new AppProperties.Cors(List.of()),
                 new AppProperties.Limits(framesPerSecond, burst, 64),
+                new AppProperties.Presence(Duration.ofSeconds(65), Duration.ofSeconds(10)),
                 new AppProperties.Auth(10, 20),
                 new AppProperties.Admin(""),
                 new AppProperties.Tournament(

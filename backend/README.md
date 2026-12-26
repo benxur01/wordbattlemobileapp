@@ -1,7 +1,7 @@
 # Word Battle — backend
 
 Realtime 1v1 English word-chain server for the Word Battle app.
-Java 25 · Spring Boot 3.5 · PostgreSQL · WebSocket · Glicko-2.
+Java 21 · Spring Boot 3.5 · PostgreSQL · WebSocket · Glicko-2.
 
 Every rule that decides a duel lives here: the turn timer, word validation,
 who won and what it did to the ratings. The app only renders what the server
@@ -112,7 +112,12 @@ O'yin qoidalari `application.yml` dagi `wordbattle.duel` va
   sig'ishi va dushanba 08:00 da ochiladigan keyingisini to'sib qo'ymasligi
   kerak;
 - `wordbattle.rating.rated-duels-per-pair-per-day` (`3`) — bir juftlikning bir
-  kunda nechta jangi reytingga ta'sir qilishi.
+  kunda nechta jangi reytingga ta'sir qilishi;
+- `wordbattle.presence.silence-limit` (`PT65S`) — ulanishi ochiq, lekin shuncha
+  vaqt jim turgan o'yinchi onlayn hisoblanmaydi (ilova har 25 soniyada `ping`
+  yuboradi, shuning uchun 50 soniyadan kam qilmang). Ulanish yopilmaydi;
+- `wordbattle.presence.away-grace` (`PT10S`) — ilova ekrandan shuncha vaqtgacha
+  ketgan bo'lsa ham turnir jangi boshlanaveradi.
 
 ---
 
@@ -198,7 +203,7 @@ Barchasi `/api` ostida. `*` — token talab qilinmaydi.
 | GET | `/users/me/profile` | statistika, 30 kunlik reyting grafigi, 8 ta nishon |
 | GET | `/users/{id}/profile` | boshqa o'yinchi profili |
 | GET | `/users/search?q=` | taxallus bo'yicha qidiruv (blok bor o'yinchilar ko'rinmaydi) |
-| DELETE | `/users/me` | akkauntni o'chirish — `204`, token shu zahoti o'lik |
+| DELETE | `/users/me` | akkauntni o'chirish — `204`, token shu zahoti o'lik. Baza band bo'lib, qayta urinishlar ham o'tmasa — `503 try_again`, akkaunt butunligicha qoladi (do'stlik so'rovlarida ham shu kod) |
 | POST | `/users/{id}/block` | bloklash — `204`; do'stlik va kutayotgan do'stlik so'rovlari (ikkala tomonga) o'chadi; qayta bloklash hech narsani o'zgartirmaydi; o'zini — `400 self_block` |
 | DELETE | `/users/{id}/block` | blokni olish — `204` (tugagan do'stlik qaytmaydi) |
 | GET | `/users/me/blocks` | o'zi bloklaganlar: `[{user, blockedAt}]`, eng yangisi birinchi |
@@ -264,7 +269,9 @@ bazada yonma-yon ishlasa, yangisi eskisining jonli jangini ham qaytarib yuborard
 **Kelmagan o'yinchi.** Jang faqat hamma (2 yoki 4 kishi) onlayn va bo'sh bo'lsa
 boshlanadi. Aks holda "Boshlash"ni bosgan o'yinchiga kim yo'qligi va jang
 qachongacha kutishi aytiladi (`opponent_offline`), kelgani esa jang qatoriga
-yoziladi. Har bir jangning muddati bor (`ready_deadline`: 24 soat, Global
+yoziladi. Cho'ntakdagi uxlagan telefon onlayn emas: 65 soniya jim turgan ulanish
+ham, `ping` ida 10 soniyadan beri orqa fonda ekanini aytayotgan ilova ham
+(`wordbattle.presence`). Har bir jangning muddati bor (`ready_deadline`: 24 soat, Global
 turnirda 45 daqiqa). U o'tgach `TournamentSweep` (har 30 soniyada, startdan 15
 soniya keyin ham) jangni o'yinsiz hal qiladi: ko'proq a'zosi kelgan tomon keyingi
 bosqichga chiqadi; teng bo'lsa — reytingi yuqorisi (2v2 da yig'indisi), so'ng
@@ -273,7 +280,9 @@ seed'i oldingisi. Reyting, statistika, streak va tarix o'zgarmaydi, jang
 kutiladi. Akkaunti o'chirilgan yoki bloklangan o'yinchi kutilmaydi: ochiq
 turnirda joyi bo'shaydi, boshlanganida raqibi darhol o'tadi. Ikkala tomon ham
 yo'q bo'lsa ham bracket oxirigacha boradi — finalda hech kim qolmasa, turnir
-g'olibsiz tugaydi.
+g'olibsiz tugaydi. Hali boshlanmagan yopiq (`PRIVATE`) do'stlar turnirini esa
+faqat tashkilotchisi boshlay oladi: uning akkaunti o'chirilsa yoki bloklansa,
+turnir bekor qilinadi (`tournament.cancelled`), boshlangani davom etadi.
 
 Har bir turnir tashqariga `https://<WB_LINK_HOST>/t/<id>` ko'rinishidagi
 havola sifatida ulashilishi mumkin (native share sheet, `organize_tournament_manage_screen.dart`
@@ -378,7 +387,7 @@ Ulanish: `ws://host/ws?token=<jwt>`. Har bir kadr —
 | `team_duel.forfeit` | — | 2v2 jangdan chiqadi (jamoasi mag'lub bo'ladi) |
 | `team_duel.chat` | `{text}` | qolgan uch ishtirokchiga matn yuboradi (jang davomida, saqlanmaydi; odobsiz so'z — `duel.chat` dagidek) |
 | `team_duel.reaction` | `{emoji}` | `duel.reaction` bilan bir xil emoji ro'yxati, qolgan uch ishtirokchiga |
-| `ping` | — | `pong` qaytadi |
+| `ping` | `{away?}` | `pong` qaytadi. `away: true` — ilova hozir ekranda emas (orqa fonda yoki ekran o'chiq); bo'lmasa — ekranda. Faqat turnir jangini boshlashda hisobga olinadi |
 
 ### Server → mijoz
 
@@ -401,7 +410,7 @@ Ulanish: `ws://host/ws?token=<jwt>`. Har bir kadr —
 | `tournament.match_walkover` | `match, winnerUserId?, advanced, reason(no_show/rating/unavailable), message` — jang o'yinsiz hal bo'ldi; o'sha paytda oflayn bo'lgan o'yinchiga keyingi ulanishida |
 | `tournament.removed` | `tournamentId, name, message` — hali boshlanmagan turnirdagi joy endi bu o'yinchiniki emas |
 | `tournament.bracket_update` | `tournamentId` — bracket o'zgardi, ochiq bo'lsa mijoz `GET /tournaments/{id}` bilan qayta yuklaydi |
-| `tournament.cancelled` | `tournamentId, name` — turnir bekor qilindi (tashkilotchi yoki admin tomonidan); barcha taklif qilinganlarga va, o'zi o'ynamasa ham, tashkilotchiga — har biriga bir marta |
+| `tournament.cancelled` | `tournamentId, name` — turnir bekor qilindi (tashkilotchi yoki admin tomonidan, yoki yopiq turnirning tashkilotchisi akkauntsiz qolgani uchun); barcha taklif qilinganlarga va, o'zi o'ynamasa ham, tashkilotchiga — har biriga bir marta |
 | `team_invite.sent` / `team_invite.incoming` / `team_invite.declined` / `team_invite.expired` | `inviteId`, `from`/`to`, `expiresInSeconds` |
 | `team.formed` | `teamId, partner` — ikkala a'zoga ham, taklif qabul qilinganda |
 | `team.disbanded` | `teamId, reason` (`cancelled`/`disconnected`/`stale`) — jamoa tarqatilganda, boshqa a'zoga |

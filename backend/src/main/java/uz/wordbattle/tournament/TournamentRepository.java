@@ -69,4 +69,27 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, Lo
     @Query("select t.id from TournamentEntity t where t.kind = uz.wordbattle.tournament.TournamentEntity.Kind.GLOBAL "
             + "and t.status = uz.wordbattle.tournament.TournamentEntity.Status.OPEN order by t.id")
     List<Long> findOpenGlobalIds();
+
+    /** Brackets among friends that this player has yet to start, and that nobody but them can. */
+    @Query("""
+            select t.id from TournamentEntity t
+            where t.status = uz.wordbattle.tournament.TournamentEntity.Status.OPEN
+              and t.kind = uz.wordbattle.tournament.TournamentEntity.Kind.FRIEND
+              and t.visibility = uz.wordbattle.tournament.TournamentEntity.Visibility.PRIVATE
+              and t.createdByAdminId = :organizerId
+            order by t.id
+            """)
+    List<Long> findWaitingOnOrganizer(@Param("organizerId") Long organizerId);
+
+    /** The same, for every organizer whose account has been deleted or banned. */
+    @Query("""
+            select t.id from TournamentEntity t, User u
+            where t.status = uz.wordbattle.tournament.TournamentEntity.Status.OPEN
+              and t.kind = uz.wordbattle.tournament.TournamentEntity.Kind.FRIEND
+              and t.visibility = uz.wordbattle.tournament.TournamentEntity.Visibility.PRIVATE
+              and u.id = t.createdByAdminId
+              and (u.deletedAt is not null or u.bannedAt is not null)
+            order by t.id
+            """)
+    List<Long> findWaitingOnDepartedOrganizer();
 }

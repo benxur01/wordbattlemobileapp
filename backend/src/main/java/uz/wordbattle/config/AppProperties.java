@@ -42,6 +42,7 @@ public record AppProperties(
         @DefaultValue Rating rating,
         @DefaultValue Cors cors,
         @DefaultValue Limits limits,
+        @DefaultValue Presence presence,
         @DefaultValue Auth auth,
         @DefaultValue Admin admin,
         @DefaultValue Tournament tournament,
@@ -132,6 +133,27 @@ public record AppProperties(
             @DefaultValue("20") int socketFramesPerSecond,
             @DefaultValue("40") int socketFrameBurst,
             @DefaultValue("64") int maxWordLength) {}
+
+    /**
+     * When an open connection stops meaning that somebody is there. Nothing is
+     * closed or taken from the player over either of these: the next frame from
+     * them undoes it.
+     */
+    public record Presence(
+            /**
+             * How long a connection may say nothing before its player no longer
+             * counts as online. The app sends a {@code ping} every 25 seconds
+             * for as long as it runs, so this is two of them missed and a little
+             * more: a phone that is asleep, or has left the network without a
+             * word.
+             */
+            @DefaultValue("PT65S") Duration silenceLimit,
+            /**
+             * How long a player may have the app out of sight and still be put
+             * in a tournament match. Long enough for a glance at a message, and
+             * shorter than the turn they would come back to.
+             */
+            @DefaultValue("PT10S") Duration awayGrace) {}
 
     /**
      * How hard one address may try the two password routes. The pre-auth twin

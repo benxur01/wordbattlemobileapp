@@ -1148,9 +1148,10 @@ public class TournamentService {
      * {@code TEAM} bracket any of the four may press it, and it starts the one
      * 2v2 duel for all of them.
      *
-     * <p>But only with every one of them there. A duel begun against a phone
-     * that is switched off is one its owner loses, rating included, without
-     * having known of it. Somebody who presses this and finds the others missing
+     * <p>But only with every one of them there, and not merely connected: a
+     * phone asleep in a pocket is that too, see {@link SocketRegistry#isAtHand}.
+     * A duel begun against one is a duel its owner loses, rating included,
+     * without having known of it. Somebody who presses this and finds the others missing
      * has come for the match all the same, and that is written down: it is what
      * decides who goes on if the others never do — see {@link #settleOverdue}.
      * Pressing it after the deadline still starts the match, for as long as
@@ -1184,7 +1185,7 @@ public class TournamentService {
             return;
         }
 
-        List<Long> offline = membersOf(match).stream().filter(id -> !sockets.isConnected(id)).toList();
+        List<Long> offline = membersOf(match).stream().filter(id -> !sockets.isAtHand(id)).toList();
         List<Long> playing = membersOf(match).stream().filter(live::isBusy).toList();
         if (!offline.isEmpty()) {
             cameInVain(match, userId, "opponent_offline", namesOf(offline, players) + " hozir onlayn emas.");
@@ -1387,14 +1388,25 @@ public class TournamentService {
         return matches.findTournamentsToSettle(Instant.now());
     }
 
-    /** The same for the brackets still collecting players, where it is a seat that is held by nobody. */
+    /**
+     * The same for the brackets still collecting players, where it is a seat
+     * that is held by nobody, or the organizer who would have to start it.
+     */
     public List<Long> bracketsWithDepartedSeats() {
-        return participants.findOpenTournamentsWithDepartedSeats();
+        return Stream.concat(
+                        participants.findOpenTournamentsWithDepartedSeats().stream(),
+                        tournaments.findWaitingOnDepartedOrganizer().stream())
+                .distinct()
+                .toList();
     }
 
-    /** Every bracket this player has a seat in that is still going on. */
+    /** Every bracket still going on that this player has a seat in, or that waits for them to start it. */
     public List<Long> activeBracketsOf(long userId) {
-        return participants.findActiveTournamentsOf(userId);
+        return Stream.concat(
+                        participants.findActiveTournamentsOf(userId).stream(),
+                        tournaments.findWaitingOnOrganizer(userId).stream())
+                .distinct()
+                .toList();
     }
 
     /**
@@ -1412,7 +1424,9 @@ public class TournamentService {
      * other side goes on at once, deadline or no deadline.
      *
      * <p>And before the bracket has started, a seat held for such an account is
-     * given up — see {@link #releaseDepartedSeats}.
+     * given up — see {@link #releaseDepartedSeats} — or, when it is the account
+     * the whole bracket waits for, the bracket is called off: see {@link
+     * #isOrphaned}.
      *
      * <p>Everything is read again under this bracket's {@link #lock}, whatever
      * the caller had seen to make it ask. A player can press "Boshlash" in the
@@ -1424,7 +1438,12 @@ public class TournamentService {
     public void settleOverdue(long tournamentId) {
         TournamentEntity tournament = lock(tournamentId);
         if (tournament.getStatus() == TournamentEntity.Status.OPEN) {
-            releaseDepartedSeats(tournament);
+            if (isOrphaned(tournament)) {
+                cancelInternal(tournament);
+                log.info("Tournament {} cancelled: its organizer is gone", tournamentId);
+            } else {
+                releaseDepartedSeats(tournament);
+            }
             return;
         }
         if (tournament.getStatus() != TournamentEntity.Status.IN_PROGRESS) return;
@@ -1445,6 +1464,18 @@ public class TournamentService {
             settled = true;
         }
         if (settled) broadcastBracketUpdate(tournamentId);
+    }
+
+    /**
+     * Whether an unstarted bracket has lost the only person who could start it.
+     * That is a private one among friends: nobody else can invite anybody into
+     * it or begin it. A public one fills up and starts without its organizer,
+     * and any admin can run another admin's.
+     */
+    private boolean isOrphaned(TournamentEntity tournament) {
+        return tournament.getKind() == TournamentEntity.Kind.FRIEND
+                && tournament.getVisibility() == TournamentEntity.Visibility.PRIVATE
+                && isGone(users.findById(tournament.getCreatedByAdminId()).orElse(null));
     }
 
     /**

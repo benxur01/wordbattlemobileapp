@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -24,8 +25,12 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import uz.wordbattle.config.AppProperties;
 
 /**
  * Whose socket is whose, and what one that has stopped reading costs everybody
@@ -36,7 +41,7 @@ class SocketRegistryTest {
     private static final long PLAYER = 7;
 
     private final ObjectMapper mapper = new ObjectMapper();
-    private final SocketRegistry registry = new SocketRegistry(mapper);
+    private final SocketRegistry registry = new SocketRegistry(mapper, defaults());
 
     /**
      * The phone of whoever is being played against has locked itself with the
@@ -220,6 +225,11 @@ class SocketRegistryTest {
         assertThat(registry.isConnected(PLAYER)).isFalse();
         assertThat(registry.isConnected(PLAYER + 1)).isTrue();
         assertThat(registry.connectedCount()).isEqualTo(1);
+    }
+
+    private static AppProperties defaults() {
+        return new Binder(ConfigurationPropertySources.from(new MapPropertySource("none", Map.of())))
+                .bindOrCreate("wordbattle", AppProperties.class);
     }
 
     private static WebSocketSession openSession() {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -384,6 +386,52 @@ class AccountDeletionTest {
         // it had to erase everything over again rather than carry on from the
         // middle of the first.
         assertThat(userWords.countByUserId(leavingId)).isZero();
+    }
+
+    /**
+     * The other way of losing: the erasing touches eight tables, and a block or
+     * a settlement going through the same rows in another order can leave each
+     * waiting for the other until the database gives one of them up.
+     */
+    @Test
+    void aDeletionTheDatabaseGivesUpInADeadlockIsDoneAgainToo() throws Exception {
+        String leaving = login("Sevara");
+        claim(leaving, "sevara_lock");
+        long leavingId = userId(leaving);
+        userWords.save(new UserWord(leavingId, "battle"));
+        AtomicBoolean firstWrite = new AtomicBoolean(true);
+        willAnswer(invocation -> {
+            if (firstWrite.getAndSet(false)) throw new CannotAcquireLockException("deadlock detected");
+            return users.save(invocation.<User>getArgument(0));
+        }).given(users).saveAndFlush(any(User.class));
+
+        mvc.perform(delete("/api/users/me").header("Authorization", "Bearer " + leaving))
+                .andExpect(status().isNoContent());
+
+        assertThat(users.findById(leavingId).orElseThrow().isDeleted()).isTrue();
+        assertThat(userWords.countByUserId(leavingId)).isZero();
+    }
+
+    /** All or nothing: an account that could not be erased is whole, and its player is told to try again. */
+    @Test
+    void aDeletionTheDatabaseKeepsRefusingLeavesTheAccountAsItWas() throws Exception {
+        String staying = login("Munisa");
+        claim(staying, "munisa_lock");
+        long stayingId = userId(staying);
+        userWords.save(new UserWord(stayingId, "battle"));
+        willThrow(new CannotAcquireLockException("deadlock detected"))
+                .given(users)
+                .saveAndFlush(any(User.class));
+
+        mvc.perform(delete("/api/users/me").header("Authorization", "Bearer " + staying))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("try_again"))
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        User account = users.findById(stayingId).orElseThrow();
+        assertThat(account.isDeleted()).isFalse();
+        assertThat(account.getNickname()).isEqualTo("munisa_lock");
+        assertThat(userWords.countByUserId(stayingId)).isEqualTo(1);
     }
 
     // --------------------------------------------------------------- helpers

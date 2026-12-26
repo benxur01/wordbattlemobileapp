@@ -11,14 +11,22 @@ import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import uz.wordbattle.common.ApiException;
+import uz.wordbattle.common.RetriedTransactions;
 import uz.wordbattle.friend.FriendRequestEntity.Status;
 import uz.wordbattle.moderation.BlockService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
 import uz.wordbattle.user.UserService;
 
+/**
+ * Friends, and the requests that make them.
+ *
+ * <p>Every change here writes two players' rows, and the other of the two — or a
+ * block, or an account being deleted — may be going through the same ones from
+ * the opposite end. So each is a transaction that is made again when the
+ * database gives it up: see {@link RetriedTransactions}.
+ */
 @Service
 public class FriendService {
 
@@ -27,18 +35,21 @@ public class FriendService {
     private final UserService users;
     private final PresenceService presence;
     private final BlockService blocks;
+    private final RetriedTransactions transactions;
 
     public FriendService(
             FriendshipRepository friendships,
             FriendRequestRepository requests,
             UserService users,
             PresenceService presence,
-            BlockService blocks) {
+            BlockService blocks,
+            RetriedTransactions transactions) {
         this.friendships = friendships;
         this.requests = requests;
         this.users = users;
         this.presence = presence;
         this.blocks = blocks;
+        this.transactions = transactions;
     }
 
     /** One query for every friend, not one query per friend. */
@@ -48,7 +59,7 @@ public class FriendService {
                         UserDto.of(friend),
                         presence.isOnline(friend.getId()),
                         presence.isInBattle(friend.getId()),
-                        friend.getLastSeenAt()))
+                        presence.lastHeardFrom(friend.getId()).orElse(friend.getLastSeenAt())))
                 // Online first, then by rating — the list the design shows as
                 // "ONLAYN · 3" followed by "OFLAYN".
                 .sorted(Comparator.comparing(FriendDto::online).reversed()
@@ -101,8 +112,12 @@ public class FriendService {
         return requests.countByToUserIdAndStatus(userId, Status.PENDING);
     }
 
-    @Transactional
     public FriendRequestEntity sendRequest(Long fromUserId, Long toUserId) {
+        return transactions.call(
+                "Friend request from " + fromUserId + " to " + toUserId, () -> requestOnce(fromUserId, toUserId));
+    }
+
+    private FriendRequestEntity requestOnce(Long fromUserId, Long toUserId) {
         if (toUserId == null) {
             throw ApiException.badRequest("user_id_required", "Foydalanuvchi ko'rsatilmagan");
         }
@@ -124,7 +139,7 @@ public class FriendService {
         // If they already asked us, accept instead of creating a mirror request.
         var reverse = requests.findByFromUserIdAndToUserIdAndStatus(toUserId, fromUserId, Status.PENDING);
         if (reverse.isPresent()) {
-            accept(fromUserId, reverse.get().getId());
+            acceptOnce(fromUserId, reverse.get().getId());
             return reverse.get();
         }
         var existing = requests.findByFromUserIdAndToUserIdAndStatus(fromUserId, toUserId, Status.PENDING);
@@ -151,8 +166,11 @@ public class FriendService {
         }
     }
 
-    @Transactional
     public void accept(Long userId, Long requestId) {
+        transactions.run("Accepting friend request " + requestId, () -> acceptOnce(userId, requestId));
+    }
+
+    private void acceptOnce(Long userId, Long requestId) {
         FriendRequestEntity request = requireOwnedRequest(userId, requestId);
         // Settled before the friendship is written, deliberately: this is the
         // step the two racing calls compete over, and losing it here means the
@@ -176,9 +194,10 @@ public class FriendService {
         }
     }
 
-    @Transactional
     public void decline(Long userId, Long requestId) {
-        resolve(requireOwnedRequest(userId, requestId), Status.DECLINED);
+        transactions.run(
+                "Declining friend request " + requestId,
+                () -> resolve(requireOwnedRequest(userId, requestId), Status.DECLINED));
     }
 
     /**
@@ -206,10 +225,11 @@ public class FriendService {
         }
     }
 
-    @Transactional
     public void remove(Long userId, Long friendId) {
-        friendships.deleteByUserIdAndFriendId(userId, friendId);
-        friendships.deleteByUserIdAndFriendId(friendId, userId);
+        transactions.run("Unfriending " + userId + " and " + friendId, () -> {
+            friendships.deleteByUserIdAndFriendId(userId, friendId);
+            friendships.deleteByUserIdAndFriendId(friendId, userId);
+        });
     }
 
     /**

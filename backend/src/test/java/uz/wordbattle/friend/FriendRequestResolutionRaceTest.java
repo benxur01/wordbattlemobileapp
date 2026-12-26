@@ -2,7 +2,9 @@ package uz.wordbattle.friend;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -10,10 +12,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -132,6 +136,58 @@ class FriendRequestResolutionRaceTest {
         // Rolled back whole: a request marked answered with no friendship to
         // show for it would be a request nobody could ever answer again.
         assertThat(requests.findById(requestId).orElseThrow().getStatus()).isEqualTo(Status.PENDING);
+    }
+
+    /**
+     * Two friends pressing "remove" on each other go through the same two rows
+     * from opposite ends, and an accept meets a block the same way. The database
+     * gives one of the two up, whose call has to be made again rather than
+     * answered with a 500.
+     */
+    @Test
+    void anAcceptTheDatabaseGivesUpInADeadlockIsDoneAgain() throws Exception {
+        String sender = login("Oydin");
+        String target = login("Farrux");
+        claim(sender, "oydin_asks");
+        claim(target, "farrux_taps");
+        long senderId = userId(sender);
+        long targetId = userId(target);
+        long requestId = request(sender, targetId);
+        AtomicBoolean firstEdge = new AtomicBoolean(true);
+        willAnswer(invocation -> {
+            if (firstEdge.getAndSet(false)) throw new CannotAcquireLockException("deadlock detected");
+            return friendships.save(invocation.<Friendship>getArgument(0));
+        }).given(friendships).saveAndFlush(any(Friendship.class));
+
+        mvc.perform(post("/api/friends/requests/" + requestId + "/accept")
+                        .header("Authorization", "Bearer " + target))
+                .andExpect(status().isOk());
+
+        assertThat(requests.findById(requestId).orElseThrow().getStatus()).isEqualTo(Status.ACCEPTED);
+        assertThat(friendships.existsByUserIdAndFriendId(senderId, targetId)).isTrue();
+        assertThat(friendships.existsByUserIdAndFriendId(targetId, senderId)).isTrue();
+    }
+
+    @Test
+    void soIsARemoval() throws Exception {
+        String one = login("Hulkar");
+        String two = login("Sherzod");
+        long oneId = userId(one);
+        long twoId = userId(two);
+        friendships.save(new Friendship(oneId, twoId));
+        friendships.save(new Friendship(twoId, oneId));
+        AtomicBoolean firstDelete = new AtomicBoolean(true);
+        willAnswer(invocation -> {
+            if (firstDelete.getAndSet(false)) throw new CannotAcquireLockException("deadlock detected");
+            friendships.deleteAll(friendships.findByUserId(invocation.getArgument(0)));
+            return null;
+        }).given(friendships).deleteByUserIdAndFriendId(any(), any());
+
+        mvc.perform(delete("/api/friends/" + twoId).header("Authorization", "Bearer " + one))
+                .andExpect(status().isOk());
+
+        assertThat(friendships.findByUserId(oneId)).isEmpty();
+        assertThat(friendships.findByUserId(twoId)).isEmpty();
     }
 
     // --------------------------------------------------------------- helpers

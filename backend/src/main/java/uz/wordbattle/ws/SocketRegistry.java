@@ -2,7 +2,9 @@ package uz.wordbattle.ws;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.friend.PresenceService;
 
 /**
@@ -37,9 +40,11 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
 
     private final Map<Long, PlayerSocket> sessions = new ConcurrentHashMap<>();
     private final ObjectMapper mapper;
+    private final AppProperties.Presence presence;
 
-    public SocketRegistry(ObjectMapper mapper) {
+    public SocketRegistry(ObjectMapper mapper, AppProperties props) {
         this.mapper = mapper;
+        this.presence = props.presence();
     }
 
     public void register(Long userId, WebSocketSession session) {
@@ -136,22 +141,77 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
         return true;
     }
 
-    @Override
+    /** The player's connection has said something, whatever it was. */
+    void heardFrom(Long userId, Instant at) {
+        PlayerSocket socket = sessions.get(userId);
+        if (socket != null) socket.heard(at);
+    }
+
+    /** Whether the player has the app out of sight, as the app itself has just said. */
+    void setAway(Long userId, boolean away, Instant at) {
+        PlayerSocket socket = sessions.get(userId);
+        if (socket != null) socket.setAway(away, at);
+    }
+
+    /**
+     * Whether there is a connection to write to, which is all this says: a phone
+     * that went to sleep in a pocket keeps one, as does for a good while one that
+     * has left the network. What a duel or a search asks before it gives a
+     * player up — see {@link #isPresent} and {@link #isAtHand} for who is there.
+     */
     public boolean isConnected(Long userId) {
         PlayerSocket socket = sessions.get(userId);
         return socket != null && socket.isOpen();
     }
 
     /**
-     * How many players are reachable. A walk over the sessions rather than
-     * {@code size()}, so that it answers the same question {@link #isConnected}
+     * {@inheritDoc}
+     *
+     * <p>A silent connection is left open rather than closed. Closing would end
+     * more than this says — a team that has been formed, an answer that is being
+     * waited for — for a player whose next frame puts everything right by itself.
+     * A duel needs no help from here: whoever is silent in one has run out of
+     * their turn before this notices.
+     */
+    @Override
+    public boolean isPresent(Long userId) {
+        PlayerSocket socket = sessions.get(userId);
+        return socket != null && isPresent(socket);
+    }
+
+    private boolean isPresent(PlayerSocket socket) {
+        return socket.isOpen() && !socket.heardAt().isBefore(Instant.now().minus(presence.silenceLimit()));
+    }
+
+    /**
+     * {@link #isPresent}, and with the game in front of them as well: whether a
+     * duel nobody has asked this player about in the last few seconds may be
+     * started for them. Android lets an app go on running behind another one, or
+     * behind a dark screen, and it goes on pinging from there. An app from before
+     * it began to say so counts as in front for as long as it is heard from.
+     */
+    public boolean isAtHand(Long userId) {
+        PlayerSocket socket = sessions.get(userId);
+        return socket != null
+                && isPresent(socket)
+                && !socket.awayBefore(Instant.now().minus(presence.awayGrace()));
+    }
+
+    @Override
+    public Optional<Instant> lastHeardFrom(Long userId) {
+        return Optional.ofNullable(sessions.get(userId)).map(PlayerSocket::heardAt);
+    }
+
+    /**
+     * How many players are there. A walk over the sessions rather than
+     * {@code size()}, so that it answers the same question {@link #isPresent}
      * does — a socket already reported closed is nobody's presence. The map
      * holds one entry per connected player, and this is asked twice per
      * connection, so the cost is not worth a counter to go wrong.
      */
     @Override
     public int connectedCount() {
-        return (int) sessions.values().stream().filter(PlayerSocket::isOpen).count();
+        return (int) sessions.values().stream().filter(this::isPresent).count();
     }
 
     /**

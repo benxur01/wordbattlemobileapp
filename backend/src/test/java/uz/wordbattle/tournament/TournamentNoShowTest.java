@@ -134,6 +134,95 @@ class TournamentNoShowTest {
         assertThat(reload(match).getReadyDeadline()).isNull();
     }
 
+    /** A phone that went to sleep in a pocket: the connection is up, and nobody is behind it. */
+    @Test
+    void norAgainstAPhoneThatHasGoneSilent() {
+        Bracket bracket = soloBracket("Uxlagan telefon", 1400, 1300, 1200, 1100);
+        TournamentMatch match = bracket.match(1, 0);
+        long here = match.getPlayerOneUserId();
+        long asleep = match.getPlayerTwoUserId();
+        Phone phone = online.connect(here);
+        online.connect(asleep);
+        online.heardFrom(asleep, Instant.now().minus(props.presence().silenceLimit()).minusSeconds(1));
+        assertThat(sockets.isConnected(asleep)).isTrue();
+
+        assertNotStartedFor(phone, here, asleep, match);
+
+        // One ping is all it takes to be there again.
+        online.heardFrom(asleep, Instant.now());
+        fighting.add(here);
+        tournaments.startMatch(here, match.getId());
+        assertThat(duels.isPlaying(asleep)).isTrue();
+    }
+
+    /** Android lets the app go on pinging behind a dark screen, so only the app itself can say that it is. */
+    @Test
+    void norAgainstAnAppThatHasBeenOutOfSightForAWhile() {
+        Bracket bracket = soloBracket("Orqa fonda", 1400, 1300, 1200, 1100);
+        TournamentMatch match = bracket.match(1, 0);
+        long here = match.getPlayerOneUserId();
+        long aside = match.getPlayerTwoUserId();
+        Phone phone = online.connect(here);
+        online.connect(aside);
+        online.putAside(aside, Instant.now().minus(props.presence().awayGrace()).minusSeconds(1));
+        // Saying so again does not start the time over.
+        online.putAside(aside, Instant.now());
+
+        assertNotStartedFor(phone, here, aside, match);
+
+        online.bringBack(aside);
+        fighting.add(here);
+        tournaments.startMatch(here, match.getId());
+        assertThat(duels.isPlaying(aside)).isTrue();
+    }
+
+    @Test
+    void aGlanceAtAnotherAppIsNotBeingAway() {
+        Bracket bracket = soloBracket("Bir qarab qo'ydi", 1400, 1300, 1200, 1100);
+        TournamentMatch match = bracket.match(1, 0);
+        long here = match.getPlayerOneUserId();
+        online.connectPlayersOf(match);
+        online.putAside(match.getPlayerTwoUserId(), Instant.now().minusSeconds(3));
+
+        fighting.add(here);
+        tournaments.startMatch(here, match.getId());
+
+        assertThat(duels.isPlaying(here)).isTrue();
+    }
+
+    /** The one who came goes on, and the phone in the pocket is what a no-show looks like. */
+    @Test
+    void whoeverCameGoesOnWhenTheOtherPhoneSleptThroughTheDeadline() {
+        Bracket bracket = soloBracket("Uxlab qoldi", 1400, 1300, 1200, 1100);
+        TournamentMatch match = bracket.match(1, 0);
+        // The lower rated of the two is the one who turned up.
+        long came = match.getPlayerTwoUserId();
+        long asleep = match.getPlayerOneUserId();
+        online.connectPlayersOf(match);
+        online.heardFrom(asleep, Instant.now().minus(props.presence().silenceLimit()).minusSeconds(1));
+        String before = standingOf(asleep);
+
+        tournaments.startMatch(came, match.getId());
+        pastDeadline(match);
+        sweep.settleOverdueMatches();
+
+        assertThat(reload(match).isWalkover()).isTrue();
+        assertThat(reload(match).getWinnerUserId()).isEqualTo(came);
+        assertThat(standingOf(asleep)).isEqualTo(before);
+    }
+
+    private void assertNotStartedFor(Phone phone, long here, long missing, TournamentMatch match) {
+        tournaments.startMatch(here, match.getId());
+
+        assertThat(duels.isPlaying(missing)).as("put in a duel they know nothing of").isFalse();
+        assertThat(reload(match).getStatus()).isEqualTo(TournamentMatch.Status.READY);
+        assertThat(reload(match).arrivalsOnSlotOne()).isEqualTo(1);
+        assertThat(reload(match).arrivalsOnSlotTwo()).isZero();
+        assertThat(phone.payloadOf("error").path("code").asText()).isEqualTo("opponent_offline");
+        assertThat(phone.payloadOf("error").path("message").asText())
+                .contains(users.require(missing).getDisplayName());
+    }
+
     @Test
     void aTeamMatchWaitsForAllFour() {
         Bracket bracket = teamBracket("To'rttasi ham", 1400, 1300, 1200, 1100);
@@ -616,7 +705,83 @@ class TournamentNoShowTest {
         tournaments.cancel(player("Global seat admin", 1000), tournament.getId());
     }
 
+    // --------------------------------------------- organizers who are gone
+
+    /** Only its organizer could ever have started it, so everybody it was keeping a seat for would wait for ever. */
+    @Test
+    void aPrivateBracketIsCalledOffWithItsOrganizer() {
+        long organizer = player("Ketgan tashkilotchi", 1000);
+        TournamentEntity tournament = friendly(organizer, "Egasiz", TournamentEntity.Visibility.PRIVATE);
+        long[] ids = seat(tournament, 1400, 1300);
+        Phone phone = online.connect(ids[1]);
+
+        accounts.delete(organizer);
+
+        TournamentEntity over = tournaments.require(tournament.getId());
+        assertThat(over.getStatus()).isEqualTo(TournamentEntity.Status.CANCELLED);
+        assertThat(over.getFinishedAt()).isNotNull();
+        JsonNode told = phone.payloadOf("tournament.cancelled");
+        assertThat(told.path("tournamentId").asLong()).isEqualTo(tournament.getId());
+        assertThat(told.path("name").asText()).isEqualTo("Egasiz");
+        assertThat(phone.payloadsOf("tournament.cancelled")).hasSize(1);
+    }
+
+    /** One who had a seat in it as well is found twice over, and it is still called off once. */
+    @Test
+    void norDoesABannedOrganizersGoOnWaiting() {
+        long organizer = player("Bloklangan tashkilotchi", 1000);
+        TournamentEntity tournament = friendly(organizer, "Bloklangan egasi", TournamentEntity.Visibility.PRIVATE);
+        participantRepo.save(TournamentParticipant.selfJoined(tournament.getId(), organizer));
+        long[] ids = seat(tournament, 1400, 1300);
+        Phone phone = online.connect(ids[0]);
+
+        adminUsers.ban(player("Bloklovchi admin", 1000), organizer, "sinov");
+
+        assertThat(tournaments.require(tournament.getId()).getStatus())
+                .isEqualTo(TournamentEntity.Status.CANCELLED);
+        assertThat(phone.payloadsOf("tournament.cancelled")).hasSize(1);
+        assertThat(participantRepo.findByTournamentIdOrderByIdAsc(tournament.getId())).hasSize(3);
+    }
+
+    @Test
+    void theSweepFindsTheBracketsWhoseOrganizerWentEarlier() {
+        long organizer = player("Avval ketgan", 1000);
+        TournamentEntity tournament = friendly(organizer, "Avvaldan egasiz", TournamentEntity.Visibility.PRIVATE);
+        // Straight in the database: nothing has been told that they are gone.
+        ban(organizer);
+
+        sweep.releaseDepartedSeats();
+
+        assertThat(tournaments.require(tournament.getId()).getStatus())
+                .isEqualTo(TournamentEntity.Status.CANCELLED);
+        assertThat(tournaments.bracketsWithDepartedSeats()).doesNotContain(tournament.getId());
+    }
+
+    @Test
+    void whatDoesNotNeedItsOrganizerGoesOnWithoutThem() {
+        long organizer = player("Kerak emas", 1000);
+        TournamentEntity running = friendly(organizer, "O'ynalmoqda", TournamentEntity.Visibility.PRIVATE);
+        seat(running, 1400, 1300, 1200, 1100);
+        tournaments.startByUser(organizer, running.getId());
+        // Starts by itself with whoever takes its last seat.
+        TournamentEntity open = friendly(organizer, "Hammaga ochiq", TournamentEntity.Visibility.PUBLIC);
+        // Any other admin can run it.
+        TournamentEntity admins = tournaments.create(organizer, "Adminniki", 4);
+
+        adminUsers.ban(player("Boshqa admin", 1000), organizer, "sinov");
+        sweep.releaseDepartedSeats();
+
+        assertThat(tournaments.require(running.getId()).getStatus())
+                .isEqualTo(TournamentEntity.Status.IN_PROGRESS);
+        assertThat(tournaments.require(open.getId()).getStatus()).isEqualTo(TournamentEntity.Status.OPEN);
+        assertThat(tournaments.require(admins.getId()).getStatus()).isEqualTo(TournamentEntity.Status.OPEN);
+    }
+
     // --------------------------------------------------------------- helpers
+
+    private TournamentEntity friendly(long organizer, String name, TournamentEntity.Visibility visibility) {
+        return tournaments.createByUser(organizer, name, 4, visibility);
+    }
 
     /** A bracket that has just started, and everybody in it from the first seed down. */
     private final class Bracket {

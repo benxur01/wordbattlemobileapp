@@ -68,7 +68,8 @@ public class TournamentSweep implements AccountDeletionService.SeatReleaser {
 
     /**
      * A player who has just been banned, or has just deleted their account, is
-     * out of every bracket they were in. Nothing that goes wrong here is let
+     * out of every bracket they were in, and one that was theirs to start is
+     * called off. Nothing that goes wrong here is let
      * out: the account is already gone, and the sweeps above come back to
      * whatever is left.
      */

@@ -63,6 +63,7 @@ class AuthRateLimiterTest {
                 new AppProperties.Rating(Duration.ofHours(24), 3),
                 new AppProperties.Cors(List.of()),
                 new AppProperties.Limits(20, 40, 64),
+                new AppProperties.Presence(Duration.ofSeconds(65), Duration.ofSeconds(10)),
                 new AppProperties.Auth(attemptsPerMinute, burst),
                 new AppProperties.Admin(""),
                 new AppProperties.Tournament(

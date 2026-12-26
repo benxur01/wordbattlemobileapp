@@ -97,6 +97,15 @@ wordbattle:
   limits:
     socket-frames-per-second: ${WS_FRAMES_PER_SECOND:20}
     socket-frame-burst: ${WS_FRAME_BURST:40}
+  presence:
+    # A connection that has said nothing for this long is no longer somebody
+    # being online: not in the friends list or the online count, not to be
+    # invited, not to be put in a tournament match. The app pings every 25
+    # seconds, so never go below 50. The connection itself is left open.
+    silence-limit: PT65S
+    # How long the app may have been out of sight for a tournament match to
+    # start all the same. Only newer apps say that they are.
+    away-grace: PT10S
   auth:
     # Per address, and only on /api/auth/login and /api/auth/register — the two
     # routes a caller with no account can reach. A player who mistypes their

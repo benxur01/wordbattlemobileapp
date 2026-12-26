@@ -77,7 +77,7 @@ public class InviteService {
             sockets.sendError(fromUserId, "opponent_busy", "Raqib hozir jangda");
             return;
         }
-        if (!sockets.isConnected(toUserId)) {
+        if (!sockets.isPresent(toUserId)) {
             sockets.sendError(fromUserId, "opponent_offline", "Raqib oflayn");
             return;
         }

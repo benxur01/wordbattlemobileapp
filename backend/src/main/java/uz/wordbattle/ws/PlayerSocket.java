@@ -3,6 +3,7 @@ package uz.wordbattle.ws;
 import jakarta.websocket.Session;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -82,6 +83,11 @@ final class PlayerSocket {
 
     private volatile boolean givenUp;
 
+    private volatile Instant heardAt = Instant.now();
+
+    /** Since when the player has had the app out of sight, or null while it is in front of them. */
+    private volatile Instant awaySince;
+
     PlayerSocket(long userId, WebSocketSession session) {
         this(userId, session, WRITE_LIMIT, WAITING_LIMIT);
     }
@@ -156,6 +162,29 @@ final class PlayerSocket {
     /** {@code false} from the moment it is given up on, although the close itself takes a little longer. */
     boolean isOpen() {
         return !givenUp && session.isOpen();
+    }
+
+    /** The other end has said something. That it still takes frames proves nothing: a sleeping phone's network does. */
+    void heard(Instant at) {
+        heardAt = at;
+    }
+
+    Instant heardAt() {
+        return heardAt;
+    }
+
+    /** What the app says about itself with every ping. The time counts from the first that said it was out of sight. */
+    void setAway(boolean away, Instant at) {
+        if (!away) {
+            awaySince = null;
+        } else if (awaySince == null) {
+            awaySince = at;
+        }
+    }
+
+    boolean awayBefore(Instant moment) {
+        Instant since = awaySince;
+        return since != null && since.isBefore(moment);
     }
 
     /**

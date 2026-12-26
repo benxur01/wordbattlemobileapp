@@ -310,7 +310,7 @@ public class TeamDuelService {
         return userDtoOf(session, session.opposingTeamOf(playerId).get(1));
     }
 
-    /** Null only for a duel already taken out of the registries — see {@code DuelService.opponentFor}. */
+    /** Null only for a duel that is over and has been reported — see {@link #settle}. */
     private UserDto userDtoOf(TeamDuelSession session, long playerId) {
         Roster roster = duelPlayers.get(session.id());
         if (roster == null) return null;
@@ -771,6 +771,9 @@ public class TeamDuelService {
             log.error("Team duel {} could not be reported to its players", session.id(), e);
             for (long playerId : session.order()) resultsUnderWay.remove(playerId, session.id());
         }
+        // Not with the other registries, which let go of a duel as it ends: each
+        // of the four has just been told who the other three were.
+        duelPlayers.remove(session.id());
         log.info("Team duel {} finished: teamAWon={} reason={}", session.id(), teamAWon, reason);
     }
 
@@ -808,6 +811,7 @@ public class TeamDuelService {
     private void abort(TeamDuelSession session) {
         if (!session.finish()) return;
         deregister(session);
+        duelPlayers.remove(session.id());
         endSpectating(session, "aborted");
         for (long playerId : session.order()) {
             sockets.send(playerId, "team_duel.aborted", Map.of(
@@ -833,7 +837,6 @@ public class TeamDuelService {
 
     private void deregister(TeamDuelSession session) {
         duels.remove(session.id(), session);
-        duelPlayers.remove(session.id());
         for (long playerId : session.order()) {
             lastSocialAt.remove(playerId);
             if (teamDuelByPlayer.remove(playerId, session.id())) {
