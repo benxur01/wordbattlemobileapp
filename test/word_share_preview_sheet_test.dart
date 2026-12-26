@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,10 +47,12 @@ void main() {
       Uint8List? sharedBytes;
       String? sharedCaption;
       String? sharedWord;
+      late final Completer<void> shared;
       WordShareService.testShareHandler = (bytes, caption, word) async {
         sharedBytes = bytes;
         sharedCaption = caption;
         sharedWord = word;
+        shared.complete();
       };
 
       await tester.pumpWidget(
@@ -89,10 +93,15 @@ void main() {
       expect(clipboardText, contains('LANTERN'));
       expect(clipboardText, contains("4 ta so'z"));
 
-      // Dispatch PNG image export and share
+      // Dispatch PNG image export and share. The card is drawn and encoded in
+      // real time, for as long as a busy machine needs, so its end is waited for
+      // rather than guessed at.
       await tester.runAsync(() async {
+        // Made in here: outside it would complete by the test's own clock,
+        // which stands still meanwhile.
+        shared = Completer<void>();
         await tester.tap(find.text('Rasmni ulashish'));
-        await Future<void>.delayed(const Duration(milliseconds: 120));
+        await shared.future.timeout(const Duration(seconds: 60));
       });
       await tester.pumpAndSettle();
 
