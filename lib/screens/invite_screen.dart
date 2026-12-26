@@ -41,9 +41,12 @@ class InviteScreen extends StatelessWidget {
         between: WBTile(
           tone: WBTone.yellow,
           size: 48,
-          child: Text(
-            'VS',
-            style: WBText.grotesk(size: 19, weight: FontWeight.w700, height: 1, color: WBTone.yellow.ink),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'VS',
+              style: WBText.grotesk(size: 19, weight: FontWeight.w700, height: 1, color: WBTone.yellow.ink),
+            ),
           ),
         ),
       ),

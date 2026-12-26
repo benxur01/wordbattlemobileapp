@@ -45,12 +45,14 @@ class BlockedUsersScreen extends StatelessWidget {
                 )
               : data.isEmpty
                   ? Center(
-                      child: WBEmptyState(
-                        icon: Icons.verified_user_rounded,
-                        tone: WBTone.green,
-                        title: 'Hech kim bloklanmagan',
-                        body: "O'yinchini do'stlar ro'yxatidagi yoki jangdagi menyudan bloklash mumkin. "
-                            "Bloklanganlar shu yerda turadi va shu yerdan blokdan chiqariladi",
+                      child: SingleChildScrollView(
+                        child: WBEmptyState(
+                          icon: Icons.verified_user_rounded,
+                          tone: WBTone.green,
+                          title: 'Hech kim bloklanmagan',
+                          body: "O'yinchini do'stlar ro'yxatidagi yoki jangdagi menyudan bloklash mumkin. "
+                              "Bloklanganlar shu yerda turadi va shu yerdan blokdan chiqariladi",
+                        ),
                       ),
                     )
                   : ListView(
@@ -81,15 +83,19 @@ class BlockedUsersScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          WBButton.quiet(
-            onTap: () => onUnblock(user),
-            tone: WBTone.blue,
-            label: 'Blokdan chiqarish',
-            width: null,
-            height: 44,
-            radius: 14,
-            fontSize: 13,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
+          ConstrainedBox(
+            // Large type would otherwise leave nothing of the name.
+            constraints: const BoxConstraints(maxWidth: 170),
+            child: WBButton.quiet(
+              onTap: () => onUnblock(user),
+              tone: WBTone.blue,
+              label: 'Blokdan chiqarish',
+              width: null,
+              height: 44,
+              radius: 14,
+              fontSize: 13,
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+            ),
           ),
         ],
       ),

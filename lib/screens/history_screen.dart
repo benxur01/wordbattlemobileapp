@@ -108,9 +108,15 @@ class HistoryScreen extends StatelessWidget {
                   style: WBText.mono(size: 18, weight: FontWeight.w700, color: tone.text),
                 )
               else
-                Text(
-                  'Mashq jangi · reytingsiz',
-                  style: WBText.grotesk(size: 11.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
+                ConstrainedBox(
+                  // One line, or two on a phone set to large type: the name
+                  // beside it needs room as well.
+                  constraints: const BoxConstraints(maxWidth: 190),
+                  child: Text(
+                    'Mashq jangi · reytingsiz',
+                    textAlign: TextAlign.end,
+                    style: WBText.grotesk(size: 11.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
+                  ),
                 ),
             ],
           ),

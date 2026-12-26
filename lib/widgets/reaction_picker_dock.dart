@@ -187,11 +187,15 @@ class _DockEmojiItemState extends State<_DockEmojiItem>
                     border: Border.all(color: tone.edge.withValues(alpha: held), width: 1.5),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Text(
-                    widget.emoji,
-                    style: TextStyle(
-                      fontSize: widget.size * 0.58,
-                      height: 1.1,
+                  // Large type would push the emoji out of its tile.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      widget.emoji,
+                      style: TextStyle(
+                        fontSize: widget.size * 0.58,
+                        height: 1.1,
+                      ),
                     ),
                   ),
                 ),

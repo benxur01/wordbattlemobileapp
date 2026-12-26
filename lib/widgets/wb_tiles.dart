@@ -72,9 +72,14 @@ class LetterTile extends StatelessWidget {
   Widget build(BuildContext context) => WBTile(
         tone: tone,
         size: size,
-        child: Text(
-          letter,
-          style: WBText.grotesk(size: size * .54, weight: FontWeight.w700, color: tone.ink, height: 1),
+        // The tile does not grow with the type, so a letter too large for it
+        // shrinks instead of losing its sides.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            letter,
+            style: WBText.grotesk(size: size * .54, weight: FontWeight.w700, color: tone.ink, height: 1),
+          ),
         ),
       );
 }
@@ -129,9 +134,12 @@ class WBAvatar extends StatelessWidget {
         borderRadius: circle ? null : BorderRadius.circular(radius),
       ),
       alignment: Alignment.center,
-      child: Text(
-        initial,
-        style: WBText.grotesk(size: size * .42, weight: FontWeight.w700, color: tone.ink, height: 1),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          initial,
+          style: WBText.grotesk(size: size * .42, weight: FontWeight.w700, color: tone.ink, height: 1),
+        ),
       ),
     );
     final ring = this.ring;

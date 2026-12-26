@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -62,7 +64,8 @@ class WBSegment extends StatelessWidget {
         pressScale: .97,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          height: 42,
+          // Grows with the label, which has its tails cut off otherwise.
+          constraints: const BoxConstraints(minHeight: 42),
           decoration: BoxDecoration(
             color: active ? tone.tint : Colors.transparent,
             border: Border.all(color: active ? tone.edge : Colors.transparent, width: 2),
@@ -162,6 +165,27 @@ class WBChoiceChip extends StatelessWidget {
   }
 }
 
+/// The line a one-line field is typed on, for [TextStyle.height]: the letters
+/// with their tails and a little over.
+const fieldLine = 1.25;
+
+/// How high a field for type of [size] is, and the padding over and under its
+/// line, border included: [height], or more once a line no longer fits.
+///
+/// A text wider than its field is cut to the line the field leaves it, so there
+/// has to be a whole one. A fixed height less a fixed padding left less than
+/// that: a long word lost the lower half of its letters at 1.3× type, and at 2×
+/// all but the dots on them.
+({double height, double padding}) fitField(
+  BuildContext context, {
+  required double size,
+  required double height,
+}) {
+  final line = MediaQuery.textScalerOf(context).scale(size) * fieldLine;
+  final room = math.max(height, line + 5);
+  return (height: room, padding: (room - line) / 2);
+}
+
 /// The frame around a text field: what goes in it on a small line of its own,
 /// and a border that turns blue while the cursor is inside.
 class WBFieldBox extends StatefulWidget {
@@ -236,8 +260,9 @@ class WBSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final field = fitField(context, size: 15.5, height: 48);
     return Container(
-      height: 48,
+      height: field.height,
       padding: const EdgeInsets.fromLTRB(14, 0, 9, 0),
       decoration: BoxDecoration(
         color: WBColors.bgElevated,
@@ -252,16 +277,18 @@ class WBSearchField extends StatelessWidget {
             child: TextField(
               controller: controller,
               onChanged: onChanged,
-              style: WBText.grotesk(size: 15.5, weight: FontWeight.w600),
+              style: WBText.grotesk(size: 15.5, weight: FontWeight.w600, height: fieldLine),
               decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(vertical: field.padding - 2),
                 hintText: hint,
                 hintMaxLines: 1,
                 hintStyle: WBText.grotesk(
                   size: 15.5,
                   weight: FontWeight.w500,
                   color: WBColors.textA(.55),
+                  height: fieldLine,
                 ),
               ),
             ),

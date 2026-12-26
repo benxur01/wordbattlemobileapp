@@ -171,9 +171,12 @@ class BoardScreen extends StatelessWidget {
                   ? WBTile(
                       tone: medal,
                       size: 32,
-                      child: Text(
-                        '${row.rank}',
-                        style: WBText.grotesk(size: 17, weight: FontWeight.w700, color: medal.ink, height: 1),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${row.rank}',
+                          style: WBText.grotesk(size: 17, weight: FontWeight.w700, color: medal.ink, height: 1),
+                        ),
                       ),
                     )
                   : Text(

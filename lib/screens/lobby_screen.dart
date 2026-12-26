@@ -602,9 +602,12 @@ class _StatChip extends StatelessWidget {
           children: [
             icon,
             const SizedBox(width: 6),
-            Text(
-              value,
-              style: WBText.grotesk(size: 15, weight: FontWeight.w700, color: tone.text),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: WBText.grotesk(size: 15, weight: FontWeight.w700, color: tone.text),
+              ),
             ),
             if (trailing != null) ...[
               const SizedBox(width: 5),

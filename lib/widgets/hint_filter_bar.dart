@@ -150,14 +150,17 @@ class _HintFilterBarState extends State<HintFilterBar> {
                 child: SizedBox(
                   width: 42,
                   child: Center(
-                    child: Text(
-                      upper,
-                      style: WBText.grotesk(
-                        size: 17,
-                        weight: FontWeight.w700,
-                        color: selected
-                            ? tone.ink
-                            : (isWordDefault ? tone.text : WBColors.textA(.76)),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        upper,
+                        style: WBText.grotesk(
+                          size: 17,
+                          weight: FontWeight.w700,
+                          color: selected
+                              ? tone.ink
+                              : (isWordDefault ? tone.text : WBColors.textA(.76)),
+                        ),
                       ),
                     ),
                   ),

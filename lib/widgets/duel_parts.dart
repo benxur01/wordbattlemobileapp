@@ -1,14 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'app_canvas.dart';
+import 'duel_chat_shell.dart';
 import 'flame_badge.dart';
 import 'player_actions.dart';
 import 'primary_button.dart';
 import 'progress_ring.dart';
 import 'reaction_picker_dock.dart';
 import 'wb_card.dart';
+import 'wb_controls.dart';
 import 'wb_header.dart';
 import 'wb_tiles.dart';
 
@@ -20,8 +25,10 @@ import 'wb_tiles.dart';
 /// then and hands the height to the chain.
 bool _cramped(BuildContext context) => MediaQuery.viewInsetsOf(context).bottom > 0;
 
+/// How long the header takes to do so. None at all on a short canvas: with the
+/// chat open too, its room is needed the moment the keyboard is up.
 Duration _resize(BuildContext context) =>
-    reducedMotion(context) ? Duration.zero : const Duration(milliseconds: 200);
+    reducedMotion(context) || shortCanvas(context) ? Duration.zero : const Duration(milliseconds: 200);
 
 /// The top of a board: the clock between the two sides, in a frame the colour of
 /// whoever has the turn, with their turn spelled out along its bottom edge.
@@ -102,6 +109,7 @@ class _DuelHeaderState extends State<DuelHeader> {
     final tone = _low ? WBTone.red : widget.tone;
     final topic = widget.topic;
     final cramped = _cramped(context);
+    final short = shortCanvas(context);
     final recolour = reducedMotion(context) ? Duration.zero : const Duration(milliseconds: 260);
 
     return AnimatedContainer(
@@ -118,45 +126,52 @@ class _DuelHeaderState extends State<DuelHeader> {
         children: [
           AnimatedContainer(
             duration: recolour,
-            padding: EdgeInsets.symmetric(horizontal: 6, vertical: cramped ? 4 : 8),
             decoration: BoxDecoration(color: tone.tint, borderRadius: BorderRadius.circular(19)),
-            child: Row(
-              children: [
-                Expanded(child: widget.left),
-                const SizedBox(width: 5),
-                Column(
-                  children: [
-                    _clock(tone),
-                    if (topic != null) ...[
-                      const SizedBox(height: 4),
-                      WBPill(
-                        label: topic,
-                        tone: WBTone.yellow,
-                        solid: true,
-                        size: 11.5,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                      ),
+            child: AnimatedPadding(
+              duration: _resize(context),
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: short ? 2 : (cramped ? 4 : 8)),
+              child: Row(
+                children: [
+                  Expanded(child: widget.left),
+                  const SizedBox(width: 5),
+                  Column(
+                    children: [
+                      _clock(tone),
+                      if (topic != null && !short) ...[
+                        const SizedBox(height: 4),
+                        WBPill(
+                          label: topic,
+                          tone: WBTone.yellow,
+                          solid: true,
+                          size: 11.5,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-                const SizedBox(width: 5),
-                Expanded(child: widget.right),
-              ],
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(child: widget.right),
+                ],
+              ),
             ),
           ),
           SizedBox(
             height: cramped ? 23 : 27,
             child: Center(
-              child: Text(
-                widget.turnLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: WBText.grotesk(
-                  size: 13,
-                  weight: FontWeight.w700,
-                  color: tone.ink,
-                  letterSpacing: .04,
-                  height: 1.2,
+              // Shrinks on a phone set to large type: the edge is as high as it
+              // is.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  topic != null && short ? '${widget.turnLabel} · $topic' : widget.turnLabel,
+                  maxLines: 1,
+                  style: WBText.grotesk(
+                    size: 13,
+                    weight: FontWeight.w700,
+                    color: tone.ink,
+                    letterSpacing: .04,
+                    height: 1.2,
+                  ),
                 ),
               ),
             ),
@@ -172,7 +187,7 @@ class _DuelHeaderState extends State<DuelHeader> {
         valueListenable: widget.clock,
         builder: (context, left, _) {
           final secondsLeft = left.inMilliseconds / 1000;
-          final ring = _cramped(context) ? 70.0 : _ring;
+          final ring = shortCanvas(context) ? 48.0 : (_cramped(context) ? 70.0 : _ring);
           return AnimatedScale(
             // A beat a second while time is running out.
             scale: _low && !reducedMotion(context) && secondsLeft % 1 > .5 ? 1.05 : 1,
@@ -196,11 +211,17 @@ class _DuelHeaderState extends State<DuelHeader> {
                       Container(
                         width: 70,
                         height: 70,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         decoration: BoxDecoration(color: WBColors.bgSurface, shape: BoxShape.circle),
                         alignment: Alignment.center,
-                        child: Text(
-                          secondsLeft.ceil().toString().padLeft(2, '0'),
-                          style: WBText.mono(size: 31, weight: FontWeight.w700, color: tone.text, height: 1),
+                        // Large type would break the number in two, and leave
+                        // "12" reading as "1".
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            secondsLeft.ceil().toString().padLeft(2, '0'),
+                            style: WBText.mono(size: 31, weight: FontWeight.w700, color: tone.text, height: 1),
+                          ),
                         ),
                       ),
                     ],
@@ -238,26 +259,35 @@ class DuelPlayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cramped = _cramped(context);
+    final avatar = AnimatedContainer(
+      duration: _resize(context),
+      width: cramped ? 38 : 48,
+      height: cramped ? 38 : 48,
+      child: FittedBox(
+        clipBehavior: Clip.none,
+        child: WBAvatar(initial: initial, tone: tone, size: 48, ring: onTurn ? tone.fill : null),
+      ),
+    );
+    final label = Text(
+      name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: WBText.grotesk(size: 15, weight: FontWeight.w700, height: 1.2),
+    );
+
+    if (shortCanvas(context)) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [avatar, const SizedBox(width: 10), Flexible(child: label)],
+      );
+    }
     return Column(
       children: [
         // Room for the ring, which is drawn outside the avatar's own box.
         const SizedBox(height: 5),
-        AnimatedContainer(
-          duration: _resize(context),
-          width: cramped ? 38 : 48,
-          height: cramped ? 38 : 48,
-          child: FittedBox(
-            clipBehavior: Clip.none,
-            child: WBAvatar(initial: initial, tone: tone, size: 48, ring: onTurn ? tone.fill : null),
-          ),
-        ),
+        avatar,
         SizedBox(height: cramped ? 7 : 10),
-        Text(
-          name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: WBText.grotesk(size: 15, weight: FontWeight.w700, height: 1.2),
-        ),
+        label,
         const SizedBox(height: 1),
         detail,
       ],
@@ -291,10 +321,11 @@ class DuelTeammate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = _cramped(context) ? 32.0 : 36.0;
+    final short = shortCanvas(context);
+    final size = short ? 22.0 : (_cramped(context) ? 32.0 : 36.0);
     final avatar = Padding(
       // Room for the ring, which is drawn outside the avatar's own box.
-      padding: const EdgeInsets.all(5),
+      padding: EdgeInsets.all(short ? 3 : 5),
       child: AnimatedContainer(
         duration: _resize(context),
         width: size,
@@ -305,24 +336,28 @@ class DuelTeammate extends StatelessWidget {
         ),
       ),
     );
+    final label = Text(
+      name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: WBText.grotesk(size: 13, weight: FontWeight.w700, height: 1.2),
+    );
     final info = Flexible(
-      child: Column(
-        crossAxisAlignment: alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: WBText.grotesk(size: 13, weight: FontWeight.w700, height: 1.2),
-          ),
-          Text(
-            "$words so'z",
-            maxLines: 1,
-            style: WBText.grotesk(size: 11.5, weight: FontWeight.w500, color: WBColors.textA(.72)),
-          ),
-        ],
-      ),
+      child: short
+          // No higher than the avatar, however large the type.
+          ? SizedBox(height: size, child: FittedBox(fit: BoxFit.scaleDown, child: label))
+          : Column(
+              crossAxisAlignment: alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                label,
+                Text(
+                  "$words so'z",
+                  maxLines: 1,
+                  style: WBText.grotesk(size: 11.5, weight: FontWeight.w500, color: WBColors.textA(.72)),
+                ),
+              ],
+            ),
     );
 
     return Row(
@@ -413,11 +448,17 @@ class DuelSocialBar extends StatelessWidget {
     required this.onReact,
     required this.onLeave,
     required this.onReport,
+    this.powerUps,
   });
 
   final bool chatOpen;
   final VoidCallback onToggleChat;
   final ValueChanged<String> onReact;
+
+  /// The power-ups of a bot practice, where the board is too short to give them
+  /// a line of their own. They stand in for the reactions, which the bot has no
+  /// eyes for.
+  final Widget? powerUps;
 
   /// The board's own way out. Android's back gesture does the same thing, but
   /// iOS has no gesture to intercept and a board is not a page route, so
@@ -446,11 +487,12 @@ class DuelSocialBar extends StatelessWidget {
           ),
           const SizedBox(width: 9),
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              child: ReactionPickerDock(onReact: onReact),
-            ),
+            child: powerUps ??
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  child: ReactionPickerDock(onReact: onReact),
+                ),
           ),
           const SizedBox(width: 8),
           if (onReport != null) ...[
@@ -471,32 +513,90 @@ class DuelSocialBar extends StatelessWidget {
   }
 }
 
-/// Everything between the bar and the word field: the chain, with the chat
-/// drawer over it while it is open.
+/// Everything under the bar: the chain, with the chat drawer over it while it is
+/// open, and the strip with the word field.
 ///
 /// The drawer has a height of its own, but gives it up rather than push the
 /// word field off the screen when the keyboard, the bot's power-ups and a
-/// refused word all want room at once.
+/// refused word all want room at once. Where that is still not enough, the
+/// [DuelNotes] over the field are what scrolls.
 class DuelBoardSpace extends StatelessWidget {
-  const DuelBoardSpace({super.key, required this.chat, required this.chain});
+  const DuelBoardSpace({super.key, required this.chat, required this.chain, required this.input});
 
   /// Null while the chat is closed.
   final Widget? chat;
   final Widget chain;
+  final Widget input;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, room) => Column(
+      builder: (context, board) => Column(
         children: [
-          if (chat != null)
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: room.maxHeight),
-              child: chat,
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, room) => Column(
+                children: [
+                  if (chat != null)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: room.maxHeight),
+                      child: chat,
+                    ),
+                  Expanded(child: chain),
+                ],
+              ),
             ),
-          Expanded(child: chain),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: math.max(0, board.maxHeight - (chat == null ? 0 : DuelChatShell.minHeight(context))),
+            ),
+            child: input,
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Keeps the chain at its newest word when the room it has changes: the keyboard
+/// comes up over it, the header closes up or opens out, a refused word or the
+/// chat takes some of its lines.
+///
+/// A keyboard sliding up takes about 380 design-pixels — six chain bubbles —
+/// out of the chain, because the canvas is laid out over the window minus its
+/// insets. Nothing re-anchors a `ListView` when its viewport shrinks: the offset
+/// stays exactly where it was and the newest words slide out of sight below the
+/// fold. That is how the opponent's answer went missing and had to be scrolled
+/// back to by hand — the auto-scroll in `AppRoot` had put it at the bottom
+/// correctly, and then the bottom moved.
+///
+/// It is held inside the layout rather than jumped to after it. The keyboard
+/// and the header move frame by frame, so a jump lands on a bottom that has
+/// moved by the time it arrives.
+///
+/// Only a player already at the newest word is followed down; one who has
+/// scrolled up to read the chain is left where they put themselves.
+class DuelChainPhysics extends ScrollPhysics {
+  const DuelChainPhysics({super.parent});
+
+  @override
+  DuelChainPhysics applyTo(ScrollPhysics? ancestor) => DuelChainPhysics(parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    final resized = oldPosition.viewportDimension != newPosition.viewportDimension;
+    if (resized && oldPosition.extentAfter <= 1) return newPosition.maxScrollExtent;
+    return super.adjustPositionForNewDimensions(
+      oldPosition: oldPosition,
+      newPosition: newPosition,
+      isScrolling: isScrolling,
+      velocity: velocity,
     );
   }
 }
@@ -579,21 +679,28 @@ class NeedLetterLine extends StatelessWidget {
   final String letter;
   final WBTone tone;
 
+  /// The letter, and all of the line on a short canvas.
+  static const height = 31.0;
+
   @override
   Widget build(BuildContext context) {
     final style = WBText.grotesk(size: 14.5, weight: FontWeight.w600, color: WBColors.textA(.76));
-    // Shrinks on a phone set to large type rather than lose its last word.
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text("So'z", style: style),
-          const SizedBox(width: 8),
-          LetterTile(letter: letter, tone: tone, size: 31),
-          const SizedBox(width: 8),
-          Text('bilan boshlansin', style: style),
-        ],
+    // Shrinks on a phone set to large type rather than lose its last word, and
+    // on a short board as well rather than grow past the letter.
+    return SizedBox(
+      height: shortCanvas(context) ? height : null,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text("So'z", style: style),
+            const SizedBox(width: 8),
+            LetterTile(letter: letter, tone: tone, size: height),
+            const SizedBox(width: 8),
+            Text('bilan boshlansin', style: style),
+          ],
+        ),
       ),
     );
   }
@@ -736,11 +843,12 @@ class DuelWordField extends StatelessWidget {
         width: yourTurn ? 2.5 : 2,
       ),
     );
+    final field = fitField(context, size: 20, height: _height);
     return Row(
       children: [
         Expanded(
           child: SizedBox(
-            height: _height,
+            height: field.height,
             child: TextField(
               controller: controller,
               focusNode: focusNode,
@@ -755,15 +863,23 @@ class DuelWordField extends StatelessWidget {
               autofillHints: const [],
               inputFormatters: formatters,
               textInputAction: TextInputAction.send,
-              style: WBText.grotesk(size: 20, weight: FontWeight.w700),
+              style: WBText.grotesk(size: 20, weight: FontWeight.w700, height: fieldLine),
+              // Where the padding puts it, a little above the middle: the tails
+              // under a word make a centred line look low.
+              textAlignVertical: TextAlignVertical.top,
               decoration: InputDecoration(
                 filled: true,
                 fillColor: WBColors.bgElevated,
                 // The border is drawn around the text plus this, not around the
                 // box: without it the field came out 48 tall beside a 60 button.
-                contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+                contentPadding: EdgeInsets.fromLTRB(18, field.padding - 1, 18, field.padding + 1),
                 hintText: hint,
-                hintStyle: WBText.grotesk(size: 19, weight: FontWeight.w600, color: WBColors.textA(.55)),
+                hintStyle: WBText.grotesk(
+                  size: 19,
+                  weight: FontWeight.w600,
+                  color: WBColors.textA(.55),
+                  height: fieldLine,
+                ),
                 border: line,
                 enabledBorder: line,
                 focusedBorder: line,
@@ -798,6 +914,26 @@ class TransliterationNote extends StatelessWidget {
           label: "Kirill harflari avtomat lotinchaga o'tkazildi",
           tone: WBTone.blue,
           icon: Icons.translate_rounded,
+        ),
+      );
+}
+
+/// What a board has to say between the letter and the word field: why the letter
+/// changed, why a word came back, what the bot's power-ups have done.
+///
+/// All of it shows where there is room. Where there is not it scrolls, from the
+/// end, which is where the refusal is: the word field stays on the screen
+/// whatever is said above it.
+class DuelNotes extends StatelessWidget {
+  const DuelNotes({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Flexible(
+        child: SingleChildScrollView(
+          reverse: true,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
         ),
       );
 }

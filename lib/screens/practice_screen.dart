@@ -508,13 +508,16 @@ class _PracticeScreenState extends State<PracticeScreen> {
       radius: 14,
       padding: const EdgeInsets.symmetric(horizontal: 13),
       semanticLabel: isDrillMode ? "Keyingi namuna so'zni olish" : "Maslahat so'zlarni olish",
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(isDrillMode ? '↻' : '?', style: style.copyWith(fontSize: 17)),
-          const SizedBox(width: 7),
-          Text(isDrillMode ? 'Keyingi' : 'Maslahat', style: style),
-        ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(isDrillMode ? '↻' : '?', style: style.copyWith(fontSize: 17)),
+            const SizedBox(width: 7),
+            Text(isDrillMode ? 'Keyingi' : 'Maslahat', style: style),
+          ],
+        ),
       ),
     );
   }

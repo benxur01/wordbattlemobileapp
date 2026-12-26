@@ -5,6 +5,7 @@ import 'package:word_battle/api/models.dart';
 import 'package:word_battle/screens/duel_screen.dart';
 import 'package:word_battle/screens/win_screen.dart';
 import 'package:word_battle/theme.dart';
+import 'package:word_battle/widgets/app_canvas.dart';
 import 'package:word_battle/widgets/primary_button.dart';
 
 /// The duel screen's input bar and its chain, on the two things that cost the
@@ -64,9 +65,9 @@ DuelView _duel({required bool yourTurn, int words = 1}) => DuelView(
       opponentThinking: !yourTurn,
     );
 
-/// The app's canvas: a 412dp-wide design scaled to the phone's width and laid
-/// out over the window minus whatever the keyboard covers — which is the part
-/// that matters here, since that subtraction is what shrinks the chain.
+/// The app's canvas on a phone whose keyboard goes up and down. The canvas is
+/// laid out over the window minus whatever the keyboard covers, which is the
+/// part that matters here: that subtraction is what shrinks the chain.
 class _Canvas extends StatefulWidget {
   const _Canvas({super.key, required this.build});
 
@@ -97,23 +98,7 @@ class _CanvasState extends State<_Canvas> {
           theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: WBColors.bg),
           home: Scaffold(
             resizeToAvoidBottomInset: false,
-            body: SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final scale = constraints.maxWidth / 412.0;
-                  final available = constraints.maxHeight - MediaQuery.viewInsetsOf(context).bottom;
-                  return FittedBox(
-                    fit: BoxFit.fitWidth,
-                    alignment: Alignment.topLeft,
-                    child: SizedBox(
-                      width: 412,
-                      height: (available < 0 ? 0.0 : available) / scale,
-                      child: widget.build(),
-                    ),
-                  );
-                },
-              ),
-            ),
+            body: AppCanvas(child: widget.build()),
           ),
         ),
       ),

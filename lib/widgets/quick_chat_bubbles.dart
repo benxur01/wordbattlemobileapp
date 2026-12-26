@@ -196,20 +196,23 @@ class _QuickChatPillState extends State<_QuickChatPill> {
                     border: Border.all(color: sent ? tone.edge : WBColors.border, width: 2),
                     borderRadius: BorderRadius.circular(99),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(widget.phrase.emoji, style: const TextStyle(fontSize: 14)),
-                      const SizedBox(width: 5),
-                      Text(
-                        widget.phrase.message,
-                        style: WBText.grotesk(
-                          size: 13,
-                          weight: FontWeight.w700,
-                          color: sent ? tone.text : WBColors.text,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(widget.phrase.emoji, style: const TextStyle(fontSize: 14)),
+                        const SizedBox(width: 5),
+                        Text(
+                          widget.phrase.message,
+                          style: WBText.grotesk(
+                            size: 13,
+                            weight: FontWeight.w700,
+                            color: sent ? tone.text : WBColors.text,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

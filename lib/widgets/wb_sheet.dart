@@ -71,7 +71,15 @@ class WBDialog extends StatelessWidget {
       backgroundColor: WBColors.bgPanel,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+      // The keyboard leaves a dialog with a field in it no room to spare.
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: 22,
+        vertical: MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : 24,
+      ),
+      // Keeps step with the keyboard: the field scrolls into view as the
+      // keyboard comes up, and a dialog still shrinking after that hides it
+      // again.
+      insetAnimationDuration: Duration.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: WBColors.border, width: 2),

@@ -223,13 +223,16 @@ class _NavItem extends StatelessWidget {
                           ),
                         ),
                         alignment: Alignment.center,
-                        child: Text(
-                          '$badge',
-                          style: WBText.grotesk(
-                            size: 10.5,
-                            weight: FontWeight.w700,
-                            color: WBTone.red.ink,
-                            height: 1,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '$badge',
+                            style: WBText.grotesk(
+                              size: 10.5,
+                              weight: FontWeight.w700,
+                              color: WBTone.red.ink,
+                              height: 1,
+                            ),
                           ),
                         ),
                       ),
@@ -237,13 +240,20 @@ class _NavItem extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 3),
-              Text(
-                label,
-                maxLines: 1,
-                style: WBText.grotesk(
-                  size: 11.5,
-                  weight: FontWeight.w700,
-                  color: Color.lerp(WBColors.textA(.5), WBColors.text, selection)!,
+              // Shrinks on a phone set to large type: the tab is as high as it
+              // is, and a word cut short is harder to read than a small one.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: WBText.grotesk(
+                      size: 11.5,
+                      weight: FontWeight.w700,
+                      color: Color.lerp(WBColors.textA(.5), WBColors.text, selection)!,
+                    ),
+                  ),
                 ),
               ),
             ],

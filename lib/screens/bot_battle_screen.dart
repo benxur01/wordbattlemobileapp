@@ -143,14 +143,19 @@ class BotBattleScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('BOT REYTINGI', style: WBText.caps(color: tone.ink)),
-                Text(
-                  '$rating',
-                  style: WBText.grotesk(
-                    size: 48,
-                    weight: FontWeight.w700,
-                    color: tone.ink,
-                    height: 1.1,
-                    letterSpacing: -.02,
+                // On one line however large the type: a number broken in two
+                // reads as another number.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$rating',
+                    style: WBText.grotesk(
+                      size: 48,
+                      weight: FontWeight.w700,
+                      color: tone.ink,
+                      height: 1.1,
+                      letterSpacing: -.02,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 2),

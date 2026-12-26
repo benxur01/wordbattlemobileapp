@@ -11,6 +11,7 @@ import '../utils/practice_word_validator.dart';
 import '../utils/transliteration.dart';
 import 'duel_parts.dart';
 import 'primary_button.dart';
+import 'wb_controls.dart';
 
 export '../utils/practice_word_validator.dart';
 
@@ -253,6 +254,7 @@ class PracticeTestInputState extends State<PracticeTestInput> with SingleTickerP
     final tone = _tone;
     final said = tone?.text ?? WBColors.textA(.62);
     final length = _controller.text.trim().length;
+    final field = fitField(context, size: 19, height: _height);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -274,7 +276,7 @@ class PracticeTestInputState extends State<PracticeTestInput> with SingleTickerP
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
-                  height: _height,
+                  height: field.height,
                   decoration: BoxDecoration(
                     color: isChecking || tone == null || tone == WBTone.blue ? WBColors.bgElevated : tone.tint,
                     borderRadius: BorderRadius.circular(18),
@@ -301,16 +303,17 @@ class PracticeTestInputState extends State<PracticeTestInput> with SingleTickerP
                             CyrillicToLatinFormatter(onCyrillicDetected: _onCyrillicDetected),
                           ],
                           textInputAction: TextInputAction.send,
-                          style: WBText.grotesk(size: 19, weight: FontWeight.w700),
+                          style: WBText.grotesk(size: 19, weight: FontWeight.w700, height: fieldLine),
                           decoration: InputDecoration(
                             isDense: true,
                             border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                            contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: field.padding - 2.5),
                             hintText: hintText,
                             hintStyle: WBText.grotesk(
                               size: 17,
                               weight: FontWeight.w600,
                               color: WBColors.textA(.55),
+                              height: fieldLine,
                             ),
                           ),
                         ),

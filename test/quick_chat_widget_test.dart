@@ -11,6 +11,7 @@ import 'package:word_battle/audio/sound_effects.dart';
 import 'package:word_battle/screens/duel_screen.dart';
 import 'package:word_battle/screens/team_duel_screen.dart';
 import 'package:word_battle/theme.dart';
+import 'package:word_battle/widgets/app_canvas.dart';
 import 'package:word_battle/widgets/quick_chat_bubbles.dart';
 
 Future<void> _loadFonts() async {
@@ -115,7 +116,6 @@ TeamDuelView _sampleTeamDuel() => const TeamDuelView(
     );
 
 Widget _phoneCanvas(Widget screen, {double keyboardInset = 0, Key? appKey}) {
-  const designWidth = 412.0;
   return MediaQuery(
     data: MediaQueryData(
       size: const Size(360, 784),
@@ -132,19 +132,7 @@ Widget _phoneCanvas(Widget screen, {double keyboardInset = 0, Key? appKey}) {
       ),
       home: Scaffold(
         resizeToAvoidBottomInset: false,
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final scale = constraints.maxWidth / designWidth;
-              final height = (constraints.maxHeight - keyboardInset) / scale;
-              return FittedBox(
-                fit: BoxFit.fitWidth,
-                alignment: Alignment.topLeft,
-                child: SizedBox(width: designWidth, height: height, child: screen),
-              );
-            },
-          ),
-        ),
+        body: AppCanvas(child: screen),
       ),
     ),
   );

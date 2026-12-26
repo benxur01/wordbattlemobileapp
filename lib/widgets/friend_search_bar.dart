@@ -7,6 +7,7 @@ import '../utils/friend_search_helper.dart';
 import 'primary_button.dart';
 import 'spinner_ring.dart';
 import 'synced_text_field.dart';
+import 'wb_controls.dart';
 
 /// The search field at the top of the Friends screen. It grows a little and
 /// turns blue while it is being used, and shows a spinner in place of its icon
@@ -93,6 +94,7 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
   Widget build(BuildContext context) {
     final active = _isActive;
     final iconColor = _hasFocus ? WBColors.accent : WBColors.textA(.62);
+    final field = fitField(context, size: 15.5, height: active ? 52 : 48);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -102,7 +104,7 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
         key: const ValueKey('friend_search_container'),
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        height: active ? 52 : 48,
+        height: field.height,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: _hasFocus ? WBTone.blue.tint : WBColors.bgElevated,
@@ -147,15 +149,17 @@ class _FriendSearchBarState extends State<FriendSearchBar> {
                 autocorrect: false,
                 enableSuggestions: false,
                 textInputAction: TextInputAction.search,
-                style: WBText.grotesk(size: 15.5, weight: FontWeight.w600),
+                style: WBText.grotesk(size: 15.5, weight: FontWeight.w600, height: fieldLine),
                 decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: field.padding - 2),
                   hintText: widget.hintText,
                   hintStyle: WBText.grotesk(
                     size: 15.5,
                     weight: FontWeight.w500,
                     color: WBColors.textA(.55),
+                    height: fieldLine,
                   ),
                 ),
               ),

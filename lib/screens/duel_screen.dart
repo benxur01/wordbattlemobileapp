@@ -11,6 +11,7 @@ import '../audio/sound_effects.dart';
 import '../theme.dart';
 import '../utils/transliteration.dart';
 import '../utils/word_combo_evaluator.dart';
+import '../widgets/app_canvas.dart';
 import '../widgets/chain_bubble.dart';
 import '../widgets/duel_chat_shell.dart';
 import '../widgets/duel_parts.dart';
@@ -177,43 +178,6 @@ class _DuelScreenState extends State<DuelScreen> {
     }
   }
 
-  /// How much of the screen the keyboard covered at the last layout, so one
-  /// coming back up can be told from one going away. See [didChangeDependencies].
-  double _keyboardInset = 0;
-
-  /// Keeps the newest word in view when the keyboard eats the chain.
-  ///
-  /// A keyboard sliding up takes about 380 design-pixels — six chain bubbles —
-  /// out of the chain, because the canvas is laid out over the window minus its
-  /// insets. Nothing re-anchors a `ListView` when its viewport shrinks: the
-  /// offset stays exactly where it was and the newest words slide out of sight
-  /// below the fold. That is how the opponent's answer went missing and had to
-  /// be scrolled back to by hand — the auto-scroll in `AppRoot` had put it at
-  /// the bottom correctly, and then the bottom moved.
-  ///
-  /// Only a player already at the newest word is followed down; one who has
-  /// scrolled up to read the chain is left where they put themselves.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final inset = MediaQuery.viewInsetsOf(context).bottom;
-    final rising = inset > _keyboardInset;
-    _keyboardInset = inset;
-    if (!rising) return;
-
-    // This runs before the frame that applies the new size, so the position
-    // still describes the viewport the player was looking at.
-    final chain = widget.scrollController;
-    if (!chain.hasClients || chain.position.extentAfter > 1) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !chain.hasClients) return;
-      // Jumped rather than animated: the keyboard resizes the viewport frame by
-      // frame, and an animation aimed at one of those frames lands on a bottom
-      // that has moved by the time it arrives.
-      chain.jumpTo(chain.position.maxScrollExtent);
-    });
-  }
-
   @override
   void dispose() {
     _focus.dispose();
@@ -267,6 +231,19 @@ class _DuelScreenState extends State<DuelScreen> {
     final bot = !duel.rated;
     final foe = bot ? WBTone.purple : WBTone.rose;
     final turn = duel.yourTurn ? WBTone.blue : foe;
+    // Bot practice only: the server refuses every one of these frames in a duel
+    // with a person on the other side of it.
+    final powerUps = bot
+        ? _PowerUpBar(
+            powerUps: widget.powerUps,
+            yourTurn: duel.yourTurn,
+            onUse: (pu) {
+              SoundEffects.instance.playTap();
+              widget.onPowerUp(pu);
+            },
+          )
+        : null;
+    final short = shortCanvas(context);
 
     return Column(
       children: [
@@ -303,6 +280,7 @@ class _DuelScreenState extends State<DuelScreen> {
           },
           onLeave: widget.onLeave,
           onReport: bot ? null : () => widget.onOpponentActions(null),
+          powerUps: short ? powerUps : null,
         ),
         Expanded(
           child: DuelBoardSpace(
@@ -321,6 +299,7 @@ class _DuelScreenState extends State<DuelScreen> {
               children: [
                 ListView(
                   controller: widget.scrollController,
+                  physics: const DuelChainPhysics(),
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   children: [
                     for (final word in duel.chain) ...[
@@ -372,61 +351,68 @@ class _DuelScreenState extends State<DuelScreen> {
                   ),
               ],
             ),
-          ),
-        ),
-        DuelInputArea(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            input: DuelInputArea(
               children: [
-                Flexible(child: NeedLetterLine(letter: duel.needLetter, tone: turn)),
-                const SizedBox(width: 10),
-                WordCount(words: duel.yourWords),
+                SizedBox(
+                  height: short ? NeedLetterLine.height : null,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(child: NeedLetterLine(letter: duel.needLetter, tone: turn)),
+                      const SizedBox(width: 10),
+                      FittedBox(fit: BoxFit.scaleDown, child: WordCount(words: duel.yourWords)),
+                    ],
+                  ),
+                ),
+                DuelNotes(
+                  children: [
+                    if (duel.substitutedFrom != null) ...[
+                      const SizedBox(height: 6),
+                      SubstitutionNote(
+                        skipped: duel.substitutedFrom!,
+                        needLetter: duel.needLetter,
+                        byPowerUp: duel.substitutionReason == 'power_up',
+                      ),
+                    ],
+                    if (powerUps != null && !short) ...[const SizedBox(height: 9), powerUps],
+                    if (bot && widget.powerUps.hints.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        widget.powerUps.hints.join(' · '),
+                        textAlign: TextAlign.center,
+                        style: WBText.grotesk(size: 15, weight: FontWeight.w700, color: WBTone.yellow.text),
+                      ),
+                    ],
+                    if (widget.error.isNotEmpty) ...[
+                      const SizedBox(height: 9),
+                      DuelErrorStrip(message: widget.error),
+                    ],
+                    if (_showTransliterationHint && short) ...[
+                      const SizedBox(height: 8),
+                      TransliterationNote(),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 9),
+                DuelWordField(
+                  controller: _controller,
+                  focusNode: _focus,
+                  yourTurn: duel.yourTurn,
+                  hint: duel.yourTurn
+                      ? "so'zni yoz…"
+                      : (bot ? "🤖 Bot o'ylayapti…" : "raqib o'ylayapti…"),
+                  formatters: [
+                    CyrillicToLatinFormatter(onCyrillicDetected: _onCyrillicInputDetected),
+                  ],
+                  onSubmit: _submit,
+                ),
+                if (_showTransliterationHint && !short) ...[
+                  const SizedBox(height: 8),
+                  TransliterationNote(),
+                ],
               ],
             ),
-            if (duel.substitutedFrom != null) ...[
-              const SizedBox(height: 6),
-              SubstitutionNote(
-                skipped: duel.substitutedFrom!,
-                needLetter: duel.needLetter,
-                byPowerUp: duel.substitutionReason == 'power_up',
-              ),
-            ],
-            // Bot practice only: the server refuses every one of these frames
-            // in a duel with a person on the other side of it.
-            if (bot) ...[
-              const SizedBox(height: 9),
-              _PowerUpBar(
-                powerUps: widget.powerUps,
-                yourTurn: duel.yourTurn,
-                onUse: (pu) {
-                  SoundEffects.instance.playTap();
-                  widget.onPowerUp(pu);
-                },
-              ),
-            ],
-            if (widget.error.isNotEmpty) ...[
-              const SizedBox(height: 9),
-              DuelErrorStrip(message: widget.error),
-            ],
-            const SizedBox(height: 9),
-            DuelWordField(
-              controller: _controller,
-              focusNode: _focus,
-              yourTurn: duel.yourTurn,
-              hint: duel.yourTurn
-                  ? "so'zni yoz…"
-                  : (bot ? "🤖 Bot o'ylayapti…" : "raqib o'ylayapti…"),
-              formatters: [
-                CyrillicToLatinFormatter(onCyrillicDetected: _onCyrillicInputDetected),
-              ],
-              onSubmit: _submit,
-            ),
-            if (_showTransliterationHint) ...[
-              const SizedBox(height: 8),
-              TransliterationNote(),
-            ],
-          ],
+          ),
         ),
       ],
     );
@@ -544,24 +530,11 @@ class _PowerUpBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
       children: [
-        Row(
-          children: [
-            for (final powerUp in DuelPowerUp.values) ...[
-              Expanded(child: _button(powerUp)),
-              if (powerUp != DuelPowerUp.values.last) const SizedBox(width: 6),
-            ],
-          ],
-        ),
-        if (powerUps.hints.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            powerUps.hints.join(' · '),
-            textAlign: TextAlign.center,
-            style: WBText.grotesk(size: 15, weight: FontWeight.w700, color: WBTone.yellow.text),
-          ),
+        for (final powerUp in DuelPowerUp.values) ...[
+          Expanded(child: _button(powerUp)),
+          if (powerUp != DuelPowerUp.values.last) const SizedBox(width: 6),
         ],
       ],
     );

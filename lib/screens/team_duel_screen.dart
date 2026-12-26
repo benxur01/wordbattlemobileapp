@@ -9,6 +9,7 @@ import '../api/models.dart';
 import '../audio/sound_effects.dart';
 import '../theme.dart';
 import '../utils/transliteration.dart';
+import '../widgets/app_canvas.dart';
 import '../widgets/chain_bubble.dart';
 import '../widgets/duel_chat_shell.dart';
 import '../widgets/duel_parts.dart';
@@ -183,6 +184,7 @@ class _TeamDuelScreenState extends State<TeamDuelScreen> {
         : duel.partnerTurn
             ? 'SHERIGING NAVBATI'
             : 'RAQIB YOZMOQDA';
+    final short = shortCanvas(context);
 
     return Column(
       children: [
@@ -263,6 +265,7 @@ class _TeamDuelScreenState extends State<TeamDuelScreen> {
               children: [
                 ListView(
                   controller: widget.scrollController,
+                  physics: const DuelChainPhysics(),
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   children: [
                     if (duel.seedWord.isNotEmpty) ...[
@@ -306,35 +309,43 @@ class _TeamDuelScreenState extends State<TeamDuelScreen> {
                   ),
               ],
             ),
-          ),
-        ),
-        DuelInputArea(
-          children: [
-            Center(child: NeedLetterLine(letter: duel.needLetter, tone: turn)),
-            if (duel.substitutedFrom != null) ...[
-              const SizedBox(height: 6),
-              SubstitutionNote(skipped: duel.substitutedFrom!, needLetter: duel.needLetter),
-            ],
-            if (widget.error.isNotEmpty) ...[
-              const SizedBox(height: 9),
-              DuelErrorStrip(message: widget.error),
-            ],
-            const SizedBox(height: 9),
-            DuelWordField(
-              controller: _controller,
-              focusNode: _focus,
-              yourTurn: duel.yourTurn,
-              hint: duel.yourTurn ? "so'zni yoz…" : "navbat kutilmoqda…",
-              formatters: [
-                CyrillicToLatinFormatter(onCyrillicDetected: _onCyrillicInputDetected),
+            input: DuelInputArea(
+              children: [
+                Center(child: NeedLetterLine(letter: duel.needLetter, tone: turn)),
+                DuelNotes(
+                  children: [
+                    if (duel.substitutedFrom != null) ...[
+                      const SizedBox(height: 6),
+                      SubstitutionNote(skipped: duel.substitutedFrom!, needLetter: duel.needLetter),
+                    ],
+                    if (widget.error.isNotEmpty) ...[
+                      const SizedBox(height: 9),
+                      DuelErrorStrip(message: widget.error),
+                    ],
+                    if (_showTransliterationHint && short) ...[
+                      const SizedBox(height: 8),
+                      TransliterationNote(),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 9),
+                DuelWordField(
+                  controller: _controller,
+                  focusNode: _focus,
+                  yourTurn: duel.yourTurn,
+                  hint: duel.yourTurn ? "so'zni yoz…" : "navbat kutilmoqda…",
+                  formatters: [
+                    CyrillicToLatinFormatter(onCyrillicDetected: _onCyrillicInputDetected),
+                  ],
+                  onSubmit: _submit,
+                ),
+                if (_showTransliterationHint && !short) ...[
+                  const SizedBox(height: 8),
+                  TransliterationNote(),
+                ],
               ],
-              onSubmit: _submit,
             ),
-            if (_showTransliterationHint) ...[
-              const SizedBox(height: 8),
-              TransliterationNote(),
-            ],
-          ],
+          ),
         ),
       ],
     );

@@ -36,6 +36,8 @@ class FavoriteWordsSheet extends StatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // Searching pushes the sheet up as far as the status bar.
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       barrierColor: WBColors.scrim,
       builder: (_) => FavoriteWordsSheet(
@@ -81,7 +83,9 @@ class _FavoriteWordsSheetState extends State<FavoriteWordsSheet> {
   Widget build(BuildContext context) {
     final visible = FavoriteWordsStore.filter(_items, _query);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final maxH = MediaQuery.sizeOf(context).height * 0.78;
+    // What lies behind the keyboard comes on top of it: a sheet no taller than
+    // before had 8dp of its list left on a phone 640dp high.
+    final maxH = MediaQuery.sizeOf(context).height * 0.78 + bottomInset;
 
     return Align(
       alignment: Alignment.bottomCenter,
@@ -146,12 +150,14 @@ class _FavoriteWordsSheetState extends State<FavoriteWordsSheet> {
                   ),
                 )
               else if (visible.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    "«$_query» bo'yicha sevimli so'z topilmadi",
-                    textAlign: TextAlign.center,
-                    style: WBText.grotesk(size: 15, weight: FontWeight.w500, color: WBColors.textA(.68)),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text(
+                      "«$_query» bo'yicha sevimli so'z topilmadi",
+                      textAlign: TextAlign.center,
+                      style: WBText.grotesk(size: 15, weight: FontWeight.w500, color: WBColors.textA(.68)),
+                    ),
                   ),
                 )
               else

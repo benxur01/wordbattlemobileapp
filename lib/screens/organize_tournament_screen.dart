@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/models.dart';
 import '../theme.dart';
+import '../widgets/app_canvas.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/tournament_parts.dart';
 import '../widgets/wb_card.dart';
@@ -331,28 +332,38 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
   }
 
   /// Above both pickers: how many are chosen, out of how many, and the search.
+  ///
+  /// A short canvas has room for one line over the search and a friend or two
+  /// under it. The line is whoever still needs a partner, or else the count —
+  /// until there are enough, when the button takes its place ([_inviteBar]).
   Widget _pickerHead({required String count, required bool ready, String? prompt}) {
+    final short = shortCanvas(context);
+    final counted = !short || (!ready && _pending == null);
+    final prompted = prompt != null && (!short || _pending != null);
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            count,
-            style: WBText.grotesk(
-              size: 19,
-              weight: FontWeight.w700,
-              color: ready ? WBTone.green.text : WBTone.yellow.text,
+          if (counted)
+            Text(
+              count,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: WBText.grotesk(
+                size: 19,
+                weight: FontWeight.w700,
+                color: ready ? WBTone.green.text : WBTone.yellow.text,
+              ),
             ),
-          ),
-          if (prompt != null)
+          if (prompted)
             Text(
               prompt,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: WBText.grotesk(size: 13.5, height: 1.35, color: WBColors.textA(.76)),
             ),
-          const SizedBox(height: 11),
+          if (counted || prompted) const SizedBox(height: 11),
           WBSearchField(
             controller: _search,
             hint: "do'stlaringiz orasidan qidiring",
@@ -363,18 +374,20 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
     );
   }
 
-  Widget _inviteBar({required bool ready, required VoidCallback onTap}) => TournamentActionBar(
-        children: [
-          WBButton(
-            label: widget.busy ? 'Yuborilmoqda…' : 'Taklif yuborish',
-            loading: widget.busy,
-            onTap: ready ? onTap : null,
-            tone: WBTone.green,
-            height: 58,
-            fontSize: 18,
-          ),
-        ],
-      );
+  Widget _inviteBar({required bool ready, required VoidCallback onTap}) => shortCanvas(context) && !ready
+      ? const SizedBox()
+      : TournamentActionBar(
+          children: [
+            WBButton(
+              label: widget.busy ? 'Yuborilmoqda…' : 'Taklif yuborish',
+              loading: widget.busy,
+              onTap: ready ? onTap : null,
+              tone: WBTone.green,
+              height: 58,
+              fontSize: 18,
+            ),
+          ],
+        );
 
   Widget _friendStep(int size) {
     final query = _query.trim().toLowerCase();

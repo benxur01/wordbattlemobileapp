@@ -27,23 +27,26 @@ import 'package:word_battle/screens/team_lose_screen.dart';
 import 'package:word_battle/screens/team_queue_screen.dart';
 import 'package:word_battle/screens/team_win_screen.dart';
 import 'package:word_battle/screens/win_screen.dart';
+import 'package:word_battle/widgets/app_canvas.dart';
 
 /// The test phone: Infinix X6833B, 1080×2460 @480dpi → 360×784dp logical,
 /// 36dp status bar. Every screen is pumped at that size, and again with the
 /// keyboard open, so a RenderFlex overflow shows up here rather than as black
 /// and yellow stripes on the device.
-const _device = Size(360, 784);
+const phone = Size(360, 784);
 const _statusBar = 36.0;
 const keyboard = 320.0;
 
-Widget canvas(Widget screen, {double keyboardInset = 0}) {
-  const designWidth = 412.0;
+/// [screen] in the app's own frame, on a phone of [size] whose owner has set
+/// their text to [textScale].
+Widget canvas(Widget screen, {Size size = phone, double keyboardInset = 0, double textScale = 1}) {
   return MediaQuery(
     data: MediaQueryData(
-      size: _device,
+      size: size,
       padding: const EdgeInsets.only(top: _statusBar),
       viewPadding: const EdgeInsets.only(top: _statusBar),
       viewInsets: EdgeInsets.only(bottom: keyboardInset),
+      textScaler: TextScaler.linear(textScale),
     ),
     child: Directionality(
       textDirection: TextDirection.ltr,
@@ -55,19 +58,7 @@ Widget canvas(Widget screen, {double keyboardInset = 0}) {
         ),
         home: Scaffold(
           resizeToAvoidBottomInset: false,
-          body: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final scale = constraints.maxWidth / designWidth;
-                final height = (constraints.maxHeight - keyboardInset) / scale;
-                return FittedBox(
-                  fit: BoxFit.fitWidth,
-                  alignment: Alignment.topLeft,
-                  child: SizedBox(width: designWidth, height: height, child: screen),
-                );
-              },
-            ),
-          ),
+          body: AppCanvas(child: screen),
         ),
       ),
     ),

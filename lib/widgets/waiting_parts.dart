@@ -39,57 +39,70 @@ class WaitingLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+      padding: const EdgeInsets.only(bottom: 22),
       child: Column(
         children: [
           Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                picture,
-                Text(title, textAlign: TextAlign.center, style: WBText.title(size: 28)),
-                const SizedBox(height: 9),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 310),
-                  child: Text(
-                    body,
-                    textAlign: TextAlign.center,
-                    style: WBText.grotesk(size: 16, height: 1.4, color: WBColors.textA(.76)),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 17, 8),
-                  decoration: BoxDecoration(
-                    color: tone.tint,
-                    border: Border.all(color: tone.edge, width: 2),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+            // In the middle while it fits. On a short phone, or one set to large
+            // type, it scrolls, and the ways out stay where they are.
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Column(
                     children: [
-                      Icon(Icons.timer_rounded, size: 26, color: tone.text),
-                      const SizedBox(width: 9),
-                      ValueListenableBuilder<Duration>(
-                        valueListenable: clock,
-                        builder: (context, time, _) => Text(
-                          '${time.inMinutes}:${(time.inSeconds % 60).toString().padLeft(2, '0')}',
-                          style: WBText.mono(size: 26, weight: FontWeight.w700, color: tone.text),
+                      picture,
+                      Text(title, textAlign: TextAlign.center, style: WBText.title(size: 28)),
+                      const SizedBox(height: 9),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 310),
+                        child: Text(
+                          body,
+                          textAlign: TextAlign.center,
+                          style: WBText.grotesk(size: 16, height: 1.4, color: WBColors.textA(.76)),
                         ),
                       ),
-                      if (clockLabel != null) ...[
-                        const SizedBox(width: 9),
-                        Text(clockLabel!, style: WBText.caps(size: 13, color: tone.text)),
-                      ],
+                      const SizedBox(height: 24),
+                      _clock(),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
           for (final (i, action) in actions.indexed) ...[
             if (i > 0) const SizedBox(height: 6),
-            action,
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 22), child: action),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _clock() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 8, 17, 8),
+      decoration: BoxDecoration(
+        color: tone.tint,
+        border: Border.all(color: tone.edge, width: 2),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.timer_rounded, size: 26, color: tone.text),
+          const SizedBox(width: 9),
+          ValueListenableBuilder<Duration>(
+            valueListenable: clock,
+            builder: (context, time, _) => Text(
+              '${time.inMinutes}:${(time.inSeconds % 60).toString().padLeft(2, '0')}',
+              style: WBText.mono(size: 26, weight: FontWeight.w700, color: tone.text),
+            ),
+          ),
+          if (clockLabel != null) ...[
+            const SizedBox(width: 9),
+            Text(clockLabel!, style: WBText.caps(size: 13, color: tone.text)),
           ],
         ],
       ),
@@ -338,7 +351,18 @@ class _InviteCardState extends State<InviteCard> with SingleTickerProviderStateM
             border: Border.all(color: WBColors.border, width: 2),
             borderRadius: BorderRadius.circular(30),
           ),
-          child: Column(children: [Expanded(child: _buildHead()), _buildAnswers()]),
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                Expanded(child: _buildHead()),
+                // Whoever is asking keeps the rest, however large the type.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: constraints.maxHeight * .72),
+                  child: _buildAnswers(),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -380,15 +404,24 @@ class _InviteCardState extends State<InviteCard> with SingleTickerProviderStateM
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            widget.title,
-            textAlign: TextAlign.center,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: WBText.title(size: 26),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  Text(
+                    widget.title,
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: WBText.title(size: 26),
+                  ),
+                  ...widget.details,
+                ],
+              ),
+            ),
           ),
-          ...widget.details,
           const SizedBox(height: 22),
           WBButton(
             label: widget.acceptLabel,

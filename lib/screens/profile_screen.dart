@@ -275,14 +275,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
           left: 0,
           right: 0,
           bottom: 0,
-          child: BottomNav(
-            active: WBTab.profile,
-            previous: previousTab,
-            friendRequestCount: friendRequestCount,
-            onHome: onHome,
-            onFriends: onFriends,
-            onBoard: onBoard,
-            onProfile: () {},
+          // Out of the way of the keyboard: it would stand on top of it, over
+          // the recovery email being typed.
+          child: Visibility(
+            visible: MediaQuery.viewInsetsOf(context).bottom == 0,
+            maintainState: true,
+            child: BottomNav(
+              active: WBTab.profile,
+              previous: previousTab,
+              friendRequestCount: friendRequestCount,
+              onHome: onHome,
+              onFriends: onFriends,
+              onBoard: onBoard,
+              onProfile: () {},
+            ),
           ),
         ),
       ],
@@ -309,13 +315,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
               WBTile(
                 tone: WBTone.yellow,
                 size: 68,
-                child: Text(
-                  user.initial,
-                  style: WBText.grotesk(
-                    size: 32,
-                    weight: FontWeight.w700,
-                    color: WBTone.yellow.ink,
-                    height: 1,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    user.initial,
+                    style: WBText.grotesk(
+                      size: 32,
+                      weight: FontWeight.w700,
+                      color: WBTone.yellow.ink,
+                      height: 1,
+                    ),
                   ),
                 ),
               ),
