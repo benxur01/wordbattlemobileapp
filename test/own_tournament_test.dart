@@ -1,0 +1,118 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:word_battle/screens/duel_screen.dart';
+import 'package:word_battle/screens/lobby_screen.dart';
+import 'package:word_battle/screens/lose_screen.dart';
+import 'package:word_battle/screens/organize_tournament_manage_screen.dart';
+import 'package:word_battle/screens/organize_tournament_screen.dart';
+import 'package:word_battle/screens/tournament_bracket_screen.dart';
+
+import 'app_driver.dart';
+
+/// A tournament of the player's own, created just as a duel begins.
+///
+/// The duel comes first, so the screen the tournament is run from — who has
+/// accepted, and the only button that starts it — did not open over it. Nothing
+/// opened it later either, and no other screen leads there.
+
+const _own = {'id': 9, 'name': 'jasur_07 turniri', 'size': 4, 'status': 'open', 'visibility': 'public'};
+
+/// A duel that has started while the server was still creating the tournament,
+/// which is there by now.
+Future<AppDriver> _createdDuringADuel(WidgetTester tester) async {
+  final app = AppDriver(tester);
+  final created = Completer<Object?>();
+  app.routes.addAll({
+    'POST /api/tournaments': (_) => created.future,
+    'GET /api/tournaments/9': (_) => _own,
+    'GET /api/tournaments/7': (_) => {'id': 7, 'name': 'Kuz kubogi', 'size': 4, 'status': 'in_progress'},
+  });
+  await app.boot();
+  await app.tab("Do'stlar");
+  await app.tap('Turnir tashkil qilish');
+  await app.tap('Ommaviy');
+  await app.tap('4 kishi');
+  await app.tap('Turnir yaratish');
+  expect(find.byType(OrganizeTournamentScreen), findsOneWidget);
+
+  await app.startDuel();
+  created.complete(_own);
+  await tester.pump();
+  await tester.pump();
+  expect(find.byType(DuelScreen), findsOneWidget);
+  expect(app.sent, isEmpty);
+  return app;
+}
+
+Future<void> _lose(AppDriver app) async {
+  await app.receive('duel.finished', {'duelId': 'duel-1', 'result': 'lose'});
+  expect(find.byType(LoseScreen), findsOneWidget, reason: 'the result comes first');
+}
+
+void main() {
+  testWidgets('opens after the duel and its result, once', (tester) async {
+    final app = await _createdDuringADuel(tester);
+    await _lose(app);
+
+    await app.tap('Bosh sahifaga');
+    expect(find.byType(OrganizeTournamentManageScreen), findsOneWidget);
+    expect(find.text('jasur_07 turniri'), findsOneWidget);
+    expect(find.text("0/4 qo'shildi · to'lgach avtomatik boshlanadi"), findsOneWidget);
+
+    await app.back();
+    expect(find.byType(LobbyScreen), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('opens after a duel that was given up as well', (tester) async {
+    final app = await _createdDuringADuel(tester);
+    await app.back();
+    await tester.pump(const Duration(milliseconds: 400));
+    await app.tap("Ha, taslim bo'lish");
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(LobbyScreen), findsOneWidget);
+    await _lose(app);
+
+    await app.tap('Bosh sahifaga');
+    expect(find.byType(OrganizeTournamentManageScreen), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('and a link from the same duel both get their turn', (tester) async {
+    final app = await _createdDuringADuel(tester);
+    await app.openLink('https://wordbattle.uz/t/7');
+    await _lose(app);
+
+    await app.tap('Bosh sahifaga');
+    expect(find.byType(TournamentBracketScreen), findsOneWidget);
+    await app.back();
+    expect(find.byType(OrganizeTournamentManageScreen), findsOneWidget);
+    await app.back();
+    expect(find.byType(LobbyScreen), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('does not open when it has begun meanwhile', (tester) async {
+    final app = await _createdDuringADuel(tester);
+    app.routes['GET /api/tournaments/9'] = (_) => {..._own, 'status': 'in_progress'};
+    await app.receive('tournament.bracket_update', {'tournamentId': 9});
+    await _lose(app);
+
+    await app.tap('Bosh sahifaga');
+    expect(find.byType(LobbyScreen), findsOneWidget);
+    await app.close();
+  });
+
+  testWidgets('does not open when it has been called off meanwhile', (tester) async {
+    final app = await _createdDuringADuel(tester);
+    await app.receive('tournament.cancelled', {'tournamentId': 9, 'name': 'jasur_07 turniri'});
+    await app.tap("'jasur_07 turniri' turniri bekor qilindi");
+    await _lose(app);
+
+    await app.tap('Bosh sahifaga');
+    expect(find.byType(LobbyScreen), findsOneWidget);
+    await app.close();
+  });
+}

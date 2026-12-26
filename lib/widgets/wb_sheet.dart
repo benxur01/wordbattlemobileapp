@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'whole_words.dart';
 
 /// The panel that slides up over a screen: rounded top corners, a 2px line
 /// around them, and the handle that says it can be pulled back down.
@@ -92,11 +93,13 @@ class WBDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: WBText.grotesk(size: 20, weight: FontWeight.w700, height: 1.25),
+              WholeWords(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(size: 20, weight: FontWeight.w700, height: 1.25),
+                ),
               ),
               const SizedBox(height: 9),
               Flexible(child: SingleChildScrollView(child: child)),

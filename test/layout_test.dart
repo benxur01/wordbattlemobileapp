@@ -6,7 +6,17 @@ import 'package:flutter/rendering.dart' show RenderEditable, RenderParagraph;
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:word_battle/api/duel_models.dart';
+import 'package:word_battle/api/models.dart';
+import 'package:word_battle/api/tournament_models.dart';
+import 'package:word_battle/screens/incoming_screen.dart';
+import 'package:word_battle/screens/organize_tournament_screen.dart';
+import 'package:word_battle/screens/tournaments_browse_screen.dart';
+import 'package:word_battle/theme.dart';
 import 'package:word_battle/widgets/duel_chat_shell.dart';
+import 'package:word_battle/widgets/player_actions.dart';
+import 'package:word_battle/widgets/practice_parts.dart';
+import 'package:word_battle/widgets/sound_settings_card.dart';
 
 import 'layout_harness.dart';
 
@@ -52,6 +62,25 @@ Iterable<String> _cutThrough(WidgetTester tester) sync* {
   }
 }
 
+final _word = RegExp(r"[\p{L}\p{N}_'’%/]+", unicode: true);
+
+/// The words that start on one line and end on the next, which is what a text
+/// does with a word wider than itself.
+Iterable<String> _brokenWords(WidgetTester tester) sync* {
+  for (final object in tester.allRenderObjects.toSet()) {
+    if (object is! RenderParagraph || !object.hasSize) continue;
+    final text = object.text.toPlainText();
+    for (final word in _word.allMatches(text)) {
+      final parts = object.getBoxesForSelection(TextSelection(baseOffset: word.start, extentOffset: word.end));
+      if (parts.isEmpty) continue;
+      // Half a letter down is another line: in a heading they overlap.
+      if (parts.last.top - parts.first.top > (parts.first.bottom - parts.first.top) / 2) {
+        yield '"${word[0]}" in "$text"';
+      }
+    }
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_loadFonts);
@@ -72,6 +101,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         expect(tester.takeException(), isNull);
         expect(_cutThrough(tester), isEmpty);
+        expect(_brokenWords(tester), isEmpty);
       }
 
       for (final key in buildScreens().keys) {
@@ -150,6 +180,99 @@ void main() {
     testWidgets('$key shows $what whole at 2× type', (tester) async {
       final paragraph = await atTwiceTheType(tester, key, text);
       expect(paragraph.size.width, greaterThanOrEqualTo(paragraph.getMaxIntrinsicWidth(double.infinity) - .01));
+    });
+  }
+
+  // The names and words on the screens above are short ones. A nickname can have
+  // sixteen letters, and it goes into headings of all sizes.
+  const player = UserDto(
+    id: 2,
+    nickname: 'shahzod_the_best',
+    displayName: 'shahzod_the_best',
+    initial: 'S',
+    city: null,
+    rating: 1188,
+    streakDays: 0,
+  );
+  for (final (what, screen, taps) in <(String, Widget, List<String>)>[
+    (
+      'an invitation',
+      IncomingScreen(
+        invite: PendingInvite(inviteId: 'inv-1', user: player, secondsLeft: 12),
+        clock: const AlwaysStoppedAnimation(Duration(seconds: 9)),
+        onAccept: () {},
+        onDismiss: () {},
+      ),
+      const [],
+    ),
+    (
+      'a tournament on the list',
+      TournamentsBrowseScreen(
+        tournaments: const [
+          TournamentSummary(
+            id: 7,
+            name: 'shahzod_the_best turniri',
+            size: 8,
+            status: 'in_progress',
+            visibility: 'public',
+            kind: 'friend',
+            acceptedCount: 8,
+            minRating: null,
+            format: 'solo',
+          ),
+        ],
+        loading: false,
+        loadingMore: false,
+        busy: false,
+        meRating: 1284,
+        onBack: () {},
+        onRefresh: () {},
+        onLoadMore: null,
+        onSpectate: (_) {},
+        onJoin: (_) {},
+      ),
+      const [],
+    ),
+    (
+      'the size of a tournament',
+      OrganizeTournamentScreen(
+        friends: const [],
+        busy: false,
+        onBack: () {},
+        onSubmit: (_, _, _) {},
+        onSubmitTeams: (_, _) {},
+      ),
+      const ['Ommaviy'],
+    ),
+    (
+      'a question',
+      Builder(
+        builder: (context) => TextButton(onPressed: () => confirmBlock(context, player), child: const Text('Bloklash')),
+      ),
+      const ['Bloklash'],
+    ),
+    (
+      'a word to practise',
+      PracticeWordCard(tone: WBTone.teal, word: 'understanding', ipa: '', meaning: 'tushunish', goal: null),
+      const [],
+    ),
+    ('the volume', const SoundSettingsCard(), const []),
+  ]) {
+    testWidgets('$what keeps its words whole at 2× type', (tester) async {
+      // As wide as the phone, and tall enough to have it all in view.
+      const size = Size(360, 1600);
+      tester.view.physicalSize = size * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(canvas(screen, size: size, textScale: 2));
+      await tester.pump(const Duration(milliseconds: 400));
+      for (final tap in taps) {
+        await tester.tap(find.text(tap));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      expect(tester.takeException(), isNull);
+      expect(_brokenWords(tester), isEmpty);
     });
   }
 

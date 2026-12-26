@@ -12,6 +12,7 @@ import 'primary_button.dart';
 import 'wb_card.dart';
 import 'wb_header.dart';
 import 'wb_tiles.dart';
+import 'whole_words.dart';
 
 // The pieces of the four screens a duel ends on: won and lost, alone and in a
 // pair.
@@ -365,10 +366,15 @@ class ResultTeams extends StatelessWidget {
           const SizedBox(width: 10),
           Text('BIZ', style: side),
           Expanded(
-            child: Text(
-              'vs',
-              textAlign: TextAlign.center,
-              style: WBText.grotesk(size: 15, weight: FontWeight.w600, color: WBColors.textA(.62)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: WholeWords(
+                child: Text(
+                  'vs',
+                  textAlign: TextAlign.center,
+                  style: WBText.grotesk(size: 15, weight: FontWeight.w600, color: WBColors.textA(.62)),
+                ),
+              ),
             ),
           ),
           Text('ULAR', style: side),

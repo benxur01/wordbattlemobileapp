@@ -9,6 +9,7 @@ import '../widgets/wb_controls.dart';
 import '../widgets/wb_empty_state.dart';
 import '../widgets/wb_header.dart';
 import '../widgets/wb_tiles.dart';
+import '../widgets/whole_words.dart';
 
 /// The lobby's "Barchasini ko'rish": every tournament worth discovering,
 /// paginated — every `open` one a stranger may still self-join, and every
@@ -126,11 +127,13 @@ class TournamentsBrowseScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  t.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 17, weight: FontWeight.w700, height: 1.2),
+                WholeWords(
+                  child: Text(
+                    t.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: WBText.grotesk(size: 17, weight: FontWeight.w700, height: 1.2),
+                  ),
                 ),
                 const SizedBox(height: 5),
                 Wrap(

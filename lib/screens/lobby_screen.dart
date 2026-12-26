@@ -13,6 +13,7 @@ import '../widgets/provisional_badge.dart';
 import '../widgets/streak_milestone_tracker.dart';
 import '../widgets/wb_card.dart';
 import '../widgets/wb_tiles.dart';
+import '../widgets/whole_words.dart';
 
 /// The home screen: who is playing, the one big green card that starts a duel,
 /// the week's streak, and a card for every other way to play.
@@ -364,16 +365,16 @@ class LobbyScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      "So'z jangiga kiring",
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: WBText.grotesk(
-                        size: 28,
-                        weight: FontWeight.w700,
-                        color: tone.ink,
-                        height: 1.06,
-                        letterSpacing: -.025,
+                    WholeWords(
+                      child: Text(
+                        "So'z jangiga kiring",
+                        style: WBText.grotesk(
+                          size: 28,
+                          weight: FontWeight.w700,
+                          color: tone.ink,
+                          height: 1.06,
+                          letterSpacing: -.025,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 7),
@@ -724,13 +725,15 @@ class _LobbyBannerCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  // The name comes first and what they want second, so a single
-                  // line would cut off the half that says why this card is here.
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 15, weight: FontWeight.w700, height: 1.2),
+                WholeWords(
+                  child: Text(
+                    title,
+                    // The name comes first and what they want second, so a single
+                    // line would cut off the half that says why this card is here.
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: WBText.grotesk(size: 15, weight: FontWeight.w700, height: 1.2),
+                  ),
                 ),
                 const SizedBox(height: 1),
                 Text(

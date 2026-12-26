@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'primary_button.dart';
 import 'wb_card.dart';
+import 'whole_words.dart';
 
 // What the word of the day and the rare-letter drills are both made of.
 
@@ -92,7 +93,7 @@ class PracticeWordCard extends StatelessWidget {
             spacing: 11,
             crossAxisAlignment: WrapCrossAlignment.end,
             children: [
-              Text(word, style: WBText.title(size: 36, color: tone.ink)),
+              WholeWords(child: Text(word, style: WBText.title(size: 36, color: tone.ink))),
               if (ipa.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),

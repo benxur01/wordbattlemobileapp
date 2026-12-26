@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:word_battle/api/api_client.dart';
 import 'package:word_battle/api/game_socket.dart';
 import 'package:word_battle/app_root.dart';
+import 'package:word_battle/widgets/bottom_nav.dart';
 
 import 'socket_lifecycle_test.dart' show FakeChannel;
 
@@ -44,12 +45,13 @@ class AppDriver {
 
   /// Starts the app on a phone of [size], its text set to [textScale], with
   /// [stored] kept from an earlier launch, and waits for its lobby — or, with no
-  /// [token], its sign-in screen.
+  /// [token], its sign-in screen. A tapped [link] is what started it, if given.
   Future<void> boot({
     Size size = const Size(360, 784),
     double textScale = 1,
     String? token = 'token',
     Map<String, Object> stored = const {},
+    String? link,
   }) async {
     SharedPreferences.setMockInitialValues({'wb_sound_muted': true, ...stored});
     FlutterSecureStorage.setMockInitialValues({'wb_token': ?token});
@@ -62,7 +64,7 @@ class AppDriver {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     tester.binding.defaultBinaryMessenger
-      ..setMockMethodCallHandler(const MethodChannel('com.llfbandit.app_links/messages'), (_) async => null)
+      ..setMockMethodCallHandler(const MethodChannel('com.llfbandit.app_links/messages'), (_) async => link)
       ..setMockStreamHandler(
         const EventChannel('com.llfbandit.app_links/events'),
         MockStreamHandler.inline(onListen: (_, events) {
@@ -125,8 +127,14 @@ class AppDriver {
     await tester.pump();
   }
 
-  Future<void> tap(String label) async {
-    await tester.tap(find.text(label));
+  Future<void> tap(String label) => _tap(find.text(label));
+
+  /// A tab of the bar along the bottom, whose names are on the screens too.
+  Future<void> tab(String label) =>
+      _tap(find.descendant(of: find.byType(BottomNav), matching: find.text(label)));
+
+  Future<void> _tap(Finder what) async {
+    await tester.tap(what);
     await tester.pump();
     await tester.pump();
   }

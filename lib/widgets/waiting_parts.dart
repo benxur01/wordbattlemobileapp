@@ -8,6 +8,7 @@ import 'primary_button.dart';
 import 'progress_ring.dart';
 import 'radar_rings.dart';
 import 'wb_tiles.dart';
+import 'whole_words.dart';
 
 // What the screens that wait for somebody else are made of — the matchmaking
 // queues, the invitations sent — and the card an invitation arrives on.
@@ -53,7 +54,7 @@ class WaitingLayout extends StatelessWidget {
                   child: Column(
                     children: [
                       picture,
-                      Text(title, textAlign: TextAlign.center, style: WBText.title(size: 28)),
+                      WholeWords(child: Text(title, textAlign: TextAlign.center, style: WBText.title(size: 28))),
                       const SizedBox(height: 9),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 310),
@@ -410,12 +411,14 @@ class _InviteCardState extends State<InviteCard> with SingleTickerProviderStateM
             child: SingleChildScrollView(
               child: Column(
                 children: [
-                  Text(
-                    widget.title,
-                    textAlign: TextAlign.center,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: WBText.title(size: 26),
+                  WholeWords(
+                    child: Text(
+                      widget.title,
+                      textAlign: TextAlign.center,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: WBText.title(size: 26),
+                    ),
                   ),
                   ...widget.details,
                 ],

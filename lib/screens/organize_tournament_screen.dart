@@ -10,6 +10,7 @@ import '../widgets/wb_controls.dart';
 import '../widgets/wb_empty_state.dart';
 import '../widgets/wb_header.dart';
 import '../widgets/wb_tiles.dart';
+import '../widgets/whole_words.dart';
 
 /// The friends screen's "Turnir tashkil qilish": choose whether strangers may
 /// join themselves or only invited friends may, pick a bracket size, then —
@@ -259,9 +260,14 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
       tile: WBTile(
         tone: WBTone.yellow,
         size: 54,
-        child: Text(
-          '1/$option',
-          style: WBText.grotesk(size: 18, weight: FontWeight.w700, height: 1, color: WBTone.yellow.ink),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          child: WholeWords(
+            child: Text(
+              '1/$option',
+              style: WBText.grotesk(size: 18, weight: FontWeight.w700, height: 1, color: WBTone.yellow.ink),
+            ),
+          ),
         ),
       ),
       title: isTeam ? '$option jamoa' : '$option kishi',

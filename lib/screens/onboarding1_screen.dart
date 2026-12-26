@@ -77,8 +77,12 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
   String _resetCode = '';
   String _resetNewPassword = '';
 
-  /// Why the new password will not do. Worked out when it is submitted, so as
-  /// not to scold its first letters, and from then on at every change.
+  /// Why the password of a new account will not do. Worked out when it is
+  /// submitted, so as not to scold its first letters, and from then on at every
+  /// change.
+  String? _passwordProblem;
+
+  /// The same for the new password of an old account.
   String? _resetPasswordProblem;
   Timer? _resetResendTimer;
   DateTime? _resetResendAfter;
@@ -105,7 +109,9 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
     if (!_canSubmit) return;
     final nickname = _nickname.trim();
     if (_registering) {
-      widget.onRegister(nickname, _email.trim(), _password);
+      final problem = PasswordRules.problemWith(_password);
+      setState(() => _passwordProblem = problem);
+      if (problem == null) widget.onRegister(nickname, _email.trim(), _password);
     } else {
       widget.onLogin(nickname, _password);
     }
@@ -295,12 +301,17 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
           label: 'PAROL',
           hint: _registering ? "kamida 6 ta belgi, harf va raqam" : 'parolingiz',
           value: _password,
-          onChanged: (v) => setState(() => _password = v),
+          onChanged: (v) => setState(() {
+            _password = v;
+            if (_passwordProblem != null) _passwordProblem = PasswordRules.problemWith(v);
+          }),
           obscureText: true,
           focusNode: _passwordFocus,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _submit(),
+          tone: _passwordProblem == null ? null : WBTone.red,
         ),
+        if (_passwordProblem != null) _problem(_passwordProblem!),
         if (!_registering && widget.onRequestPasswordReset != null && widget.onCompletePasswordReset != null)
           Align(
             alignment: Alignment.centerRight,
@@ -332,7 +343,12 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
         const SizedBox(height: 4),
         WBTextLink(
           label: _registering ? 'Akkountingiz bormi? Kirish' : "Akkountingiz yo'qmi? Ro'yxatdan o'tish",
-          onTap: widget.busy ? null : () => setState(() => _registering = !_registering),
+          onTap: widget.busy
+              ? null
+              : () => setState(() {
+                    _registering = !_registering;
+                    _passwordProblem = null;
+                  }),
         ),
       ],
     );
@@ -392,15 +408,7 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
             onSubmitted: (_) => _completePasswordReset(),
             tone: _resetPasswordProblem == null ? null : WBTone.red,
           ),
-          if (_resetPasswordProblem != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                _resetPasswordProblem!,
-                textAlign: TextAlign.center,
-                style: WBText.grotesk(size: 13, height: 1.35, color: WBTone.red.text),
-              ),
-            ),
+          if (_resetPasswordProblem != null) _problem(_resetPasswordProblem!),
           if (_resetResendSeconds > 0)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -490,6 +498,16 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
       });
     }
   }
+
+  /// What is wrong with the password in the field above it.
+  Widget _problem(String reason) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          reason,
+          textAlign: TextAlign.center,
+          style: WBText.grotesk(size: 13, height: 1.35, color: WBTone.red.text),
+        ),
+      );
 
   Widget _field({
     required String label,

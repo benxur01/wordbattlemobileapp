@@ -8,6 +8,7 @@ import 'primary_button.dart';
 import 'wb_card.dart';
 import 'wb_controls.dart';
 import 'wb_tiles.dart';
+import 'whole_words.dart';
 
 /// Card for managing game audio effects (mute switch, master volume slider,
 /// and quick preview button) using device-local [SoundEffects] state.
@@ -112,13 +113,15 @@ class SoundSettingsCard extends StatelessWidget {
                   ),
                   SizedBox(
                     width: 40,
-                    child: Text(
-                      '$volumePercent%',
-                      textAlign: TextAlign.right,
-                      style: WBText.mono(
-                        size: 13.5,
-                        weight: FontWeight.w700,
-                        color: isMuted ? WBColors.textA(.5) : WBTone.blue.text,
+                    child: WholeWords(
+                      child: Text(
+                        '$volumePercent%',
+                        textAlign: TextAlign.right,
+                        style: WBText.mono(
+                          size: 13.5,
+                          weight: FontWeight.w700,
+                          color: isMuted ? WBColors.textA(.5) : WBTone.blue.text,
+                        ),
                       ),
                     ),
                   ),

@@ -7,6 +7,7 @@ import '../widgets/synced_text_field.dart';
 import '../widgets/wb_card.dart';
 import '../widgets/wb_controls.dart';
 import '../widgets/wb_tiles.dart';
+import '../widgets/whole_words.dart';
 
 class Onboarding2Screen extends StatelessWidget {
   const Onboarding2Screen({
@@ -61,7 +62,7 @@ class Onboarding2Screen extends StatelessWidget {
           // The second step of two: both behind the player.
           Row(children: [_step(), const SizedBox(width: 9), _step()]),
           const SizedBox(height: 26),
-          Text('Arenada qanday\nchaqirilasan?', style: WBText.title(size: 32)),
+          WholeWords(child: Text('Arenada qanday\nchaqirilasan?', style: WBText.title(size: 32))),
           const SizedBox(height: 8),
           Text(
             "Bu nom raqiblaringga va liderlar taxtasida ko'rinadi.",

@@ -8,6 +8,7 @@ import '../widgets/wb_card.dart';
 import '../widgets/wb_empty_state.dart';
 import '../widgets/wb_header.dart';
 import '../widgets/wb_tiles.dart';
+import '../widgets/whole_words.dart';
 
 /// Finished duels, newest first. The server decides every value shown here —
 /// who the opponent was, who won, what the rating did — so the screen only
@@ -134,11 +135,13 @@ class HistoryScreen extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  '${MatchFormat.endReason(match.endReason)} · ${match.chainLength} zanjir',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
+                child: WholeWords(
+                  child: Text(
+                    '${MatchFormat.endReason(match.endReason)} · ${match.chainLength} zanjir',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: WBText.grotesk(size: 12.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
