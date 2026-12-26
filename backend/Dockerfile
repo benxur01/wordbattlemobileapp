@@ -20,4 +20,6 @@ EXPOSE 8080
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
   CMD wget -qO- http://localhost:8080/actuator/health/readiness || exit 1
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+# exec, so that a stop is told to the server and not to the shell around it:
+# otherwise it is killed without having ended a single duel.
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

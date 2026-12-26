@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#
+# Shifrlangan nusxani serverdan tashqariga ko'chiradi. backup.sh uni har
+# nusxadan keyin chaqiradi: $1 - faylning yo'li (.dump.age).
+#
+#   cp backup-upload.sh.example backup-upload.sh
+#   chmod +x backup-upload.sh     # so'ng pastdagi ikki yo'ldan birini oching
+#
+# U yerda ham 14 kundan eski nusxalar o'chirilsin: maxfiylik siyosati shunday
+# va'da qiladi.
+set -euo pipefail
+
+# rclone (avval: sudo apt install rclone, keyin: rclone config):
+# rclone copy "$1" bulut:wordbattle/
+# rclone delete --min-age 14d bulut:wordbattle/
+
+# Boshqa server, SSH kaliti bilan:
+# scp -B "$1" nusxa@203.0.113.10:wordbattle/
+
+echo "backup-upload.sh sozlanmagan" >&2
+exit 1

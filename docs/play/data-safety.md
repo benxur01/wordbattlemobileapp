@@ -47,11 +47,9 @@ bilan shartnoma shu ta'rifga mosligini tasdiqlating.
 | Device or other IDs | Yo'q | — | — | reklama identifikatori yoki qurilma ID'si o'qilmaydi |
 | Photos, Contacts, Audio, Files, Calendar, Health, Financial, Web browsing | Yo'q | — | — | Manifestda faqat `INTERNET`; yig'ilgan ilovada kutubxonalardan `USE_BIOMETRIC` va `USE_FINGERPRINT` ham bor, ilova ulardan foydalanmaydi |
 
-IP manzil kirishga urinishlarni cheklash uchun xotirada turadi, cheklov ishga
-tushganda esa server jurnaliga ham yoziladi (`server/auth/AuthRateLimiter.java`).
-Undan joylashuv aniqlanmaydi. **[EGASI]** Maxfiylik siyosatida «faqat
-xotirada» deyilgan — jurnaldagi yozuvni siyosatga qo'shish yoki jurnaldan olib
-tashlash kerak. **[YURIST]** Jurnallarni saqlash muddati.
+IP manzil kirishga urinishlarni cheklash uchun faqat xotirada turadi, jurnalga
+yozilmaydi (`server/auth/AuthRateLimiter.java`; Caddy jurnalidan ham olib
+tashlangan — `backend/deploy/caddy/Caddyfile`). Undan joylashuv aniqlanmaydi.
 
 ### O'chirish va saqlash
 
@@ -62,7 +60,8 @@ almashtirgan taxallus matni qoladi (`AdminUserService.rename`). Ilovasiz, email
 orqali so'ralganda ayni ishni administrator paneldan bajaradi
 (`AdminUserService.delete`); jurnalda uning sababi taxallus, ism va emailsiz
 qoladi. Tartibi: [`account-deletion.md`](account-deletion.md). To'liq ro'yxat
-`/delete-account` sahifasida. **[YURIST]** Bu yozuvlar uchun kodda muddat yo'q.
+`/delete-account` sahifasida. Zaxira nusxalar 14 kun turadi
+(`backend/deploy/backup.sh`). **[YURIST]** Bu yozuvlar uchun kodda muddat yo'q.
 
 ## 3. Reklama
 

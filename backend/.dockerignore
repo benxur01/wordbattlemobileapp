@@ -1,0 +1,5 @@
+# The build takes pom.xml and src and nothing else. The rest is large, or a
+# secret, and has no business being sent along.
+target
+deploy
+.env

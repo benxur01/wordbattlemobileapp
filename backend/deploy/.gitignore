@@ -1,0 +1,6 @@
+.env
+.lock
+update-failed.log
+backup-upload.sh
+admin/*
+!admin/.gitkeep

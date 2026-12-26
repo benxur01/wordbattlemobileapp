@@ -67,6 +67,9 @@ public class AuthRateLimiter extends OncePerRequestFilter {
          * request the offending caller can write, which is the flood landing in
          * the log instead of on the database — the opening and closing lines
          * below say the same thing in two.
+         *
+         * <p>Neither names the address. The privacy policy says it is used in
+         * memory and nowhere else, and a log is kept.
          */
         long refusedInEpisode;
 
@@ -119,13 +122,13 @@ public class AuthRateLimiter extends OncePerRequestFilter {
             bucket.tokens = Math.min(burst, bucket.tokens + elapsedSeconds * ratePerSecond);
             if (bucket.tokens < 1) {
                 if (bucket.refusedInEpisode == 0) {
-                    log.warn("Auth rate limit hit by {}; further refusals are counted rather than logged", address);
+                    log.warn("Auth rate limit reached by one address; further refusals are counted rather than logged");
                 }
                 bucket.refusedInEpisode++;
                 return false;
             }
             if (bucket.refusedInEpisode > 0) {
-                log.warn("Auth rate limit on {} lifted after refusing {} attempt(s)", address, bucket.refusedInEpisode);
+                log.warn("Auth rate limit on one address lifted after refusing {} attempt(s)", bucket.refusedInEpisode);
                 bucket.refusedInEpisode = 0;
             }
             bucket.tokens -= 1;

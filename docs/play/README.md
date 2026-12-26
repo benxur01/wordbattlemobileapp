@@ -34,7 +34,7 @@ saqlang.**
 ### 2. Server
 
 Ilova ichiga server manzili yozib qo'yiladi, shuning uchun u avval tayyor
-bo'lsin:
+bo'lsin ([o'rnatish qo'llanmasi](../../backend/deploy/QOLLANMA.md)):
 
 - `https://` bilan ochilsin va **manzili o'zgarmasin**. Vaqtinchalik tunnel
   manzili o'zgarsa, o'rnatilgan ilova ishlamay qoladi va yangi versiya yuklash

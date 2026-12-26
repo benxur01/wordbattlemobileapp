@@ -15,8 +15,11 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import uz.wordbattle.config.AppProperties;
@@ -29,6 +32,7 @@ import uz.wordbattle.config.AppProperties;
  * about: a limiter that guards the wrong paths is either a hole on {@code
  * /login} or an outage on everything else under {@code /api/auth}.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class AuthRateLimiterTest {
 
     private static final String LOGIN = "/api/auth/login";
@@ -193,6 +197,24 @@ class AuthRateLimiterTest {
         Thread.sleep(600);
 
         assertThat(attempt(limiter, LOGIN).getStatus()).isEqualTo(200);
+    }
+
+    /**
+     * The privacy policy says an address is used in memory and nowhere else, and
+     * a log is somewhere else. What an operator needs of it stays: that somebody
+     * is being refused, and how many attempts it came to.
+     */
+    @Test
+    void theLogTellsOfARefusalAndNotOfWhoseItWas(CapturedOutput output) throws Exception {
+        AuthRateLimiter limiter = limiter(120, 1);
+        for (int i = 0; i < 4; i++) attempt(limiter, LOGIN);
+        assertThat(output).containsOnlyOnce("Auth rate limit reached");
+
+        Thread.sleep(600);
+        attempt(limiter, LOGIN);
+
+        assertThat(output).contains("lifted after refusing 3 attempt(s)");
+        assertThat(output).doesNotContain(ADDRESS);
     }
 
     /**

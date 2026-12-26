@@ -1,0 +1,72 @@
+{
+	# Without HTTP/3, which needs a UDP port opened as well and gives a socket
+	# that stays open for the whole visit nothing.
+	servers {
+		protocols h1 h2
+	}
+
+	# A request that fails is logged with who sent it and what it carried. The
+	# privacy policy says neither is kept, and the token is in the headers.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>headers delete
+			}
+		}
+	}
+}
+
+{$DOMAIN} {
+	tls {$CADDY_TLS}
+
+	header {
+		-Server
+		# `>` replaces what the server sends, `?` only fills in for it.
+		>Strict-Transport-Security "max-age=31536000"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+	}
+
+	# Text and nothing else: no script, no picture, no form. The page of a
+	# tournament link brings a policy of its own.
+	@legal path /privacy /terms /delete-account
+	header @legal {
+		?Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		?Referrer-Policy "no-referrer"
+	}
+
+	# Of what the server says about itself, only whether it is up.
+	@internal {
+		path /actuator /actuator/*
+		not path /actuator/health
+	}
+	handle @internal {
+		respond 404
+	}
+
+	# The admin panel, if its web build has been put into deploy/admin.
+	redir /admin /admin/ 308
+	handle_path /admin/* {
+		root * /srv/admin
+		encode zstd gzip
+		header Cache-Control "no-cache"
+		header Referrer-Policy "strict-origin-when-cross-origin"
+		file_server
+	}
+
+	handle {
+		request_body {
+			max_size 1MB
+		}
+		# Host goes through as it came, and X-Forwarded-For is written anew: what
+		# a client says about its own address is dropped, because no proxy in
+		# front of this one is trusted. Never name one here without need.
+		#
+		# A WebSocket is passed on by itself and has no time limit.
+		reverse_proxy app:8080
+	}
+}

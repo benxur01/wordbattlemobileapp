@@ -1,0 +1,144 @@
+# The production stack: the server, its database, and Caddy in front of both
+# with a certificate it gets by itself. One machine, one instance of the server:
+# the queue, who is online and every running duel live in its memory.
+#
+# Everything that differs between two deployments comes from .env beside this
+# file, which init-env.sh writes. ../docker-compose.yml is the one for
+# development and is not used here.
+name: wordbattle
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:16.16-alpine3.24
+    environment:
+      POSTGRES_DB: wordbattle
+      POSTGRES_USER: wordbattle
+      # Read once, when the volume is first filled. Changing it in .env later
+      # locks the server out until the database is told as well.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD kerak - ./init-env.sh}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # No port, on purpose, and none on the loopback either: Docker's rules come
+    # before the firewall's, so a published port is open whatever ufw says.
+    networks: [data]
+    shm_size: 128m
+    mem_limit: 400m
+    stop_grace_period: 1m
+    healthcheck:
+      # Over TCP: while it is being set up for the first time the database
+      # answers on its socket only, and is not ready for anybody yet.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U wordbattle -d wordbattle"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 1m
+    restart: unless-stopped
+    logging: *logging
+
+  app:
+    # update.sh moves this tag, and keeps the image before it as `previous`.
+    image: wordbattle-app:current
+    build: ..
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Fixed here rather than read from .env: with any other value this would
+      # not be a production server behind this proxy.
+      SPRING_PROFILES_ACTIVE: prod
+      DEV_LOGIN_ENABLED: "false"
+      FORWARD_HEADERS_STRATEGY: native
+      # Not all of the limit below: a JVM needs a few hundred megabytes beside
+      # its heap. Out of heap it stops, and is started again, instead of limping.
+      JAVA_OPTS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+      # Otherwise every look at /actuator/health, which is public, signs in to
+      # the mail server, and a mail server that is down makes this one look down.
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+      DB_URL: jdbc:postgresql://db:5432/wordbattle
+      DB_USER: wordbattle
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD kerak - ./init-env.sh}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET kerak - ./init-env.sh}
+      # `-` rather than `:-`: set to empty it turns Google sign-in off.
+      GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID-238943789457-tgpjf2jamd6r8m0ottqn0ik9ce76gpe2.apps.googleusercontent.com}
+      ADMIN_BOOTSTRAP_USER_ID: ${ADMIN_BOOTSTRAP_USER_ID:-}
+      ASSETLINKS_SHA256: ${ASSETLINKS_SHA256:-}
+      APP_STORE_URL: ${APP_STORE_URL:-}
+      LEGAL_CONTACT_EMAIL: ${LEGAL_CONTACT_EMAIL:?LEGAL_CONTACT_EMAIL kerak - ./init-env.sh}
+      LEGAL_OPERATOR_NAME: ${LEGAL_OPERATOR_NAME:?LEGAL_OPERATOR_NAME kerak - ./init-env.sh}
+      MAIL_HOST: ${MAIL_HOST:?MAIL_HOST kerak - ./init-env.sh}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:?MAIL_FROM kerak - ./init-env.sh}
+      AUTH_ATTEMPTS_PER_MINUTE: ${AUTH_ATTEMPTS_PER_MINUTE:-10}
+      AUTH_ATTEMPT_BURST: ${AUTH_ATTEMPT_BURST:-20}
+    # Caddy finds it as app:8080; nothing outside this file can.
+    networks: [edge, data]
+    mem_limit: ${APP_MEMORY:-1100m}
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Longer than the thirty seconds the server gives requests to finish in.
+    stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 3m
+      start_interval: 3s
+    restart: unless-stopped
+    logging: *logging
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN kerak - ./init-env.sh}
+      # The address the certificate is asked for with. The word `internal` makes
+      # Caddy sign its own instead, for a rehearsal without a domain.
+      CADDY_TLS: ${CADDY_TLS:-${LEGAL_CONTACT_EMAIL}}
+    ports:
+      # IPv4 alone. What comes in over IPv6 would reach Caddy from Docker's own
+      # address, and all of those players would share one sign-in limit.
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    volumes:
+      # The folder and not the file: git replaces a file it changes, and the
+      # container would go on reading the old one.
+      - ./caddy:/etc/caddy:ro
+      - ./admin:/srv/admin:ro
+      # Certificates. Lost, they are asked for again, and Let's Encrypt only
+      # gives the same one out so many times a week.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    mem_limit: 128m
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  # The server reaches Google and the mail server through this one.
+  edge:
+  # No way out of here, and no way in but from the server.
+  data:
+    internal: true
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

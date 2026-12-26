@@ -596,6 +596,11 @@ ustidagi unikal indeks. Ikki o'yinchi bir vaqtda bir nomni so'rasa, biri
 
 ## Prodga chiqarishdan oldin
 
+Bitta VPS uchun hammasi tayyor: [`deploy/QOLLANMA.md`](deploy/QOLLANMA.md) —
+Caddy bilan HTTPS, baza, zaxira nusxa, yangilash va tiklash. Uni CI'dagi `deploy`
+vazifasi har safar boshidan oxirigacha sinaydi. Quyidagi ro'yxat boshqa yo'l bilan
+o'rnatganda ham amal qiladi:
+
 1. `JWT_SECRET` va `GOOGLE_WEB_CLIENT_ID` ni to'ldiring, `DEV_LOGIN_ENABLED=false`.
    (Sirsiz server ataylab ko'tarilmaydi.)
 2. `SPRING_PROFILES_ACTIVE=prod` qiling va `DB_PASSWORD` ga haqiqiy parol
