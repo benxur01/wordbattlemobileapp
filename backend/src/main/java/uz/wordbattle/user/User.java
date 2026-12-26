@@ -67,6 +67,14 @@ public class User {
     private String nickname;
 
     /**
+     * Until when the nickname above stays as it is, whatever the player would
+     * like, because an admin put it in the place of one nobody should have to
+     * read. Null for everybody else.
+     */
+    @Column(name = "nickname_locked_until")
+    private Instant nicknameLockedUntil;
+
+    /**
      * BCrypt hash of the password for an account that registered with a
      * nickname and password instead of Google. Null for every Google or dev
      * account, which have no password of their own to check — and a null
@@ -175,6 +183,14 @@ public class User {
     @Column(name = "banned_at", updatable = false)
     private Instant bannedAt;
 
+    /**
+     * When the player accepted the terms of use and the privacy policy, which is
+     * the moment the account was opened: neither way in opens one without. Null
+     * for an account from before anybody was asked, and for a dev one.
+     */
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+
     protected User() {}
 
     private User(String displayName) {
@@ -193,9 +209,10 @@ public class User {
         return displayName.substring(0, splitsAPair ? MAX_DISPLAY_NAME - 1 : MAX_DISPLAY_NAME);
     }
 
-    public static User withGoogle(String googleSubject, String displayName) {
+    public static User withGoogle(String googleSubject, String displayName, Instant termsAcceptedAt) {
         User user = new User(displayName);
         user.googleSubject = googleSubject;
+        user.termsAcceptedAt = termsAcceptedAt;
         return user;
     }
 
@@ -211,10 +228,11 @@ public class User {
      * no nickname step still owed. {@code displayName} is set to the same
      * nickname up front for the same reason.
      */
-    public static User withPassword(String nickname, String passwordHash) {
+    public static User withPassword(String nickname, String passwordHash, Instant termsAcceptedAt) {
         User user = new User(nickname);
         user.nickname = nickname;
         user.passwordHash = passwordHash;
+        user.termsAcceptedAt = termsAcceptedAt;
         return user;
     }
 
@@ -233,6 +251,8 @@ public class User {
     public long getTokenGeneration() { return tokenGeneration; }
     public String getNickname() { return nickname; }
     public void setNickname(String nickname) { this.nickname = nickname; }
+    public Instant getNicknameLockedUntil() { return nicknameLockedUntil; }
+    public void setNicknameLockedUntil(Instant nicknameLockedUntil) { this.nicknameLockedUntil = nicknameLockedUntil; }
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public String getRecoveryEmail() { return recoveryEmail; }
@@ -270,12 +290,12 @@ public class User {
     public void setWordsLearned(int wordsLearned) { this.wordsLearned = wordsLearned; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getLastSeenAt() { return lastSeenAt; }
-    public void setLastSeenAt(Instant lastSeenAt) { this.lastSeenAt = lastSeenAt; }
     public Instant getDeletedAt() { return deletedAt; }
     public boolean isDeleted() { return deletedAt != null; }
     public boolean isAdmin() { return admin; }
     public Instant getBannedAt() { return bannedAt; }
     public boolean isBanned() { return bannedAt != null; }
+    public Instant getTermsAcceptedAt() { return termsAcceptedAt; }
 
     /**
      * Strips the account of everything that identifies a person, keeping only
@@ -292,11 +312,13 @@ public class User {
         this.googleSubject = null;
         this.passwordHash = null;
         this.nickname = null;
+        this.nicknameLockedUntil = null;
         this.displayName = null;
         this.city = null;
         this.recoveryEmail = null;
         this.recoveryEmailVerifiedAt = null;
         this.pendingRecoveryEmail = null;
+        this.termsAcceptedAt = null;
         this.lastSeenAt = at;
     }
 }

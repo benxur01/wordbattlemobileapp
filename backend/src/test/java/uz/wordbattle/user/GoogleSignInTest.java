@@ -2,6 +2,7 @@ package uz.wordbattle.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -55,8 +56,8 @@ class GoogleSignInTest {
         CompletableFuture<User> second = new CompletableFuture<>();
 
         long firstId = new TransactionTemplate(transactionManager).execute(status -> {
-            User first = users.saveAndFlush(User.withGoogle("double-tap", "Aziza"));
-            second.completeAsync(() -> service.findOrCreateByGoogleSubject("double-tap", "Aziza"));
+            User first = users.saveAndFlush(User.withGoogle("double-tap", "Aziza", Instant.now()));
+            second.completeAsync(() -> service.findOrCreateByGoogleSubject("double-tap", "Aziza", true));
             pause();
             assertThat(second).as("the second sign-in has to be waiting for the first").isNotDone();
             return first.getId();
@@ -66,7 +67,7 @@ class GoogleSignInTest {
     }
 
     private String nameKeptFor(String subject, String googleName) {
-        Long id = service.findOrCreateByGoogleSubject(subject, googleName).getId();
+        Long id = service.findOrCreateByGoogleSubject(subject, googleName, true).getId();
         return users.findById(id).orElseThrow().getDisplayName();
     }
 

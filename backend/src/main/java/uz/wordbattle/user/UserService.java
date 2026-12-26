@@ -1,6 +1,7 @@
 package uz.wordbattle.user;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -13,7 +14,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import uz.wordbattle.common.ApiException;
+import uz.wordbattle.common.UzbekDates;
 import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.moderation.OffensiveLanguage;
 
 @Service
 public class UserService {
@@ -21,6 +24,12 @@ public class UserService {
     private static final int MIN_PASSWORD_LENGTH = 6;
     /** BCrypt processes at most 72 UTF-8 bytes; reject longer inputs before hashing. */
     private static final int MAX_PASSWORD_BYTES = 72;
+
+    /** What an account is called until it has a nickname, when the name it came with cannot be shown. */
+    private static final String NEUTRAL_NAME = "player";
+
+    /** How long a nickname an admin gave stays, before the player may choose again. */
+    private static final Duration REPLACED_NICKNAME_STAYS = Duration.ofDays(30);
 
     private final UserRepository users;
     private final AppProperties props;
@@ -39,7 +48,14 @@ public class UserService {
     }
 
     /**
-     * Signs a Google account in, opening it on the first visit.
+     * Signs a Google account in, opening it on the first visit — which takes
+     * {@code acceptedTerms}, and is the only time it is looked at. Whoever
+     * already has an account signs in as they always did.
+     *
+     * <p>The name is the one the player goes by at Google, and nobody here agreed
+     * to read it. One with something offensive in it is left behind, not refused:
+     * the account opens under {@link #NEUTRAL_NAME}, and a nickname is asked for
+     * next in any case.
      *
      * <p>Two first sign-ins of one account can arrive together — a double tap,
      * a retry over a slow connection — and both find nobody. The unique index
@@ -47,19 +63,30 @@ public class UserService {
      * its transaction along with it, so it is looked up again outside: by then
      * the account is there, and it is the one this player asked for.
      */
-    public User findOrCreateByGoogleSubject(String googleSubject, String displayName) {
+    public User findOrCreateByGoogleSubject(String googleSubject, String displayName, boolean acceptedTerms) {
         try {
             return transactions.execute(status -> users.findByGoogleSubject(googleSubject)
-                    .map(this::seen)
-                    .orElseGet(() -> users.save(User.withGoogle(googleSubject, displayName))));
+                    .orElseGet(() -> {
+                        requireTerms(acceptedTerms);
+                        String shown = OffensiveLanguage.in(displayName) ? NEUTRAL_NAME : displayName;
+                        return users.save(User.withGoogle(googleSubject, shown, Instant.now()));
+                    }));
         } catch (DataIntegrityViolationException e) {
             return users.findByGoogleSubject(googleSubject).orElseThrow(() -> e);
         }
     }
 
-    private User seen(User user) {
-        user.setLastSeenAt(Instant.now());
-        return user;
+    /**
+     * No account is opened for somebody who has not accepted what it is offered
+     * under. The app asks; a request that says nothing of it — one from a
+     * version that never asked, for instance — has not accepted anything.
+     */
+    private static void requireTerms(boolean accepted) {
+        if (!accepted) {
+            throw ApiException.badRequest(
+                    "terms_required",
+                    "Akkaunt ochish uchun foydalanish shartlari va maxfiylik siyosatiga rozilik bering");
+        }
     }
 
     /** Backs {@code /api/auth/dev}: a fresh account with no provider behind it. */
@@ -114,18 +141,47 @@ public class UserService {
     }
 
     /**
-     * Claims a nickname for the player. The unique index is the real arbiter —
-     * two players sending the same name at the same moment both pass the
-     * "is it free" check, and the loser gets a conflict here.
+     * Claims a nickname for the player — unless the one they have was given to
+     * them by an admin not long ago, see {@link #replaceNickname}.
      */
     @Transactional
     public User claimNickname(Long userId, String rawNickname) {
+        User user = require(userId);
+        Instant lockedUntil = user.getNicknameLockedUntil();
+        if (lockedUntil != null && Instant.now().isBefore(lockedUntil)) {
+            throw ApiException.forbidden(
+                    "nickname_locked",
+                    "Taxallusingizni administrator almashtirgan, uni "
+                            + UzbekDates.day(lockedUntil, props.timeZone()) + "dan keyin o'zgartira olasiz");
+        }
+        return giveNickname(user, rawNickname, null);
+    }
+
+    /**
+     * An admin's nickname in the place of the player's own, by the same rules.
+     * It stays for a while: a player who could put the old name straight back
+     * would have been renamed for nothing. Somebody who had no nickname yet has
+     * had nothing taken from them, and still chooses freely.
+     */
+    @Transactional
+    public User replaceNickname(Long userId, String rawNickname) {
+        User user = require(userId);
+        Instant lockedUntil = user.getNickname() == null ? null : Instant.now().plus(REPLACED_NICKNAME_STAYS);
+        return giveNickname(user, rawNickname, lockedUntil);
+    }
+
+    /**
+     * The unique index is the real arbiter — two players sending the same name
+     * at the same moment both pass the "is it free" check, and the loser gets a
+     * conflict here.
+     */
+    private User giveNickname(User user, String rawNickname, Instant lockedUntil) {
         String nickname = validatedNickname(rawNickname);
         if (users.nicknameTaken(nickname)) {
             throw ApiException.conflict("nickname_taken", "Bu taxallus band");
         }
-        User user = require(userId);
         user.setNickname(nickname);
+        user.setNicknameLockedUntil(lockedUntil);
         try {
             return users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
@@ -137,11 +193,12 @@ public class UserService {
      * Instagram-style sign-up: the nickname doubles as the login name, chosen
      * and claimed in the same step instead of over two onboarding screens the
      * way Google accounts do it. The unique index is still the real arbiter,
-     * same as {@link #claimNickname} — a name taken between the check above
+     * same as {@link #giveNickname} — a name taken between the check above
      * and the insert lands here as the same conflict.
      */
     @Transactional
-    public User registerWithPassword(String rawNickname, String rawPassword) {
+    public User registerWithPassword(String rawNickname, String rawPassword, boolean acceptedTerms) {
+        requireTerms(acceptedTerms);
         String nickname = validatedNickname(rawNickname);
         validatePassword(rawPassword);
         if (users.nicknameTaken(nickname)) {
@@ -149,7 +206,7 @@ public class UserService {
         }
         String hash = passwordEncoder.encode(rawPassword);
         try {
-            return users.saveAndFlush(User.withPassword(nickname, hash));
+            return users.saveAndFlush(User.withPassword(nickname, hash, Instant.now()));
         } catch (DataIntegrityViolationException e) {
             throw ApiException.conflict("nickname_taken", "Bu taxallus band");
         }
@@ -227,7 +284,7 @@ public class UserService {
         if (user == null || user.getPasswordHash() == null || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
             throw ApiException.unauthorized("invalid_credentials", "Login yoki parol xato");
         }
-        return seen(user);
+        return user;
     }
 
     private static int passwordBytes(String password) {
@@ -279,7 +336,18 @@ public class UserService {
 
     @Transactional
     public void markSeen(Long userId) {
-        users.touchLastSeen(userId, Instant.now());
+        markSeen(userId, Instant.now());
+    }
+
+    /**
+     * Notes when the player was last there. A connection says so, and signing in
+     * does not: what they have missed is counted from here when they come back —
+     * see {@code TournamentService.sendPendingNoticesTo} — and somebody who has
+     * to sign in first has missed it all the same.
+     */
+    @Transactional
+    public void markSeen(Long userId, Instant at) {
+        users.touchLastSeen(userId, at);
     }
 
     /**

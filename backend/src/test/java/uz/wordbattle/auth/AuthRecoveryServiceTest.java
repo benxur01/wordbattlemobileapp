@@ -183,7 +183,7 @@ class AuthRecoveryServiceTest {
     }
 
     private static User passwordUser(long id) {
-        User user = User.withPassword("player", "bcrypt-hash");
+        User user = User.withPassword("player", "bcrypt-hash", Instant.now());
         org.springframework.test.util.ReflectionTestUtils.setField(user, "id", id);
         return user;
     }

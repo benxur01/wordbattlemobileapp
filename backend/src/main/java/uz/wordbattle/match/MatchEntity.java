@@ -2,6 +2,7 @@ package uz.wordbattle.match;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Table(name = "matches")
@@ -60,6 +61,20 @@ public class MatchEntity {
     @Column(name = "finished_at", nullable = false)
     private Instant finishedAt;
 
+    /**
+     * Whether it moved anybody's rating. A duel between two people does, unless
+     * they have had their day's worth of those — see {@link RatedDuels}. Rows
+     * from before there was a limit say so of duels against the bot as well,
+     * which never have: {@link #botOpponent} is what tells those apart.
+     */
+    @ColumnDefault("true")
+    @Column(name = "rated", nullable = false)
+    private boolean rated = true;
+
+    /** The id it had while it was played. Null for a duel from before this was kept. */
+    @Column(name = "duel_id", length = 64)
+    private String duelId;
+
     protected MatchEntity() {}
 
     public MatchEntity(Long playerOneId, Long playerTwoId, boolean botOpponent, Instant startedAt) {
@@ -90,4 +105,8 @@ public class MatchEntity {
     public Instant getStartedAt() { return startedAt; }
     public Instant getFinishedAt() { return finishedAt; }
     public void setFinishedAt(Instant finishedAt) { this.finishedAt = finishedAt; }
+    public boolean isRated() { return rated; }
+    public void setRated(boolean rated) { this.rated = rated; }
+    public String getDuelId() { return duelId; }
+    public void setDuelId(String duelId) { this.duelId = duelId; }
 }

@@ -1,0 +1,149 @@
+# Oddiy so'zlar, ismlar va gaplar: OffensiveLanguage bularning birortasini ham
+# to'xtatmasligi kerak. Har qator butunicha ham, so'zma-so'z ham tekshiriladi.
+# Ko'pi ataylab tanlangan: ichida yoki boshida so'kinishga o'xshash harflar bor.
+
+[uz]
+# Bular kirillda va ruscha klaviaturada (ў, қ, ғ, ҳ harflarisiz) ham tekshiriladi.
+assalomu alaykum va alaykum assalom salom xayr rahmat tashakkur marhamat iltimos kechirasiz
+eshit eshitdim eshitmadim eshiting eshityapman eshitish eshittirish shitob shitirladi shitirlamoq yashil toshib
+shu shunaqa shuyerda shuyoqda shuyam shundan shuning uchun chuy vodiysi mushuk tushunarli
+kutib tur kuting kutaman kutyapman kutilmagan kutubxona kotib kotiba kotiblar ko'tar ko'tardi ko'taring ko'tarildi ko'tarinki ko'targich ko'tarma
+yeb yebdi yebman yebsan yebsiz yebmiz yeb bo'ldim yeb qo'ydi yedi yemoq yeyman yeng ovqat osh non choy qatiq qaymoq
+sikl siklon siklik sikka sikkalar sikkani sikkadan sikkasi oltin sikka mototsikl velosiped meksika klassika leksika fizika grafika statistika musiqa
+jalb jalb qilmoq jallod jala jalolat hijjalab rejalab rejalab qo'ydim darajalab natija natijalar jamalak
+qotib qoldi qotdi qotgan qota qoldi qo'tos qo'tir qo'ton qutlov qutlug' qutb qutqar qutqaruvchi qutulmoq qotirma
+boq boqish boqmoq boqiy bog' bog'bon bog'cha bo'g'in bo'g'iz bo'qoq bo'sh bo'ldi bo'lmaydi
+harom halol harakat haromxo'r halqa hali ham hech kim
+manda sanda menda senda bizda sizda unda manda bor manda yo'q omad omon amaki amma amal amir amin
+onang onangni onangni ko'rdim onangga onangga salom ayt onajon ota otang otangni oting nima ismingiz
+sex mebel sexi non sexi sexda ishlayman sexlar sekin sekinroq sakson sekund sekretar seksiya sektor
+analiz analog anor anons arsenal jurnal kanal kanalim signal final finalchi original
+dumba go'sht mol qo'y echki it eshak ot xo'roz tovuq quyon bo'ri tulki ayiq sher yo'lbars fil o'rgimchak chivin kapalak baliq
+porox portlash portfel port poraxo'r uporno
+paki pakana pastki parovoz pidjak pilla pista piyola pichoq pishiriq pishloq pirog piramida
+mudarris muddat muddati mudir modul muhim muhokama mudofaa
+gandbol gandikap gondola gazeta gapir gaplash gavda gavhar govmish
+hujjat hujjatlar hujum hujra hudud huquq hukm hunar hushyor huvillab huzur hayvon havo
+xudo xulosa xursand xushxabar xushnud xurmo xususiy xo'jayin xotira xotin xotirjam xona xaridor xayrli
+suv sukut sukunat suzmoq sumka surat sut suhbat so'k so'kma so'qmoq so'z so'zlar so'roq
+minut minutda minnat minnatdor minbar mingta miting mitti
+dolzarb dolma dalil dala dalada dalada bir bola daladan
+blok blanka blender bilet biletlar bilmayman bilyard biya biyalar baliqchi
+traktor trek traxeya transport tramvay
+shox shoxobcha shalola shalg'om shamol shirin shior shifokor shlang shlyapa shlyuz
+zarur zayt zebra zavq zambil zinapoya zilzila zig'ir
+pedal pedagog pedagogika pediatr
+chana chanoq chodir cho'chqa cho'chimoq cho'qqi cho'zma chuchvara churq etmadi churuk choyxona chumoli chumchuq
+qanday qancha qanot qarang qanjiqarama qizil qiziq qish qisqa qo'llar qo'l qo'lingni ko'tar
+g'arb g'arbiy g'or g'oz g'oya g'ildirak g'isht g'alaba g'alaba qozondi
+buzuq iflos ahmoq tentak jinni yolg'onchi dangasa galvars
+zo'r o'ynading yaxshi o'yin edi keyingi safar yutaman kim yutdi men yutdim sen yutqazding tez bo'l navbat senda
+ertaga soat beshda o'ynaymizmi bugun dars bor uyga vazifa qildingmi inglizcha so'z top harf bilan boshlanadigan
+yangi yil bilan navro'z muborak hayit muborak tug'ilgan kuning bilan mustaqillik kubogi maktab turniri sinfdoshlar mahalla kubogi do'stlar turniri
+
+[uz-latin]
+# "siqmoq" ruscha klaviaturada so'kinishdan farq qilmaydi, shuning uchun faqat lotincha.
+siqilma siqilish siqilib siqib siqdi siqaman siqish qo'l siqish siqilgan
+
+[ru]
+страх страха страхуй страхует страхую страхуя страховка подстрахуй застрахуют психует психую психуй штрихую заштрихуй чихуахуа чихуяхуа чихун
+хулиган художник худой хуже хутор духи ухо муха плохую плохие лихую сухую тихую глухую
+оскорблять употреблять ослаблять углублять потреблять рубля рублями корабля сабля бляха бляшка ансамбля гребля взгляд вглядываться
+колебать хлебать хлебал погребать погребал требовать требуй требует тебе себе небо хлеб ребёнок ребята учебник мебель погреб стебель лебедь дебют дебаты серебро ребус жеребец хлебушек скребут троеборье себестоимость
+ебитда ебрр ебург ябеда обедать победа победитель победа за нами
+команда команды мандарин мандат мандала манда командир
+мудрый мудрость мудрец мудрёный
+педикюр велосипедик педагог педаль энциклопедия педиатр
+жидкий жидкость жидко ожидать ожидание неожиданно
+хачапури хачапури с сыром нигер нигерия нигерийский нигерийцы
+барсук барсука барсуки сукно суккулент рисунок засуха досуг рассудок сук сучок сучья сутки
+купи здесь купить здесь купи здание тип издания каприз дня поезд проезд уезд наезд звезда съезд отъезд подъезд въезд объезд
+астрахань трахея трахеит страхование страхи
+член члены членство сосать соска сосок сосна
+секстант секта сектор секция секрет секретарь унисекс
+канал каналы финал анализ анализы аналог аналогичный анналы в анналах истории банальный оригинальный национальный
+классика мексика физика лексика сикать сикомор мотоцикл цикл
+манускрипт ананас ананасы янус минус
+парикмахер херсон херсонес херувим бухгалтер архитектор
+срочно сразу сравнить сражение срам средний сразились собраться убраться стираться
+дрожать дрожжи дрова драка дробь
+шлюз шлюпка шляпа шлем шланг
+залп заложить зала залив
+говорить говор говорят говядина гавань
+дерево держать дерзкий дерматолог
+ссора ссадина рассада россыпь
+упорно упорный спорный спор опорный топорный портной порция порт порох
+минута минуты менуэт минёт год минимум
+чмок чмокнуть лох лохматый лохнесс лохнесское чудовище
+жаба жалоба жалобы жалоба жалобу жаловаться жалюзи
+гандбол гандикап гонг гондола гондольер
+пиджак пилот пират пирог лапидарный эпидемия эпидермис лепидодендрон
+сиделка сидеть сила синий сито письмо письма писать пистолет кипятильник
+женская жёлтый жокей желоб
+ублажать убрать уберечь уезжать
+чурбан чурчхела чур меня курок
+блин блинчики блеск бледный блокнот
+перебить перебежать приобрести изобретение необычный объект субъект объём съесть
+привет как дела хорошо играешь давай ещё раз спасибо за игру кто выиграл мой ход твоя очередь пока до завтра
+дурак дурачок глупый осёл козёл хрен с редькой
+
+[ru-latin]
+privet spasibo pozhaluysta zashitnik zashita zashitit reshit speshit smeshit uporno upornyy sporniy opornyy
+strah strahovka strahuy strahuet straxuy straxuet psixuy psihuet podstrahuy
+komanda mandarin oskorblyat upotreblyat korablya rublya vzglyad
+hlebat kolebat trebovat sebe tebe hudozhnik hudoy huzhe hutor parikmaher heruvim herson hachapuri
+pedikyur velosipedik zhidkiy jidkiy ozhidat astrahan trahtenberg gomoseksualnost kot kotik chyorniy kot
+suk suchok barsuka risunok pismo sikomor blin blinchiki chmok lapidarnyy
+
+[en]
+Scunthorpe Penistone Middlesex Sussex Essex unisex sextant sextet sexton sex
+therapist grape grapes drape scrape rapid rapids rapped rapper rapport wrapping
+debate rebate probate ebony ebay ebook ebb ebola yeb
+cocktail peacock cockpit cockatoo Hancock Hitchcock Babcock woodcock Dickens Dickinson Dickson
+spider epidermis lapidary cuspidor insipid
+class pass bass grass brass glass assassin assist assess assume embarrass ass assignment
+button butter title titan titanic constitution titmouse tit petit
+shiitake shitake shiite mishit hit shift shirt sheet ship
+snigger niggardly trigger bigger Niger Nigeria digger raccoon cocoon
+analysis analyst analogue analog canal banal arsenal annals annual manuscript Janus
+circumstance document cumulative accumulate cum laude scrap hello shell damn hell crap
+hoe shoe whole who who're who'd whose wholesome swank Wankel twitch witch pitch switch bit chew
+Phuket Fukuoka Fukushima function fund duck luck truck suck tuck puck
+poor poorness pork port seek seeks sees six sixth pennies penny pencil pens
+retardant bastion mustard custard slug slot slouch shutter
+manda mandate commander paki pakistan chink coon nazi prick piss
+my pen is red
+it's hit or miss
+push it wash it finish it
+class hit first pass word
+is it over there
+good game well played nice one see you your turn hurry up best of three
+as soon as possible a s a p a b c d e a n a l y s i s
+
+[names]
+Abbos Abdulla Abror Adham Akmal Alisher Anvar Asad Asliddin Aziz Azizbek Bahodir Baxtiyor Behruz Bekzod Bobur Botir Davron Dilshod Diyor Doniyor Elyor
+Farhod Farrux Fayzulla Hasan Husan Husayn Ibrohim Ilhom Islom Ismoil Jahongir Jamshid Jasur Javohir Kamol Komil Laziz Mansur Maruf Mirzo Muhammad Murod
+Mustafo Nodir Nurbek Odil Olim Oybek Otabek Ravshan Rustam Sanjar Sardor Shahzod Sherzod Shohruh Sirojiddin Sulton Temur Timur Tohir Ulug'bek Umid Umar
+Xurshid Xushnud Yusuf Zafar Zokir Iskandar Sikandar Nasriddin Nasrullo Nasratullo Jaloliddin Jalol Anushervon Mudassir Mudarris
+Abduvali Abduqodir Abdurahmon Akbar Akrom Alijon Asror Avazbek Azamat Bahrom Baxrom Begzod Behzod Berdiyor Bunyod Burxon Damir Dilmurod Eldor Elmurod Erkin
+Eshmat Toshmat Fazliddin Fozil Furqat G'ayrat G'ani G'olib Habib Hamid Hamza Haydar Hikmat Hoshim Husniddin Ilyos Imom Inomjon Isroil Jo'ra Jo'rabek Kamron
+Karim Kozim Lochin Lutfulla Mahmud Mardon Mashrab Mirjalol Mirzohid Mo'min Muhiddin Muslim Muzaffar Nabijon Najmiddin Normurod Nozim Nuriddin Obid Orif Ortiq
+Parviz Po'lat Qahramon Qodir Qudrat Quvonch Rahim Rahmat Rasul Ro'zi Sadriddin Salim Samandar Sarvar Shavkat Sherali Shohjahon Shokir Shuhrat Sodiq Suhrob
+Sunnat Tal'at To'lqin To'ra Tolib Tursun Turg'un Usmon Valijon Xalil Xamid Xayrulla Xolmurod Xudoyberdi Xudoyor Yodgor Yoqub Zayniddin Ziyod Zuhriddin
+Adiba Adolat Anora Barchinoy Charos Dilafruz Dilbar Dilfuza Dildor Dildorxon Dilorom Dilrabo Durdona E'zoza Farangiz Fotima Gulbahor Gulchehra Gulsanam Habiba
+Hulkar Husnora Intizor Jamila Karomat Komila Latofat Lobar Manzura Marjona Maryam Mavluda Mushtariy Muhabbat Muxabbat Muxlisa Muqaddas Nargis Nasima Nigina
+O'g'iloy O'lmas Orzu Oysha Ra'no Rayhon Ruhshona Sadoqat Sarvinoz Shirin Surayyo Tabassum Umriniso Vazira Xadicha Xosiyat Yoqut Zahro Zamira Ziyoda Zuhra Zumrad
+Karimov Rahimov Yusupov Jalolov Jalilov Qutlimurodov Kutlimuratov Pidayev Mudrik Sukhov Titov Titova Huygens Ebert Ebanks Assange Cocker Shitikov
+Aziza Barno Dildora Dilnoza Feruza Gavhar Gulnora Iroda Kamola Lola Laylo Madina Malika Maftuna Mohira Muazzam Munisa Nafisa Nargiza Nasiba Nazira
+Nazokat Nigar Nigora Nilufar Nodira Oydin Oygul Ozoda Parizod Robiya Ruxsora Sabina Saida Sevara Shahlo Shahnoza Sitora Umida Xurshida Yulduz Zarina
+Zebo Zilola Zulfiya Anusha Nazi Ana Anna Amina Huyam Huynh Nahuel Hernandez Fernandez Suki Suzuki Sukarno Sukachyov
+Тимур Наташа Михаил Екатерина Анастасия Насреддин Насраддин Эрнандез Хернандез Чуркин Хачатурян Хачик Жидков Вагин Вагина Трахтенберг Бляхер Кутаков Шитов Сикорский Мухаммад Себастьян
+Toshkent Samarqand Buxoro Xiva Farg'ona Andijon Namangan Qarshi Termiz Navoiy Jizzax Guliston Nukus Urganch Qo'qon Marg'ilon Chirchiq Angren Olmaliq Shahrisabz
+Siktivkar Jalolobod Jalalabad Sikkim Kutaisi Kutakov Churkin Shitov Slutsk Slutsky Gandhi Penn Moby
+Alisher Navoiy kubogi Bobur Mirzo turniri Mirzo Ulug'bek X.Uyg'unov S.Ikromov T.Sikandar A.Nusratov
+
+[nicknames]
+dildora dildora_01 dildor.uz dildorabonu jasur_07 sardor.eng malika_x the_king uz.tiger black_kot kot77 kot_uz x_man as55 as_55 a55 as5 ana1 ana_1 ana.01 naz1 nazi_ra nozima.01 mr.bean ass_alom
+dev_123456789 qa_tester word_master 777ali ali777 2pac 4ever 50cent b2b k1ng m1ras 6ix9ine s1x l0l
+su_n ka_mol sar_dor_uz al_isher bek.zod shox_ruh zo_r salom_1 the_best_1 player_one player99
+sexda sex_uz mebel_sexi siklon_x sikka_uz kutubxona_1 eshit_meni shitob hujjat_uz

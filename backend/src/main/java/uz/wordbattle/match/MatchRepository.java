@@ -55,6 +55,24 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             """)
     int findHeadToHeadMaxChain(@Param("userId") Long userId, @Param("opponentId") Long opponentId);
 
+    /**
+     * The duels between these two since {@code since} that moved their ratings,
+     * as the ids they were played under — see {@link RatedDuels}. A duel ends
+     * after it begins, so the second date changes nothing; it is what the index
+     * on a player's matches is ordered by.
+     */
+    @Query("""
+            select m.duelId from MatchEntity m
+            where m.botOpponent = false
+              and m.rated = true
+              and m.startedAt >= :since
+              and m.finishedAt >= :since
+              and ((m.playerOneId = :oneId and m.playerTwoId = :otherId)
+                or (m.playerOneId = :otherId and m.playerTwoId = :oneId))
+            """)
+    List<String> findRatedDuelIds(
+            @Param("oneId") Long oneId, @Param("otherId") Long otherId, @Param("since") Instant since);
+
     // ------------------------------------------------------------- admin panel
 
     /**

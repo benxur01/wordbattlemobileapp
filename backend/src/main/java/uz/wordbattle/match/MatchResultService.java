@@ -26,7 +26,9 @@ import uz.wordbattle.user.UserWordRepository;
  *
  * <p>Bot duels are deliberately <em>unrated</em> — they exist so a player is
  * never stuck waiting for an opponent, and rating them would make farming the
- * ladder trivial. They still count towards streaks, stats and learned words.
+ * ladder trivial. They still count towards streaks, stats and learned words. So
+ * does a duel between two people who have already played each other often enough
+ * today, and it is unrated for the same reason — see {@link RatedDuels}.
  */
 @Service
 public class MatchResultService {
@@ -130,8 +132,8 @@ public class MatchResultService {
         double oneBefore = one.getRating();
         double twoBefore = two == null ? 400 : two.getRating();
 
-        // ---- ratings (human duels only) ----
-        if (two != null) {
+        // ---- ratings (human duels only, and not all of those) ----
+        if (two != null && session.rated()) {
             // Both deviations are aged forward to today before the duel is
             // rated. Nothing else in the system ever grows one: a player who
             // stops for a season would otherwise come back exactly as well
@@ -154,9 +156,9 @@ public class MatchResultService {
 
             apply(one, oneAfter);
             apply(two, twoAfter);
-            // Only here, inside the human branch: this is the clock the
-            // inflation above reads, and a bot duel — which settles no rating
-            // whatsoever — has proved nothing that should reset it.
+            // Only here, inside the rated branch: this is the clock the
+            // inflation above reads, and an unrated duel — which settles no
+            // rating whatsoever — has proved nothing that should reset it.
             one.setRatingPeriodAt(now);
             two.setRatingPeriodAt(now);
             ratingHistory.save(new RatingHistory(one.getId(), one.getRating()));
@@ -215,17 +217,12 @@ public class MatchResultService {
      * row is written with no second player, so their history renders it as the
      * bot duel it now resembles rather than as the deleted account it was.
      *
-     * <p>Only half resembles, and the half that does not is worth knowing
-     * before reaching for a bug report. {@code persist} writes {@code
-     * bot_opponent} from the session, where it is false — this was a duel
-     * between two people — while {@code MatchController.summarise} reads the
-     * opponent from the empty second slot and calls it "Word Bot", and derives
-     * {@code rated} from that same false flag. The card therefore comes out as
-     * a <em>rated</em> win or loss against the bot, with a delta of zero: a
-     * combination nothing else here can produce, because real bot duels are
-     * unrated by design — see this class's own opening. It is one symptom of
-     * the paragraph above rather than a second fault, and it goes when that
-     * one does.
+     * <p>Only resembles, and the difference is worth knowing before reaching
+     * for a bug report. {@code persist} writes {@code bot_opponent} from the
+     * session, where it is false — this was a duel between two people — while
+     * {@code MatchController.summarise} reads the opponent from the empty second
+     * slot and calls it "Word Bot". It is written down as unrated all the same,
+     * whatever it began as, because nobody's rating moved.
      *
      * <p>The alternative is to keep pointing the row at the shell, which {@code
      * MatchController.summarise} is already written for — worth doing if this
@@ -351,6 +348,8 @@ public class MatchResultService {
             match.setPlayerTwoRatingAfter(session.botRating());
         }
         match.setFinishedAt(now);
+        match.setRated(session.rated() && two != null);
+        match.setDuelId(session.id());
         matches.save(match);
 
         List<DuelSession.ChainWord> chain = session.chain();

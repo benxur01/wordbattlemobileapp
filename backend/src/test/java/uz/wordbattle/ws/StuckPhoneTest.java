@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -51,10 +52,13 @@ class StuckPhoneTest {
 
             // Everything the network will hold is filled first, and then one
             // write is left waiting for a phone that is not going to read it.
+            // Each frame is waited for: until the connection has been opened they
+            // are only left behind its first one, and a pile of them there costs
+            // the phone its socket for its size, before any write is stuck.
             String bulk = "x".repeat(64 * 1024);
             long started = System.nanoTime();
             for (int frames = 0; frames < 1000 && sockets.isConnected(player); frames++) {
-                sockets.send(player, "bulk", bulk);
+                sockets.send(player, "bulk", bulk).get(30, TimeUnit.SECONDS);
             }
             Duration taken = Duration.ofNanos(System.nanoTime() - started);
 

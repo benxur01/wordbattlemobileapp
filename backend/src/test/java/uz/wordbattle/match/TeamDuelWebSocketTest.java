@@ -505,6 +505,21 @@ class TeamDuelWebSocketTest {
     }
 
     @Test
+    void chatNobodyShouldHaveToReadIsRejectedAndFannedOutToNobody() throws Exception {
+        startTeamDuel("Team rude");
+
+        aOne.send("team_duel.chat", Map.of("text", "пиз_дец"));
+
+        assertThat(aOne.await("error", 5).path("code").asText()).isEqualTo("message_offensive");
+        aTwo.expectNothing("team_duel.chat", 1);
+        bOne.expectNothing("team_duel.chat", 1);
+        bTwo.expectNothing("team_duel.chat", 1);
+
+        aOne.send("team_duel.chat", Map.of("text", "купи здесь"));
+        assertThat(bTwo.await("team_duel.chat", 5).path("text").asText()).isEqualTo("купи здесь");
+    }
+
+    @Test
     void chatOverTwoHundredCharactersIsRejectedAndFannedOutToNobody() throws Exception {
         startTeamDuel("Team wordy");
 

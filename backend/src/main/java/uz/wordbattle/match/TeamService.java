@@ -64,17 +64,34 @@ public class TeamService {
 
     /** Breaks the team up and tells the other member, if there was one. */
     public void disbandFor(long userId, String reason) {
+        dissolve(userId, reason);
+    }
+
+    /**
+     * Disconnect teardown, named for what the call site is doing rather than how
+     * it does it.
+     *
+     * <p>Whoever has gone is told as well, which as a rule reaches nobody. But a
+     * phone can be back before the server has dealt with the socket it lost, and
+     * the hello on its new one may just have named this very team.
+     */
+    public void cancelAllFor(long userId) {
+        Team team = dissolve(userId, "disconnected");
+        if (team != null) tell(userId, team, "disconnected");
+    }
+
+    private Team dissolve(long userId, String reason) {
         Team team = teamByUser.remove(userId);
-        if (team == null) return;
+        if (team == null) return null;
         long other = team.partnerOf(userId);
         // Conditional: only this team's own entry, not one the other member
         // has already formed since with somebody new.
         teamByUser.remove(other, team);
-        sockets.send(other, "team.disbanded", Map.of("teamId", team.id(), "reason", reason));
+        tell(other, team, reason);
+        return team;
     }
 
-    /** Disconnect teardown, named for what the call site is doing rather than how it does it. */
-    public void cancelAllFor(long userId) {
-        disbandFor(userId, "disconnected");
+    private void tell(long memberId, Team team, String reason) {
+        sockets.send(memberId, "team.disbanded", Map.of("teamId", team.id(), "reason", reason));
     }
 }

@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -34,6 +36,8 @@ import uz.wordbattle.match.DuelService;
 import uz.wordbattle.match.TeamDuelService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserRepository;
+import uz.wordbattle.ws.OnlinePlayers;
+import uz.wordbattle.ws.SocketRegistry;
 
 /**
  * The same bracket {@code TournamentServiceTest} plays through, with a pair of
@@ -73,6 +77,21 @@ class TeamTournamentServiceTest {
 
     @Autowired
     private AdminAuditLogRepository auditEntries;
+
+    @Autowired
+    private SocketRegistry sockets;
+
+    private OnlinePlayers online;
+
+    @BeforeEach
+    void openTheApp() {
+        online = new OnlinePlayers(sockets);
+    }
+
+    @AfterEach
+    void closeTheApp() {
+        online.disconnectAll();
+    }
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -149,6 +168,7 @@ class TeamTournamentServiceTest {
         assertThat(waiting.get(0).opponentPartner().id()).isEqualTo(d.partner());
 
         // Starting it runs a 2v2 duel, not a 1v1 one, and all four are in it.
+        online.connectPlayersOf(first);
         tournaments.startMatch(a.partner(), first.getId());
         for (long member : List.of(a.primary(), a.partner(), d.primary(), d.partner())) {
             assertThat(teamDuels.isPlaying(member)).as("player %s is in the team duel", member).isTrue();
@@ -208,6 +228,7 @@ class TeamTournamentServiceTest {
         }
         tournaments.startByUser(organizerId, tournament.getId());
         TournamentMatch match = matchFor(matchesOf(tournament.getId(), 1), teams.get(0).primary());
+        online.connectPlayersOf(match);
         tournaments.startMatch(teams.get(0).partner(), match.getId());
 
         ReflectionTestUtils.invokeMethod(
@@ -488,6 +509,7 @@ class TeamTournamentServiceTest {
 
     /** Starts the match and forfeits for {@code loser}, whose whole team goes out; returns once the bracket has moved. */
     private void playOutLosing(TournamentMatch match, Team loser) {
+        online.connectPlayersOf(match);
         tournaments.startMatch(match.getPlayerOneUserId(), match.getId());
         // Waits for the settlement — and with it TournamentService.onTeamDuelFinished
         // — to land before this method returns.

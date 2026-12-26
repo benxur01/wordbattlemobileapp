@@ -43,4 +43,36 @@ public interface TournamentParticipantRepository extends JpaRepository<Tournamen
                     and p.partnerStatus = uz.wordbattle.tournament.TournamentParticipant.Status.INVITED)
             """)
     List<TournamentParticipant> findPendingInvitesFor(@Param("userId") Long userId);
+
+    /** The brackets this player has a seat in that are not over yet, whichever half of the seat is theirs. */
+    @Query("""
+            select p.tournamentId from TournamentParticipant p, TournamentEntity t
+            where t.id = p.tournamentId
+              and t.status in (uz.wordbattle.tournament.TournamentEntity.Status.OPEN,
+                               uz.wordbattle.tournament.TournamentEntity.Status.IN_PROGRESS)
+              and (p.userId = :userId or p.partnerUserId = :userId)
+            order by p.tournamentId
+            """)
+    List<Long> findActiveTournamentsOf(@Param("userId") Long userId);
+
+    /**
+     * Brackets still collecting players that keep a seat for an account that has
+     * been deleted or banned. In a {@code GLOBAL} one such a seat is declined
+     * rather than removed, so a half that already says no is not asked about
+     * again.
+     */
+    @Query("""
+            select distinct p.tournamentId from TournamentParticipant p, TournamentEntity t, User u
+            where t.id = p.tournamentId
+              and t.status = uz.wordbattle.tournament.TournamentEntity.Status.OPEN
+              and (u.id = p.userId or u.id = p.partnerUserId)
+              and (u.deletedAt is not null or u.bannedAt is not null)
+              and (t.kind <> uz.wordbattle.tournament.TournamentEntity.Kind.GLOBAL
+                   or (u.id = p.userId
+                       and p.status <> uz.wordbattle.tournament.TournamentParticipant.Status.DECLINED)
+                   or (u.id = p.partnerUserId
+                       and p.partnerStatus <> uz.wordbattle.tournament.TournamentParticipant.Status.DECLINED))
+            order by p.tournamentId
+            """)
+    List<Long> findOpenTournamentsWithDepartedSeats();
 }

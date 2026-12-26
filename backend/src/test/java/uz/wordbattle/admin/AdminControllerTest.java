@@ -383,7 +383,7 @@ class AdminControllerTest {
 
     /**
      * The panel renames players by the same rules the onboarding screen does —
-     * it goes through {@code UserService.claimNickname} rather than around it.
+     * it goes through {@code UserService.replaceNickname} rather than around it.
      * An admin who could set a name the game itself refuses would be creating
      * rows nothing else on the server knows how to handle.
      */

@@ -47,13 +47,13 @@ class MigrationChainTest {
     void anEmptySchemaGetsEveryMigrationInOrder() throws SQLException {
         MigrateResult result = migrate("fresh", null);
 
-        assertThat(result.migrationsExecuted).isEqualTo(19);
+        assertThat(result.migrationsExecuted).isEqualTo(20);
         assertThat(query(
                         "fresh",
                         "select version from flyway_schema_history where type = 'SQL' order by installed_rank"))
                 .containsExactly(
                         "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19");
+                        "17", "18", "19", "20");
         // Two row types are expected: the SQL migrations, and the rank-0 row
         // Flyway writes to record that it created the schema itself. A BASELINE
         // row is the one that must never appear — it marks a migration applied
@@ -156,6 +156,26 @@ class MigrationChainTest {
         // the word, so saving the same word twice is the same row.
         assertThat(indexDefinition("fresh", "user_favorite_words_pkey")).contains("(user_id, word)");
 
+        // V20 gives a tournament match a deadline and remembers who came for
+        // it, and the index the sweep reads twice a minute is partial for the
+        // same reason the others are: a match is READY for a small part of its
+        // life, and the rest of the table is of no interest to it.
+        assertThat(columnsOf("fresh", "tournament_matches"))
+                .contains(
+                        "ready_deadline",
+                        "player_one_came_at",
+                        "player_one_partner_came_at",
+                        "player_two_came_at",
+                        "player_two_partner_came_at",
+                        "decided_at",
+                        "walkover");
+        assertThat(indexDefinition("fresh", "ix_tournament_matches_ready"))
+                .contains("(ready_deadline)")
+                .contains("'READY'");
+        assertThat(columnsOf("fresh", "users")).contains("terms_accepted_at", "nickname_locked_until");
+        assertThat(columnsOf("fresh", "matches")).contains("rated", "duel_id");
+        assertThat(columnsOf("fresh", "team_matches")).contains("rated", "duel_id");
+
         // Every restart re-runs migrate against a schema that is already up to
         // date; it has to be a no-op rather than an error.
         assertThat(migrate("fresh", null).migrationsExecuted).isZero();
@@ -196,7 +216,7 @@ class MigrationChainTest {
                 where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
                 """);
 
-        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(17);
+        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(18);
 
         // The rows are the point: an upgrade that empties the users table would
         // have passed every assertion in the test above.
@@ -306,6 +326,106 @@ class MigrationChainTest {
         // before it shipped, so an upgraded server starts with none.
         assertThat(tables("upgrade")).contains("user_favorite_words");
         assertThat(query("upgrade", "select count(*) from user_favorite_words")).containsExactly("0");
+    }
+
+    /**
+     * The upgrade the live server takes: {@code V20} over a database that
+     * already has brackets being played, accounts and settled duels in it.
+     * What the test above cannot show, because at {@code V2} none of those
+     * tables existed yet.
+     */
+    @Test
+    void theNoShowMigrationMeetsRowsOfEveryKind() throws SQLException {
+        assertThat(migrate("from_v19", "19").migrationsExecuted).isEqualTo(19);
+        execute(
+                "from_v19",
+                """
+                insert into users (nickname, display_name, rating_period_at) values
+                    ('aziza_m', 'Aziza', now()), ('bekzod_99', 'Bekzod', now()),
+                    ('dilnoza', 'Dilnoza', now()), ('sardor_x', 'Sardor', now())
+                """);
+        execute(
+                "from_v19",
+                """
+                insert into tournaments (name, size, status, started_at) values
+                    ('Yarim final', 4, 'IN_PROGRESS', now() - interval '3 days')
+                """);
+        // One match of every state: the one waiting for its players, the one a
+        // duel is being played for, the one settled long ago and the one whose
+        // players are not known yet.
+        execute(
+                "from_v19",
+                """
+                insert into tournament_matches
+                    (tournament_id, round, slot, player_one_user_id, player_two_user_id, winner_user_id, status)
+                select t.id, v.round, v.slot, one.id, two.id, won.id, v.status
+                from tournaments t,
+                    (values
+                        (1, 0, 'aziza_m', 'bekzod_99', null, 'READY'),
+                        (1, 1, 'dilnoza', 'sardor_x', null, 'LIVE'),
+                        (2, 0, 'aziza_m', 'dilnoza', 'dilnoza', 'DONE'),
+                        (2, 1, null, null, null, 'PENDING')
+                    ) as v (round, slot, one, two, won, status)
+                left join users one on one.nickname = v.one
+                left join users two on two.nickname = v.two
+                left join users won on won.nickname = v.won
+                """);
+        execute(
+                "from_v19",
+                """
+                insert into matches (player_one_id, player_two_id, bot_opponent, winner_id, end_reason,
+                    player_one_rating_before, player_one_rating_after, started_at, finished_at)
+                select one.id, two.id, false, one.id, 'TIMEOUT', 400, 420, now(), now()
+                from users one, users two
+                where one.nickname = 'aziza_m' and two.nickname = 'bekzod_99'
+                """);
+        execute(
+                "from_v19",
+                """
+                insert into team_matches (team_a_member_one_id, team_a_member_two_id, team_b_member_one_id,
+                    team_b_member_two_id, team_a_won, end_reason,
+                    team_a_member_one_rating_before, team_a_member_one_rating_after,
+                    team_a_member_two_rating_before, team_a_member_two_rating_after,
+                    team_b_member_one_rating_before, team_b_member_one_rating_after,
+                    team_b_member_two_rating_before, team_b_member_two_rating_after,
+                    started_at, finished_at)
+                select a.id, b.id, c.id, d.id, true, 'TIMEOUT', 400, 410, 400, 410, 400, 390, 400, 390, now(), now()
+                from users a, users b, users c, users d
+                where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
+                    and c.nickname = 'dilnoza' and d.nickname = 'sardor_x'
+                """);
+
+        assertThat(migrate("from_v19", null).migrationsExecuted).isEqualTo(1);
+
+        // A full day from the deploy, and only for the match somebody can play:
+        // nobody was ever told of a deadline, so it cannot start in the past.
+        assertThat(query(
+                        "from_v19",
+                        "select status from tournament_matches where ready_deadline"
+                                + " between now() + interval '23 hours' and now() + interval '24 hours'"))
+                .containsExactly("READY");
+        assertThat(query("from_v19", "select status from tournament_matches where ready_deadline is null"))
+                .containsExactlyInAnyOrder("LIVE", "DONE", "PENDING");
+        // What is already decided was decided by a duel, and when is not
+        // something the upgrade can know.
+        assertThat(query("from_v19", "select count(*) from tournament_matches where walkover or decided_at is not null"))
+                .containsExactly("0");
+        assertThat(query("from_v19", "select count(*) from tournament_matches where player_one_came_at is null"
+                        + " and player_one_partner_came_at is null and player_two_came_at is null"
+                        + " and player_two_partner_came_at is null"))
+                .containsExactly("4");
+
+        // Nobody can say when these four accepted the terms, and a date made
+        // up for them would be worse than none.
+        assertThat(query("from_v19", "select count(*) from users where terms_accepted_at is null"
+                        + " and nickname_locked_until is null"))
+                .containsExactly("4");
+
+        // Every duel between people was rated until now. The entity maps this
+        // to a primitive boolean, so a null would break the match history.
+        assertThat(query("from_v19", "select rated from matches")).containsExactly("t");
+        assertThat(query("from_v19", "select rated from team_matches")).containsExactly("t");
+        assertThat(query("from_v19", "select duel_id from matches")).containsOnlyNulls();
     }
 
     // --------------------------------------------------------------- helpers

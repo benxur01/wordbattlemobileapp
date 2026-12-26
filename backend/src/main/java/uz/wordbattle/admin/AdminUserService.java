@@ -31,6 +31,7 @@ public class AdminUserService {
     private final UserService userService;
     private final AdminAuditService audit;
     private final AccountDeletionService.SessionEnder sessionEnder;
+    private final AccountDeletionService.SeatReleaser seatReleaser;
     private final TransactionTemplate transactions;
 
     public AdminUserService(
@@ -38,11 +39,13 @@ public class AdminUserService {
             UserService userService,
             AdminAuditService audit,
             AccountDeletionService.SessionEnder sessionEnder,
+            AccountDeletionService.SeatReleaser seatReleaser,
             PlatformTransactionManager transactionManager) {
         this.users = users;
         this.userService = userService;
         this.audit = audit;
         this.sessionEnder = sessionEnder;
+        this.seatReleaser = seatReleaser;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -133,7 +136,13 @@ public class AdminUserService {
         // Only for the call that actually took the account away: the loser of a
         // double ban has nothing to tear down that the winner is not already
         // tearing down, and would only sit through the wait a second time.
-        if (banned) sessionEnder.endSessionOf(targetId);
+        if (banned) {
+            sessionEnder.endSessionOf(targetId);
+            // After it, so that a tournament duel they were in the middle of has
+            // been lost the way any other is, and only what they had yet to play
+            // is given up for them.
+            seatReleaser.releaseSeatsOf(targetId);
+        }
         return require(targetId);
     }
 
@@ -151,16 +160,18 @@ public class AdminUserService {
     /**
      * Renames a player, for the nickname nobody should have to keep.
      *
-     * <p>Straight through {@code UserService.claimNickname}, so the panel is held
+     * <p>Straight through {@code UserService.replaceNickname}, so the panel is held
      * to the rules the onboarding screen is: the same character policy, the same
      * reserved names, and the same unique index deciding who gets a name two
      * people asked for at once. An admin who could set a nickname the game
-     * itself refuses would be creating rows nothing else can handle.
+     * itself refuses would be creating rows nothing else can handle. The player
+     * keeps the new name for thirty days, and an admin may change it again
+     * whenever they like.
      */
     public User rename(Long adminId, Long targetId, String nickname) {
         return transactions.execute(status -> {
             String previous = require(targetId).getNickname();
-            User renamed = userService.claimNickname(targetId, nickname);
+            User renamed = userService.replaceNickname(targetId, nickname);
             audit.record(
                     adminId,
                     AdminAuditService.NICKNAME,

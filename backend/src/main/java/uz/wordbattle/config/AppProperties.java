@@ -103,7 +103,16 @@ public record AppProperties(
      * the file publishes no statement at all, rather than a placeholder a
      * verifier would read as a claim about a certificate that does not exist.
      */
-    public record AppLinks(@DefaultValue List<String> sha256Fingerprints) {}
+    public record AppLinks(
+            @DefaultValue List<String> sha256Fingerprints,
+            /**
+             * Where the app can be installed from, offered on the page such a
+             * link opens in a browser — see {@code
+             * uz.wordbattle.site.TournamentLinkController}. Empty until the app
+             * is in a store: the page then says so instead of linking to a
+             * listing that is not there.
+             */
+            @DefaultValue("") String storeUrl) {}
 
     /**
      * Who {@code /privacy} and {@code /terms} name as running the game, and
@@ -214,14 +223,34 @@ public record AppProperties(
      * the practice word — so a day is far closer to "a typical player's worth
      * of games" than a longer one would be.
      */
-    public record Rating(@DefaultValue("PT24H") Duration periodDuration) {}
+    public record Rating(
+            @DefaultValue("PT24H") Duration periodDuration,
+            /**
+             * How many duels between the same two players — or the same two
+             * teams — count for rating in one local day. Two friends taking
+             * turns to lose used to be the fastest way up the ladder there was.
+             * Whatever they play after that is an ordinary duel in every other
+             * way — see {@link uz.wordbattle.match.RatedDuels}.
+             */
+            @DefaultValue("3") int ratedDuelsPerPairPerDay) {}
 
     /**
-     * The two weekly Global tournaments {@code GlobalTournamentScheduler} opens
-     * — nobody has to run either, so each is a cron and a size rather than a
-     * whole record of admin-shaped settings.
+     * How long a bracket waits for its players, and the two weekly Global
+     * tournaments {@code GlobalTournamentScheduler} opens — nobody has to run
+     * either, so each is a cron and a size rather than a whole record of
+     * admin-shaped settings.
      */
-    public record Tournament(@DefaultValue Global global, @DefaultValue GlobalTeam globalTeam) {
+    public record Tournament(
+            /**
+             * How long a match that could be played waits to be, before it is
+             * decided without a duel — see {@code TournamentService#settleOverdue}.
+             * A day, because the players of a friends' or an admin's bracket
+             * agree on nothing beforehand: whatever hour one of them has free,
+             * it comes round once in that time.
+             */
+            @DefaultValue("PT24H") Duration matchDeadline,
+            @DefaultValue Global global,
+            @DefaultValue GlobalTeam globalTeam) {
         public record Global(
                 /** When a fresh bracket opens, in {@link AppProperties#timeZone()}. Monday at 08:00 by default. */
                 @DefaultValue("0 0 8 * * MON") String cron,
@@ -249,7 +278,15 @@ public record AppProperties(
                  * playing. Both brackets are swept on this one value — a 2v2
                  * invite is no more urgent than a 1v1 one.
                  */
-                @DefaultValue("PT48H") Duration inviteTtl) {}
+                @DefaultValue("PT48H") Duration inviteTtl,
+                /**
+                 * {@link Tournament#matchDeadline()} for the two Global
+                 * brackets, which are played in one evening: 45 minutes a round
+                 * puts the last of five rounds before midnight on Sunday, and
+                 * the next bracket opens on Monday morning only if this one is
+                 * over. Like the value above, it holds for the 2v2 bracket too.
+                 */
+                @DefaultValue("PT45M") Duration matchDeadline) {}
 
         /** The 2v2 bracket beside it, staggered at both ends so the two never open or kick off in the same instant. */
         public record GlobalTeam(

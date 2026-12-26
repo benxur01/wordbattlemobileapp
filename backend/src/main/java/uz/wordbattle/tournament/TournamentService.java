@@ -14,6 +14,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -21,11 +23,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uz.wordbattle.admin.AdminAuditService;
 import uz.wordbattle.common.ApiException;
+import uz.wordbattle.common.UzbekDates;
+import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.friend.FriendService;
 import uz.wordbattle.match.DuelService;
 import uz.wordbattle.match.DuelSession;
+import uz.wordbattle.match.LiveDuels;
 import uz.wordbattle.match.TeamDuelService;
 import uz.wordbattle.match.TeamDuelSession;
+import uz.wordbattle.moderation.OffensiveLanguage;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
 import uz.wordbattle.user.UserRepository;
@@ -44,9 +50,9 @@ import uz.wordbattle.ws.SocketRegistry;
  * <p>The admin and self-service paths share every rule except who may be
  * invited and who is told about it: the admin path may invite anyone and is
  * logged to {@link AdminAuditService}; the self-service path — {@link
- * #createByUser}, {@link #inviteByUser}, {@link #startByUser} — may only
- * invite the organizer's own friends and is not audited, since it is not an
- * admin acting on somebody else's account. {@link #join} is audited by
+ * #createByUser}, {@link #inviteByUser}, {@link #removeByUser}, {@link
+ * #startByUser} — may only invite the organizer's own friends and is not
+ * audited, since it is not an admin acting on somebody else's account. {@link #join} is audited by
  * neither, for the same reason: a player joining themselves is not anybody
  * acting on anybody else's account either.
  *
@@ -54,8 +60,10 @@ import uz.wordbattle.ws.SocketRegistry;
  * open seat of a public one being claimed, or a {@code GLOBAL} one reaching
  * its weekly hour — and from then on advances itself:
  * {@link #onDuelFinished} is {@link DuelService}'s hook for a duel tagged as a
- * tournament match, and it is the only thing that ever moves a winner into the
- * next round.
+ * tournament match, and moves its winner into the next round. A match that is
+ * never played does not hold the rest up: it has a deadline from the moment it
+ * can be played, and {@link #settleOverdue} decides it without a duel once that
+ * has passed, or once somebody in it no longer has an account to play it from.
  *
  * <p>A {@code GLOBAL} tournament has no organizer and no self-join door of its
  * own. Its guest list is the top of the ladder, invited by the system when the
@@ -84,6 +92,8 @@ import uz.wordbattle.ws.SocketRegistry;
 @Service
 public class TournamentService {
 
+    private static final Logger log = LoggerFactory.getLogger(TournamentService.class);
+
     private static final Set<Integer> ALLOWED_SIZES = Set.of(4, 8, 16, 32);
 
     /** The lobby's discovery banner never scans further back than this. */
@@ -91,6 +101,9 @@ public class TournamentService {
 
     /** Big enough for a screenful, small enough that a typo cannot ask for the table. */
     private static final int MAX_BROWSE_PAGE_SIZE = 100;
+
+    /** For how long a player who was away is still told that a match of theirs was decided without them. */
+    private static final Duration WALKOVER_NEWS = Duration.ofDays(7);
 
     private final TournamentRepository tournaments;
     private final TournamentParticipantRepository participants;
@@ -102,6 +115,8 @@ public class TournamentService {
     private final AdminAuditService audit;
     private final DuelService duels;
     private final TeamDuelService teamDuels;
+    private final LiveDuels live;
+    private final AppProperties props;
 
     public TournamentService(
             TournamentRepository tournaments,
@@ -113,7 +128,9 @@ public class TournamentService {
             SocketRegistry sockets,
             AdminAuditService audit,
             DuelService duels,
-            TeamDuelService teamDuels) {
+            TeamDuelService teamDuels,
+            LiveDuels live,
+            AppProperties props) {
         this.tournaments = tournaments;
         this.participants = participants;
         this.matches = matches;
@@ -124,6 +141,8 @@ public class TournamentService {
         this.audit = audit;
         this.duels = duels;
         this.teamDuels = teamDuels;
+        this.live = live;
+        this.props = props;
     }
 
     // ------------------------------------------------------------- admin: create, invite, start
@@ -211,6 +230,10 @@ public class TournamentService {
         String trimmed = name == null ? "" : name.strip();
         if (trimmed.isEmpty()) throw ApiException.badRequest("name_required", "Turnir nomini kiriting");
         if (trimmed.length() > 64) throw ApiException.badRequest("name_too_long", "Ko'pi bilan 64 ta belgi");
+        if (OffensiveLanguage.in(trimmed)) {
+            throw ApiException.badRequest(
+                    "name_offensive", "Turnir nomida odobsiz yoki haqoratli so'z bor, boshqa nom tanlang");
+        }
         if (!ALLOWED_SIZES.contains(size)) {
             throw ApiException.badRequest("invalid_size", "O'lcham 4, 8, 16 yoki 32 bo'lishi kerak");
         }
@@ -414,6 +437,93 @@ public class TournamentService {
         sockets.send(recipientId, "tournament.invite", inviteView(tournament, seat, recipientId));
     }
 
+    // ------------------------------------------------------- admin and organizer: take a seat back
+
+    /**
+     * Takes back the seat {@code userId} holds, as either half of it, in any
+     * bracket there is — logged once per player it was taken from, as {@link
+     * #inviteTeam} logs the two it was given to.
+     */
+    @Transactional
+    public void remove(long adminId, long tournamentId, long userId) {
+        TournamentEntity tournament = lock(tournamentId);
+        for (long memberId : takeSeatBack(tournament, adminId, userId)) {
+            audit.record(adminId, AdminAuditService.TOURNAMENT_REMOVE, memberId, tournament.getName());
+        }
+    }
+
+    /**
+     * The friends-screen equivalent of {@link #remove} — the organizer only, no
+     * audit log. A seat of their own, which they can only have come by through
+     * {@link #join} or an admin, is one like any other: giving it up is how they
+     * step out of a bracket they go on organizing.
+     */
+    @Transactional
+    public void removeByUser(long organizerId, long tournamentId, long userId) {
+        TournamentEntity tournament = lock(tournamentId);
+        requireOrganizer(tournament, organizerId);
+        takeSeatBack(tournament, organizerId, userId);
+    }
+
+    /**
+     * Frees a seat of a bracket that has not started, whatever its holder had
+     * answered. A team's goes whole: the two were seated as a pair, and what is
+     * left of one is nothing the bracket has a place for.
+     *
+     * <p>Nothing of it stays behind, so there is nothing to stop anybody being
+     * seated again — the same player, or a teammate beside somebody else, which
+     * {@link #inviteTeamInternal} refuses for as long as the old seat is there.
+     * Replacing a player is this and an invite.
+     *
+     * <p>Only a {@code GLOBAL} seat is kept, as one that was turned down. Nobody
+     * picks a replacement there: the ladder does, and it passes over whoever is
+     * already on the list — see {@link #nextCandidatesFor}. Without the row it
+     * would offer the place straight back to the player it was taken from.
+     *
+     * @return who lost their seat by it: nobody, where it had been given up already.
+     */
+    private List<Long> takeSeatBack(TournamentEntity tournament, long removerId, long userId) {
+        if (tournament.getStatus() != TournamentEntity.Status.OPEN) {
+            throw ApiException.badRequest(
+                    "tournament_not_open", "Faqat hali boshlanmagan turnirdan o'yinchini chiqarish mumkin");
+        }
+        TournamentParticipant seat = participants.findSeatOf(tournament.getId(), userId)
+                .orElseThrow(() -> ApiException.notFound(
+                        "participant_not_found", "Bu o'yinchi turnir ro'yxatida yo'q"));
+        List<Long> members = membersOf(seat);
+        // Whoever had said no has nothing to be told about, and neither has
+        // whoever is doing this to a seat of their own.
+        List<Long> losing = members.stream()
+                .filter(memberId -> seat.answerOf(memberId) != TournamentParticipant.Status.DECLINED)
+                .toList();
+        for (long memberId : losing) {
+            if (memberId != removerId) tellRemoved(tournament, memberId, removalMessage(tournament, seat, memberId));
+        }
+
+        if (tournament.getKind() != TournamentEntity.Kind.GLOBAL) {
+            participants.delete(seat);
+        } else if (losing.isEmpty()) {
+            return List.of();
+        } else {
+            declineWholeSeat(seat);
+            participants.save(seat);
+            refillGlobalSeat(tournament);
+        }
+        notifyOrganizer(tournament.getId());
+        return members;
+    }
+
+    private static String removalMessage(
+            TournamentEntity tournament, TournamentParticipant seat, long memberId) {
+        String name = "«" + tournament.getName() + "»";
+        if (seat.answerOf(memberId) == TournamentParticipant.Status.INVITED) {
+            return name + " turniriga taklif qaytarib olindi";
+        }
+        return seat.getPartnerUserId() == null
+                ? "Siz " + name + " turniri qatnashchilari ro'yxatidan chiqarildingiz"
+                : "Jamoangiz " + name + " turniri qatnashchilari ro'yxatidan chiqarildi";
+    }
+
     // ------------------------------------------------------- global: the system's own guest list
 
     /**
@@ -485,11 +595,12 @@ public class TournamentService {
                 || tournament.getStatus() != TournamentEntity.Status.OPEN) {
             return;
         }
-        Long replacementId = nextCandidateFor(tournament);
+        List<Long> next = nextCandidatesFor(tournament, 1);
         // Nobody left to ask: this bracket has already been offered to every
         // player there is. It waits, exactly as it would have waited for the
         // refusal that has just arrived.
-        if (replacementId == null) return;
+        if (next.isEmpty()) return;
+        long replacementId = next.get(0);
 
         if (tournament.getFormat() == TournamentEntity.Format.TEAM) {
             seat.replaceHalf(decliningUserId, replacementId);
@@ -501,11 +612,33 @@ public class TournamentService {
     }
 
     /**
-     * The best-rated player this bracket has not already asked, in any seat, on
-     * either side of one, whatever they answered. Reading one more candidate
-     * than there are people in the tournament is enough to guarantee one of
-     * them is new: there cannot be more names already used than there are used
-     * names.
+     * Offers a whole Global seat on, for one that was taken back rather than
+     * refused: to the next player of the ladder, or to the next two together. A
+     * team needs both of them, and a ladder with only one left to give waits.
+     */
+    private void refillGlobalSeat(TournamentEntity tournament) {
+        boolean team = tournament.getFormat() == TournamentEntity.Format.TEAM;
+        List<Long> next = nextCandidatesFor(tournament, team ? 2 : 1);
+        if (next.size() < (team ? 2 : 1)) return;
+        TournamentParticipant seat = team
+                ? inviteTeamInternal(tournament, next.get(0), next.get(1))
+                : inviteInternal(tournament, next.get(0));
+        for (long memberId : next) sendInvite(tournament, seat, memberId);
+    }
+
+    /** Says no on behalf of somebody who is not going to answer for themselves, and offers their place on. */
+    private void passOnGlobalSeat(TournamentEntity tournament, TournamentParticipant seat, long memberId) {
+        seat.declineAs(memberId);
+        participants.save(seat);
+        backfillGlobalSeat(tournament, seat, memberId);
+    }
+
+    /**
+     * The best-rated players this bracket has not already asked, in any seat, on
+     * either side of one, whatever they answered — {@code count} of them, or
+     * fewer when the ladder has no more. Reading that many more candidates than
+     * there are people in the tournament is enough to find them: there cannot be
+     * more names already used than there are used names.
      *
      * <p>A {@code TEAM} seat repaired in place no longer names whoever refused
      * it, so somebody who turned one pairing down may later be offered a seat
@@ -513,15 +646,16 @@ public class TournamentService {
      * they answered, and the alternative — a row remembering a refusal — would
      * be a row holding a seat the bracket has already given away.
      */
-    private Long nextCandidateFor(TournamentEntity tournament) {
+    private List<Long> nextCandidatesFor(TournamentEntity tournament, int count) {
         Set<Long> used = new HashSet<>();
         for (TournamentParticipant seat : participantsOf(tournament.getId())) {
             used.addAll(membersOf(seat));
         }
-        for (User candidate : users.topEligibleByRating(PageRequest.of(0, used.size() + 1))) {
-            if (!used.contains(candidate.getId())) return candidate.getId();
-        }
-        return null;
+        return users.topEligibleByRating(PageRequest.of(0, used.size() + count)).stream()
+                .map(User::getId)
+                .filter(candidateId -> !used.contains(candidateId))
+                .limit(count)
+                .toList();
     }
 
     /**
@@ -556,9 +690,7 @@ public class TournamentService {
                         .filter(memberId -> seat.answerOf(memberId) == TournamentParticipant.Status.INVITED)
                         .toList();
                 for (long memberId : silent) {
-                    seat.declineAs(memberId);
-                    participants.save(seat);
-                    backfillGlobalSeat(tournament, seat, memberId);
+                    passOnGlobalSeat(tournament, seat, memberId);
                     expired++;
                 }
             }
@@ -680,8 +812,7 @@ public class TournamentService {
      */
     private static boolean stillPlayable(TournamentParticipant seat, Map<Long, User> byUserId) {
         for (long memberId : membersOf(seat)) {
-            User member = byUserId.get(memberId);
-            if (member == null || member.isDeleted() || member.isBanned()) return false;
+            if (isGone(byUserId.get(memberId))) return false;
         }
         return true;
     }
@@ -736,10 +867,8 @@ public class TournamentService {
         Map<Long, User> byUserId = new HashMap<>();
         for (TournamentParticipant participant : accepted) {
             for (long memberId : membersOf(participant)) {
-                User user = users.findById(memberId)
-                        .filter(u -> !u.isDeleted() && !u.isBanned())
-                        .orElse(null);
-                if (user == null) {
+                User user = users.findById(memberId).orElse(null);
+                if (isGone(user)) {
                     throw ApiException.badRequest(
                             "participant_unavailable",
                             "Qatnashchilardan biri endi mavjud emas — qaytadan qabul qilishni so'rang");
@@ -776,7 +905,7 @@ public class TournamentService {
             match.setPlayerOnePartnerUserId(one.getPartnerUserId());
             match.setPlayerTwoUserId(two.getUserId());
             match.setPlayerTwoPartnerUserId(two.getPartnerUserId());
-            match.setStatus(TournamentMatch.Status.READY);
+            match.waitUntil(deadlineFor(tournament));
             created.add(match);
         }
         for (int round = 2; round <= totalRounds; round++) {
@@ -929,12 +1058,15 @@ public class TournamentService {
         tournament.setFinishedAt(Instant.now());
         TournamentEntity saved = tournaments.save(tournament);
 
-        Map<String, Object> payload = Map.of("tournamentId", tournament.getId(), "name", tournament.getName());
+        // Everybody who was asked to play, and whoever organized it. They need not
+        // play in it themselves, and one who does is on the list only once.
+        Set<Long> recipients = new HashSet<>();
         for (TournamentParticipant participant : participantsOf(tournament.getId())) {
-            for (long memberId : membersOf(participant)) {
-                sockets.send(memberId, "tournament.cancelled", payload);
-            }
+            recipients.addAll(membersOf(participant));
         }
+        if (tournament.getCreatedByAdminId() != null) recipients.add(tournament.getCreatedByAdminId());
+        Map<String, Object> payload = Map.of("tournamentId", tournament.getId(), "name", tournament.getName());
+        for (long recipientId : recipients) sockets.send(recipientId, "tournament.cancelled", payload);
         return saved;
     }
 
@@ -1016,6 +1148,14 @@ public class TournamentService {
      * {@code TEAM} bracket any of the four may press it, and it starts the one
      * 2v2 duel for all of them.
      *
+     * <p>But only with every one of them there. A duel begun against a phone
+     * that is switched off is one its owner loses, rating included, without
+     * having known of it. Somebody who presses this and finds the others missing
+     * has come for the match all the same, and that is written down: it is what
+     * decides who goes on if the others never do — see {@link #settleOverdue}.
+     * Pressing it after the deadline still starts the match, for as long as
+     * nothing has been decided yet.
+     *
      * <p>Under the bracket's {@link #lock} from beginning to end, duel and all.
      * One of the players can give up the moment the duel is announced, and its
      * result must find the match already marked as being played rather than be
@@ -1037,13 +1177,52 @@ public class TournamentService {
             sockets.sendError(userId, "match_not_ready", "Jang hali tayyor emas");
             return;
         }
-        if (!startDuelFor(tournament, match)) {
-            sockets.sendError(userId, "duel_unavailable", "Jang boshlanmadi, birozdan keyin urinib ko'ring");
+        Map<Long, User> players = playersIn(match);
+        if (sideGone(match, true, players) || sideGone(match, false, players)) {
+            walkOver(tournament, match, players);
+            broadcastBracketUpdate(tournament.getId());
             return;
         }
-        match.setStatus(TournamentMatch.Status.LIVE);
+
+        List<Long> offline = membersOf(match).stream().filter(id -> !sockets.isConnected(id)).toList();
+        List<Long> playing = membersOf(match).stream().filter(live::isBusy).toList();
+        if (!offline.isEmpty()) {
+            cameInVain(match, userId, "opponent_offline", namesOf(offline, players) + " hozir onlayn emas.");
+        } else if (!playing.isEmpty()) {
+            cameInVain(match, userId, "duel_unavailable", playing.contains(userId)
+                    ? "Siz hozir boshqa jangdasiz."
+                    : namesOf(playing, players) + " hozir boshqa jangda.");
+        } else if (!startDuelFor(tournament, match)) {
+            cameInVain(match, userId, "duel_unavailable", "Jang boshlanmadi, birozdan keyin urinib ko'ring.");
+        } else {
+            match.beginPlay(Instant.now());
+            matches.save(match);
+            broadcastBracketUpdate(match.getTournamentId());
+        }
+    }
+
+    /**
+     * Notes that this player came for a match that could not begin, and tells
+     * them so: who it is waiting for, and until when it will.
+     */
+    private void cameInVain(TournamentMatch match, long userId, String code, String why) {
+        Instant now = Instant.now();
+        match.cameFor(userId, now);
         matches.save(match);
-        broadcastBracketUpdate(match.getTournamentId());
+        String until = now.isBefore(match.getReadyDeadline())
+                ? "jang " + UzbekDates.dayAndTime(match.getReadyDeadline(), props.timeZone()) + " gacha kutadi."
+                : "jang muddati tugadi, natijasi hozir belgilanadi.";
+        sockets.sendError(userId, code, why + " Kelganingiz belgilab qo'yildi — " + until);
+    }
+
+    private static String namesOf(List<Long> memberIds, Map<Long, User> players) {
+        return memberIds.stream().map(id -> nameOf(players.get(id))).collect(Collectors.joining(", "));
+    }
+
+    private static String nameOf(User user) {
+        if (user != null && user.getNickname() != null) return user.getNickname();
+        if (user != null && user.getDisplayName() != null) return user.getDisplayName();
+        return "O'yinchi";
     }
 
     /**
@@ -1115,8 +1294,9 @@ public class TournamentService {
      * Both engines' hook for a duel that ended with nobody having won it — see
      * {@code DuelService.abort}. There is no result to move anybody on with, so
      * the match goes back to waiting and its players are offered it again; left
-     * as being played, it would never be. In a bracket called off in the
-     * meantime there is nothing to offer.
+     * as being played, it would never be. It waits for a whole deadline once
+     * more, and everybody who was in the duel still counts as having come. In a
+     * bracket called off in the meantime there is nothing to offer.
      */
     @Transactional
     public void onDuelAborted(long tournamentMatchId) {
@@ -1125,17 +1305,18 @@ public class TournamentService {
         TournamentEntity tournament = require(match.getTournamentId());
         if (tournament.getStatus() != TournamentEntity.Status.IN_PROGRESS) return;
 
-        match.setStatus(TournamentMatch.Status.READY);
-        matches.save(match);
-        notifyMatchReady(tournament, match);
+        makeReady(tournament, match);
         broadcastBracketUpdate(match.getTournamentId());
     }
 
     private void advance(TournamentMatch match, long winnerUserId) {
-        match.setWinnerUserId(winnerUserId);
-        match.setStatus(TournamentMatch.Status.DONE);
+        match.decide(winnerUserId, Instant.now());
         matches.save(match);
+        moveOn(match, winnerUserId);
+    }
 
+    /** What a decided match changes in the rest of its bracket. No winner at all is only ever a final's. */
+    private void moveOn(TournamentMatch match, Long winnerUserId) {
         TournamentEntity tournament = require(match.getTournamentId());
         // The tournament was called off while this duel was already live — it
         // still had to be allowed to finish for its two players, but nothing
@@ -1167,11 +1348,207 @@ public class TournamentService {
             next.setPlayerTwoUserId(winnerUserId);
             next.setPlayerTwoPartnerUserId(winnerPartnerUserId);
         }
-        boolean justFilled = next.bothSlotsFilled() && next.getStatus() == TournamentMatch.Status.PENDING;
-        if (justFilled) next.setStatus(TournamentMatch.Status.READY);
         matches.save(next);
+        if (next.bothSlotsFilled() && next.getStatus() == TournamentMatch.Status.PENDING) makeReady(tournament, next);
+    }
 
-        if (justFilled) notifyMatchReady(tournament, next);
+    /**
+     * Offers a match whose two sides are known to them, until its deadline — or
+     * decides it here and now when one of them has gone in the meantime. A side
+     * that went out of the game while it was waiting for this round is only
+     * found out about when there is somebody for it to lose to.
+     */
+    private void makeReady(TournamentEntity tournament, TournamentMatch match) {
+        match.waitUntil(deadlineFor(tournament));
+        matches.save(match);
+        Map<Long, User> players = playersIn(match);
+        if (sideGone(match, true, players) || sideGone(match, false, players)) {
+            walkOver(tournament, match, players);
+        } else {
+            notifyMatchReady(tournament, match);
+        }
+    }
+
+    /** How long a match of this bracket may wait, counted from now. */
+    private Instant deadlineFor(TournamentEntity tournament) {
+        AppProperties.Tournament waits = props.tournament();
+        return Instant.now().plus(tournament.getKind() == TournamentEntity.Kind.GLOBAL
+                ? waits.global().matchDeadline()
+                : waits.matchDeadline());
+    }
+
+    // ------------------------------------------------- matches and seats nobody is going to take
+
+    /**
+     * Brackets {@link #settleOverdue} has something to do in: a match past its
+     * deadline, or one that somebody without an account any more is part of.
+     */
+    public List<Long> bracketsToSettle() {
+        return matches.findTournamentsToSettle(Instant.now());
+    }
+
+    /** The same for the brackets still collecting players, where it is a seat that is held by nobody. */
+    public List<Long> bracketsWithDepartedSeats() {
+        return participants.findOpenTournamentsWithDepartedSeats();
+    }
+
+    /** Every bracket this player has a seat in that is still going on. */
+    public List<Long> activeBracketsOf(long userId) {
+        return participants.findActiveTournamentsOf(userId);
+    }
+
+    /**
+     * Does what nobody in this bracket is going to do.
+     *
+     * <p>A match past its deadline is decided without a duel: the side more of
+     * whose members came for it goes on; if as many came on either side, none
+     * included, the one rated higher does, and between equal ratings the earlier
+     * seed. Nothing about the players themselves changes — no rating, no
+     * statistics, no streak, no history — because nothing was played. A match
+     * one of whose players is in the middle of a duel elsewhere is left for the
+     * next time round: they are at the screen, and may well come when it ends.
+     *
+     * <p>A match with a deleted or banned account in it is not waited for. The
+     * other side goes on at once, deadline or no deadline.
+     *
+     * <p>And before the bracket has started, a seat held for such an account is
+     * given up — see {@link #releaseDepartedSeats}.
+     *
+     * <p>Everything is read again under this bracket's {@link #lock}, whatever
+     * the caller had seen to make it ask. A player can press "Boshlash" in the
+     * very second the deadline passes, and whichever of the two gets here first
+     * settles it: the other finds a match that is being played, or one that has
+     * been decided.
+     */
+    @Transactional
+    public void settleOverdue(long tournamentId) {
+        TournamentEntity tournament = lock(tournamentId);
+        if (tournament.getStatus() == TournamentEntity.Status.OPEN) {
+            releaseDepartedSeats(tournament);
+            return;
+        }
+        if (tournament.getStatus() != TournamentEntity.Status.IN_PROGRESS) return;
+
+        boolean settled = false;
+        Instant now = Instant.now();
+        // One pass is enough: a match filled by one of these is a later one in
+        // this order, with a deadline of its own ahead of it, and one with
+        // nobody left on a side is decided as it is filled.
+        for (TournamentMatch match : matches.findByTournamentIdOrderByRoundAscSlotAsc(tournamentId)) {
+            if (match.getStatus() != TournamentMatch.Status.READY) continue;
+            Map<Long, User> players = playersIn(match);
+            boolean gone = sideGone(match, true, players) || sideGone(match, false, players);
+            if (!gone && (now.isBefore(match.getReadyDeadline()) || membersOf(match).stream().anyMatch(live::isBusy))) {
+                continue;
+            }
+            walkOver(tournament, match, players);
+            settled = true;
+        }
+        if (settled) broadcastBracketUpdate(tournamentId);
+    }
+
+    /**
+     * Gives up the seats of an unstarted bracket that are held for an account
+     * that is gone. In a {@code GLOBAL} one the ladder fills the place, as it
+     * does for any other refusal. In one that somebody organizes the seat is
+     * removed, so that they can offer it to somebody else — a team's along with
+     * the teammate, who is told and can be invited again beside another player.
+     */
+    private void releaseDepartedSeats(TournamentEntity tournament) {
+        List<TournamentParticipant> seats = participantsOf(tournament.getId());
+        Map<Long, User> byUserId = playersOf(seats);
+        boolean released = false;
+        for (TournamentParticipant seat : seats) {
+            List<Long> departed = membersOf(seat).stream().filter(id -> isGone(byUserId.get(id))).toList();
+            if (departed.isEmpty()) continue;
+            if (tournament.getKind() == TournamentEntity.Kind.GLOBAL) {
+                for (long memberId : departed) {
+                    if (seat.answerOf(memberId) == TournamentParticipant.Status.DECLINED) continue;
+                    passOnGlobalSeat(tournament, seat, memberId);
+                    released = true;
+                }
+            } else {
+                participants.delete(seat);
+                for (long memberId : membersOf(seat)) {
+                    if (departed.contains(memberId)) continue;
+                    tellRemoved(tournament, memberId, "Sherigingiz endi o'yinda yo'q — «" + tournament.getName()
+                            + "» turniridagi joyingiz bo'shatildi");
+                }
+                released = true;
+            }
+        }
+        if (released) notifyOrganizer(tournament.getId());
+    }
+
+    /** Tells somebody that a bracket which has not started no longer keeps a seat for them. */
+    private void tellRemoved(TournamentEntity tournament, long memberId, String message) {
+        sockets.send(memberId, "tournament.removed", Map.of(
+                "tournamentId", tournament.getId(), "name", tournament.getName(), "message", message));
+    }
+
+    /** Whether there is still an account here to play from. */
+    private static boolean isGone(User user) {
+        return user == null || user.isDeleted() || user.isBanned();
+    }
+
+    /** Whether this side can no longer play at all, which for a team is as soon as one of its two cannot. */
+    private static boolean sideGone(TournamentMatch match, boolean slotOne, Map<Long, User> players) {
+        return membersOf(match).stream()
+                .filter(id -> match.onSlotOne(id) == slotOne)
+                .anyMatch(id -> isGone(players.get(id)));
+    }
+
+    /**
+     * Decides a match without a duel, tells its players, and moves the winner
+     * on. With neither side left to play it the same rule still names one: the
+     * bracket needs somebody in the next round for the side waiting there to go
+     * past, and it is only a final that ends with no winner.
+     */
+    private void walkOver(TournamentEntity tournament, TournamentMatch match, Map<Long, User> players) {
+        boolean oneGone = sideGone(match, true, players);
+        boolean twoGone = sideGone(match, false, players);
+        boolean oneWins = oneGone == twoGone ? oneIsAhead(match, players) : twoGone;
+        Long winnerUserId = oneWins ? match.getPlayerOneUserId() : match.getPlayerTwoUserId();
+        if (oneGone && twoGone && match.getRound() == tournament.rounds()) winnerUserId = null;
+
+        match.decideWithoutPlay(winnerUserId, Instant.now());
+        matches.save(match);
+        log.info(
+                "Tournament {} match {} decided without a duel ({}): winner {}, arrivals {}:{}",
+                tournament.getId(), match.getId(), walkoverReason(match, players), winnerUserId,
+                match.arrivalsOnSlotOne(), match.arrivalsOnSlotTwo());
+        // Before the winner's next match is announced: "you are through" has to
+        // come ahead of "here is who you play".
+        for (long memberId : membersOf(match)) {
+            sockets.send(memberId, "tournament.match_walkover", walkoverView(tournament, match, memberId, players));
+        }
+        moveOn(match, winnerUserId);
+    }
+
+    /** Which side a match goes to when it is not played: more arrivals, then the higher rating, then the earlier seed. */
+    private boolean oneIsAhead(TournamentMatch match, Map<Long, User> players) {
+        int arrivals = Integer.compare(match.arrivalsOnSlotOne(), match.arrivalsOnSlotTwo());
+        if (arrivals != 0) return arrivals > 0;
+        int rating = Double.compare(ratingOfSide(match, true, players), ratingOfSide(match, false, players));
+        if (rating != 0) return rating > 0;
+        int seed = Integer.compare(
+                seedOf(match.getTournamentId(), match.getPlayerOneUserId()),
+                seedOf(match.getTournamentId(), match.getPlayerTwoUserId()));
+        if (seed != 0) return seed < 0;
+        return match.getPlayerOneUserId() < match.getPlayerTwoUserId();
+    }
+
+    private static double ratingOfSide(TournamentMatch match, boolean slotOne, Map<Long, User> players) {
+        return membersOf(match).stream()
+                .filter(id -> match.onSlotOne(id) == slotOne && players.containsKey(id))
+                .mapToDouble(id -> players.get(id).getRating())
+                .sum();
+    }
+
+    private int seedOf(long tournamentId, long userId) {
+        return participants.findSeatOf(tournamentId, userId)
+                .map(TournamentParticipant::getSeed)
+                .orElse(Integer.MAX_VALUE);
     }
 
     // --------------------------------------------------------------------------- socket, reads
@@ -1185,6 +1562,11 @@ public class TournamentService {
                         match.getPlayerTwoPartnerUserId())
                 .filter(Objects::nonNull)
                 .toList();
+    }
+
+    /** The accounts behind this match as they are now, deleted and banned ones among them. */
+    private Map<Long, User> playersIn(TournamentMatch match) {
+        return users.findAllById(membersOf(match)).stream().collect(Collectors.toMap(User::getId, user -> user));
     }
 
     private void notifyMatchReady(TournamentEntity tournament, TournamentMatch match) {
@@ -1227,7 +1609,34 @@ public class TournamentService {
                 dtoOf(byId, opponentId),
                 tournament.getFormat().name().toLowerCase(),
                 dtoOf(byId, partnerId),
-                dtoOf(byId, opponentPartnerId));
+                dtoOf(byId, opponentPartnerId),
+                match.getReadyDeadline(),
+                match.isWalkover());
+    }
+
+    /** A match that was decided without a duel, as {@code viewerId} — who was to play it — is told about it. */
+    private TournamentWalkoverDto walkoverView(
+            TournamentEntity tournament, TournamentMatch match, long viewerId, Map<Long, User> players) {
+        Map<Long, UserDto> byId = players.values().stream()
+                .filter(user -> !user.isDeleted())
+                .collect(Collectors.toMap(User::getId, UserDto::of));
+        Long winnerUserId = match.getWinnerUserId();
+        return TournamentWalkoverDto.of(
+                matchPrompt(tournament, match, viewerId, byId),
+                winnerUserId,
+                winnerUserId != null && match.onSlotOne(winnerUserId) == match.onSlotOne(viewerId),
+                walkoverReason(match, players));
+    }
+
+    /** What decided a match that was not played — one of the reasons {@link TournamentWalkoverDto} lists. */
+    private static String walkoverReason(TournamentMatch match, Map<Long, User> players) {
+        Long winnerUserId = match.getWinnerUserId();
+        if (winnerUserId == null || sideGone(match, !match.onSlotOne(winnerUserId), players)) {
+            return TournamentWalkoverDto.UNAVAILABLE;
+        }
+        return match.arrivalsOnSlotOne() == match.arrivalsOnSlotTwo()
+                ? TournamentWalkoverDto.RATING
+                : TournamentWalkoverDto.NO_SHOW;
     }
 
     /** Whichever of a slot's two members is not {@code viewerId} — null in a {@code SOLO} bracket, where there is only one. */
@@ -1295,15 +1704,31 @@ public class TournamentService {
 
     /**
      * Everything a reconnecting socket owes this player: invites nobody has
-     * answered yet, and matches ready to start. There is no push notification
-     * for a player who was never connected to receive one — see the README's
-     * "Hali yo'q" — so this is what stands in for it the moment they come back.
+     * answered yet, matches that were decided without them, and matches ready to
+     * start. There is no push notification for a player who was never connected
+     * to receive one — see the README's "Hali yo'q" — so this is what stands in
+     * for it the moment they come back.
+     *
+     * @param since when they were last here. A match decided before that they
+     *     were told of then, and one from longer ago than {@link #WALKOVER_NEWS}
+     *     is not news to anybody. Null for an account that has never been here.
      */
-    public void sendPendingNoticesTo(long userId) {
+    public void sendPendingNoticesTo(long userId, Instant since) {
         for (TournamentParticipant invite : participants.findPendingInvitesFor(userId)) {
             TournamentEntity tournament = tournaments.findById(invite.getTournamentId()).orElse(null);
             if (tournament == null || tournament.getStatus() != TournamentEntity.Status.OPEN) continue;
             sockets.send(userId, "tournament.invite", inviteView(tournament, invite, userId));
+        }
+        if (since != null) {
+            Instant oldest = Instant.now().minus(WALKOVER_NEWS);
+            for (TournamentMatch match : matches.findWalkoversOf(userId, since.isAfter(oldest) ? since : oldest)) {
+                TournamentEntity tournament = tournaments.findById(match.getTournamentId()).orElse(null);
+                if (tournament == null) continue;
+                sockets.send(
+                        userId,
+                        "tournament.match_walkover",
+                        walkoverView(tournament, match, userId, playersIn(match)));
+            }
         }
         for (TournamentMatch match : matches.findReadyFor(userId)) {
             TournamentEntity tournament = tournaments.findById(match.getTournamentId()).orElse(null);
@@ -1387,7 +1812,9 @@ public class TournamentService {
                     match.getWinnerUserId(),
                     match.getStatus().name().toLowerCase(),
                     dtoOf(byId, match.getPlayerOnePartnerUserId()),
-                    dtoOf(byId, match.getPlayerTwoPartnerUserId()));
+                    dtoOf(byId, match.getPlayerTwoPartnerUserId()),
+                    match.getReadyDeadline(),
+                    match.isWalkover());
             byRound.computeIfAbsent(match.getRound(), r -> new ArrayList<>()).add(view);
         }
         List<TournamentDetailDto.RoundView> rounds = byRound.entrySet().stream()

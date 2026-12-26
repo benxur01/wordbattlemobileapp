@@ -50,6 +50,16 @@ public class AccountDeletionService {
         void endSessionOf(long userId);
     }
 
+    /**
+     * Gives up the places that are being kept for an account nobody can play
+     * from any more. Broken by the tournaments, for the same reason. Called once
+     * the account is gone, and never fails the caller: a seat left over is no
+     * reason to keep an account.
+     */
+    public interface SeatReleaser {
+        void releaseSeatsOf(long userId);
+    }
+
     private final UserRepository users;
     private final FriendshipRepository friendships;
     private final FriendRequestRepository friendRequests;
@@ -59,6 +69,7 @@ public class AccountDeletionService {
     private final RatingHistoryRepository ratingHistory;
     private final AuthRecoveryCodeRepository recoveryCodes;
     private final SessionEnder sessionEnder;
+    private final SeatReleaser seatReleaser;
     private final TransactionTemplate transactions;
 
     public AccountDeletionService(
@@ -71,6 +82,7 @@ public class AccountDeletionService {
             RatingHistoryRepository ratingHistory,
             AuthRecoveryCodeRepository recoveryCodes,
             SessionEnder sessionEnder,
+            SeatReleaser seatReleaser,
             PlatformTransactionManager transactionManager) {
         this.users = users;
         this.friendships = friendships;
@@ -81,6 +93,7 @@ public class AccountDeletionService {
         this.ratingHistory = ratingHistory;
         this.recoveryCodes = recoveryCodes;
         this.sessionEnder = sessionEnder;
+        this.seatReleaser = seatReleaser;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -109,7 +122,13 @@ public class AccountDeletionService {
         // Reading the player first would mean deleting rows that settlement was
         // still creating, and writing back over a rating it had already moved.
         sessionEnder.endSessionOf(userId);
+        eraseRetrying(userId);
+        // Last, because the tournaments read from the row whether there is still
+        // somebody to wait for.
+        seatReleaser.releaseSeatsOf(userId);
+    }
 
+    private void eraseRetrying(Long userId) {
         for (int attempt = 1; ; attempt++) {
             try {
                 transactions.executeWithoutResult(status -> erase(userId));

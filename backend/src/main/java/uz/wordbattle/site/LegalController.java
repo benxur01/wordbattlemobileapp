@@ -49,7 +49,8 @@ public class LegalController {
         return terms;
     }
 
-    private static String render(String template, Map<String, String> values) {
+    /** A page out of the resources with its placeholders filled in — by values already escaped. */
+    static String render(String template, Map<String, String> values) {
         String page;
         try (InputStream in = new ClassPathResource(template).getInputStream()) {
             page = new String(in.readAllBytes(), StandardCharsets.UTF_8);

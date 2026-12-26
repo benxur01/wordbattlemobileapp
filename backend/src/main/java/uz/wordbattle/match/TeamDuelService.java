@@ -22,7 +22,7 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.dictionary.DictionaryService;
@@ -32,6 +32,7 @@ import uz.wordbattle.match.MatchEntity.EndReason;
 import uz.wordbattle.match.TeamDuelMessages.TeamChainEntry;
 import uz.wordbattle.match.TeamDuelMessages.TeamSpectateChainEntry;
 import uz.wordbattle.moderation.BlockService;
+import uz.wordbattle.moderation.OffensiveLanguage;
 import uz.wordbattle.tournament.TournamentService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
@@ -86,6 +87,9 @@ public class TeamDuelService {
     private final Map<Long, ScheduledFuture<?>> pendingForfeits = new ConcurrentHashMap<>();
     private final Map<Long, MissedFinish> missedFinishes = new ConcurrentHashMap<>();
 
+    /** Whose result is still being written down or sent — see {@code DuelService.resultsUnderWay}. */
+    private final Map<Long, String> resultsUnderWay = new ConcurrentHashMap<>();
+
     /**
      * Which team duels were started as a tournament match, keyed by duel id —
      * {@code DuelService}'s map of the same name, for the same single reader:
@@ -129,6 +133,7 @@ public class TeamDuelService {
     private final LiveDuels live;
     private final TournamentService tournaments;
     private final BlockService blocks;
+    private final RatedDuels ratedDuels;
 
     /**
      * {@code tournaments} is {@code @Lazy} for exactly the reason {@code
@@ -148,7 +153,8 @@ public class TeamDuelService {
             FriendService friends,
             LiveDuels live,
             @Lazy TournamentService tournaments,
-            BlockService blocks) {
+            BlockService blocks,
+            RatedDuels ratedDuels) {
         this.props = props;
         this.dictionary = dictionary;
         this.sockets = sockets;
@@ -159,6 +165,7 @@ public class TeamDuelService {
         this.live = live;
         this.tournaments = tournaments;
         this.blocks = blocks;
+        this.ratedDuels = ratedDuels;
         live.addEngine(this::isPlaying);
     }
 
@@ -215,8 +222,11 @@ public class TeamDuelService {
         }
 
         Roster roster = new Roster(UserDto.of(a1), UserDto.of(a2), UserDto.of(b1), UserDto.of(b2));
+        RatedDuels.Tally today = ratedDuels.tally(teamA(session), teamB(session), session.startedAt());
 
         boolean registered = live.register(session.order(), () -> {
+            // Ahead of everything else, as in DuelService.start.
+            if (!today.claim(session.id())) session.playUnrated();
             duels.put(session.id(), session);
             duelPlayers.put(session.id(), roster);
             if (tournamentMatchId != null) tournamentMatchByDuel.put(session.id(), tournamentMatchId);
@@ -238,7 +248,9 @@ public class TeamDuelService {
         synchronized (session) {
             armTurnTimer(session);
         }
-        log.info("Team duel {} started: {} vs {}", session.id(), teamA(session), teamB(session));
+        log.info(
+                "Team duel {} started: {} vs {}{}",
+                session.id(), teamA(session), teamB(session), session.rated() ? "" : " (unrated)");
         return session;
     }
 
@@ -276,7 +288,7 @@ public class TeamDuelService {
                 partnerFor(session, playerId),
                 opponentOneFor(session, playerId),
                 opponentTwoFor(session, playerId),
-                true,
+                session.rated(),
                 session.turn() == playerId,
                 session.turn(),
                 session.chain().get(0).word(),
@@ -446,6 +458,10 @@ public class TeamDuelService {
             return;
         }
         if (!allowSocialFrame(playerId)) return;
+        if (OffensiveLanguage.in(trimmed)) {
+            sockets.sendError(playerId, "message_offensive", DuelService.OFFENSIVE_MESSAGE);
+            return;
+        }
 
         broadcastToOthers(session, playerId, "team_duel.chat", Map.of("playerId", playerId, "text", trimmed));
     }
@@ -669,9 +685,19 @@ public class TeamDuelService {
         MissedFinish missed = missedFinishes.remove(playerId);
         if (missed == null || missed.at().isBefore(Instant.now().minus(MISSED_FINISH_TTL))) return;
         if (live.isBusy(playerId)) return;
+        resultsUnderWay.put(playerId, missed.frame().duelId());
         sockets.send(playerId, "team_duel.finished", missed.frame()).thenAccept(went -> {
             if (!went) missedFinishes.putIfAbsent(playerId, missed);
+            resultsUnderWay.remove(playerId, missed.frame().duelId());
         });
+    }
+
+    /** Mirrors {@code DuelService.resultFollows}, for the result of a 2v2 duel. */
+    public boolean resultFollows(long playerId) {
+        if (live.isBusy(playerId)) return false;
+        if (resultsUnderWay.containsKey(playerId)) return true;
+        MissedFinish missed = missedFinishes.get(playerId);
+        return missed != null && !missed.at().isBefore(Instant.now().minus(MISSED_FINISH_TTL));
     }
 
     private void rememberMissedFinish(long playerId, TeamDuelMessages.TeamFinished frame) {
@@ -704,6 +730,8 @@ public class TeamDuelService {
     /** @return the settlement scheduled for it, or null if the duel had already ended. */
     private Future<?> finish(TeamDuelSession session, boolean teamAWon, EndReason reason) {
         if (!session.finish()) return null;
+        // Before the registries let go of it — see DuelService.finish.
+        for (long playerId : session.order()) resultsUnderWay.put(playerId, session.id());
         deregister(session);
         endSpectating(session, "finished");
         return scheduler.submit(() -> settle(session, teamAWon, reason));
@@ -741,16 +769,21 @@ public class TeamDuelService {
             }
         } catch (RuntimeException e) {
             log.error("Team duel {} could not be reported to its players", session.id(), e);
+            for (long playerId : session.order()) resultsUnderWay.remove(playerId, session.id());
         }
         log.info("Team duel {} finished: teamAWon={} reason={}", session.id(), teamAWon, reason);
     }
 
-    /** Same retry-on-optimistic-lock discipline as {@code DuelService.recordResult}. */
+    /**
+     * Tried again after every kind of lost race, as {@code
+     * DuelService.recordResult} does it — deadlocks included, which four rows
+     * are likelier to end in than two.
+     */
     private TeamMatchResultService.Outcome recordResult(TeamDuelSession session, boolean teamAWon, EndReason reason) {
         for (int attempt = 1; attempt <= SETTLE_ATTEMPTS; attempt++) {
             try {
                 return results.record(session, teamAWon, reason);
-            } catch (OptimisticLockingFailureException e) {
+            } catch (ConcurrencyFailureException e) {
                 log.warn("Team duel {} settlement lost a race for a player's row (attempt {} of {})",
                         session.id(), attempt, SETTLE_ATTEMPTS);
                 pauseBeforeRetry(attempt);
@@ -818,6 +851,7 @@ public class TeamDuelService {
         // DuelService.notifyFinish for the reconnect race this guards against.
         if (live.isBusy(playerId)) {
             log.info("Team duel {} result withheld from {}: they are already in another one", session.id(), playerId);
+            resultsUnderWay.remove(playerId, session.id());
             return;
         }
 
@@ -836,6 +870,7 @@ public class TeamDuelService {
                 session.id(),
                 won ? "win" : "lose",
                 reason.name().toLowerCase(),
+                session.rated(),
                 result.delta(),
                 result.ratingBefore(),
                 result.ratingAfter(),
@@ -855,8 +890,9 @@ public class TeamDuelService {
 
     private void deliverFinish(long playerId, TeamDuelMessages.TeamFinished frame) {
         sockets.send(playerId, "team_duel.finished", frame).thenAccept(went -> {
+            if (!went) rememberMissedFinish(playerId, frame);
+            resultsUnderWay.remove(playerId, frame.duelId());
             if (went) return;
-            rememberMissedFinish(playerId, frame);
             if (sockets.isConnected(playerId) && !live.isBusy(playerId)) sendMissedFinish(playerId);
         });
     }
@@ -887,6 +923,7 @@ public class TeamDuelService {
                     partnerFor(session, playerId),
                     opponentOneFor(session, playerId),
                     opponentTwoFor(session, playerId),
+                    session.rated(),
                     chainFor(session, playerId),
                     session.turn() == playerId,
                     session.turn(),

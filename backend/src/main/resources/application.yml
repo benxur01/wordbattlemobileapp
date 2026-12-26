@@ -169,7 +169,16 @@ wordbattle:
     # grows one period's worth of uncertainty back, up to the 180 a new account
     # carries. See AppProperties.Rating for why a day and not the paper's week.
     period-duration: PT24H
+    # Duels between the same two players (or the same two teams) that count for
+    # rating in one local day, the day being time-zone's above. Further ones are
+    # played and recorded as usual and move nobody's rating.
+    rated-duels-per-pair-per-day: 3
   tournament:
+    # How long a match waits for its players once both sides are known. Past it
+    # the match is decided without a duel: the side more of whose players came
+    # goes through, then the higher rating. Changing this moves the deadline of
+    # matches that become ready from now on, not of those already waiting.
+    match-deadline: PT24H
     global:
       # Opens Monday morning and kicks off Sunday at 19:00, both in
       # wordbattle.time-zone above: the week to answer an invite, a fixed hour
@@ -184,6 +193,11 @@ wordbattle:
       # long is taken as a no and the seat is offered to the next player down
       # the ladder. Both brackets are swept on this one value.
       invite-ttl: PT48H
+      # The same deadline as match-deadline above for both Global brackets, 1v1
+      # and 2v2, which are played in one evening. Five rounds of it have to fit
+      # between the Sunday kickoff and the Monday opening, or the next week's
+      # bracket is skipped.
+      match-deadline: PT45M
     global-team:
       # The 2v2 bracket, staggered behind the 1v1 one at both ends so the two
       # never open or kick off in the same instant. Size counts teams, not
@@ -200,6 +214,9 @@ wordbattle:
     # which has to be the app's WB_LINK_HOST. Empty serves an empty list, which
     # verifies nothing and claims nothing.
     sha256-fingerprints: ${ASSETLINKS_SHA256:}
+    # The app's page in the store, linked from /t/<id> for whoever opens a shared
+    # tournament link without having the app. Empty shows no link at all.
+    store-url: ${APP_STORE_URL:}
   legal:
     # Named on /privacy and /terms: where a player writes about their data, and
     # who runs the service. Placeholders until there is a real operator.

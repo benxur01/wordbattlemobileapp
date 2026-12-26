@@ -69,6 +69,7 @@ class ReconnectWebSocketTest {
     private class Client extends TextWebSocketHandler {
         private final BlockingQueue<JsonNode> frames = new LinkedBlockingQueue<>();
         private final CountDownLatch closed = new CountDownLatch(1);
+        private volatile CloseStatus closedWith;
         private WebSocketSession session;
 
         Client(String token) throws Exception {
@@ -85,6 +86,7 @@ class ReconnectWebSocketTest {
 
         @Override
         public void afterConnectionClosed(@NonNull WebSocketSession session, @NonNull CloseStatus status) {
+            closedWith = status;
             closed.countDown();
         }
 
@@ -318,6 +320,36 @@ class ReconnectWebSocketTest {
         // Nor may it take the duel with it — neither there and then, nor when
         // the grace period it would have armed runs out.
         alpha.expectNothing("duel.finished", PAST_THE_GRACE_PERIOD);
+    }
+
+    /**
+     * The player puts one phone down and picks up another in the middle of a
+     * duel. The second carries on with it; the first has to learn that it was
+     * not the network, or it would dial again and take them straight back.
+     */
+    @Test
+    void aSecondDeviceTakesTheDuelOverAndTheFirstLearnsWhy() throws Exception {
+        String alphaToken = login("Two phones A");
+        String betaToken = login("Two phones B");
+        Client alpha = new Client(alphaToken);
+        Client first = new Client(betaToken);
+        JsonNode match = pair(alpha, first);
+        String duelId = match.path("duelId").asText();
+
+        Client second = new Client(betaToken);
+
+        assertThat(second.await("hello", 5).path("state").path("duelId").asText()).isEqualTo(duelId);
+        JsonNode board = second.await("duel.update", 5);
+        assertThat(board.path("duelId").asText()).isEqualTo(duelId);
+
+        assertThat(first.await("session.replaced", 5).path("message").asText()).isNotBlank();
+        assertThat(first.awaitClose(5)).isTrue();
+        assertThat(first.closedWith.getCode()).isEqualTo(4001);
+
+        Client onTurn = board.path("yourTurn").asBoolean() ? second : alpha;
+        onTurn.send("duel.submit", Map.of("word", WORD_FOR.get(board.path("needLetter").asText().charAt(0))));
+        assertThat(second.await("duel.update", 5).path("chain")).hasSize(2);
+        assertThat(alpha.await("duel.update", 5).path("chain")).hasSize(2);
     }
 
     @Test

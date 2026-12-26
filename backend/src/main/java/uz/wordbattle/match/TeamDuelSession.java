@@ -37,6 +37,9 @@ public class TeamDuelSession {
      */
     private final List<Long> order;
 
+    /** Whether this duel moves its players' ratings — {@link DuelSession#rated()}, with no bot to ask about. */
+    private boolean rated = true;
+
     private final Instant startedAt = Instant.now();
     private final List<DuelSession.ChainWord> chain = new ArrayList<>();
     private final Set<String> used = new HashSet<>();
@@ -74,6 +77,7 @@ public class TeamDuelSession {
     public List<Long> teamA() { return teamA; }
     public List<Long> teamB() { return teamB; }
     public List<Long> order() { return order; }
+    public boolean rated() { return rated; }
     public Instant startedAt() { return startedAt; }
     public List<DuelSession.ChainWord> chain() { return List.copyOf(chain); }
     public Set<String> used() { return Set.copyOf(used); }
@@ -81,6 +85,11 @@ public class TeamDuelSession {
     public Instant turnStartedAt() { return turnStartedAt; }
     public long turnNumber() { return turnNumber; }
     public boolean finished() { return finished; }
+
+    /** These two teams have had their rated duels for today — see {@link RatedDuels}. Only while the duel is being let in. */
+    void playUnrated() {
+        rated = false;
+    }
 
     public boolean isTeamA(long playerId) {
         return teamA.contains(playerId);

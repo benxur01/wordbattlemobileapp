@@ -45,14 +45,20 @@ public class AuthController {
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    public record GoogleLoginRequest(@NotBlank String idToken) {}
+    /**
+     * {@code acceptedTerms} is whether the player has accepted the terms of use
+     * and the privacy policy. It decides whether an account may be opened for
+     * them, here and in {@link RegisterRequest}, and left out it means no.
+     */
+    public record GoogleLoginRequest(@NotBlank String idToken, boolean acceptedTerms) {}
 
     public record DevLoginRequest(String displayName) {}
 
     public record RegisterRequest(
             @NotBlank String nickname,
             @NotBlank @Email @Size(max = 320) String email,
-            @NotBlank @Size(max = 72, message = "Parol 72 belgidan oshmasin") String password) {}
+            @NotBlank @Size(max = 72, message = "Parol 72 belgidan oshmasin") String password,
+            boolean acceptedTerms) {}
 
     public record RecoveryEmailRequest(@NotBlank @Email @Size(max = 320) String email) {}
 
@@ -77,11 +83,17 @@ public class AuthController {
     /**
      * Google login: the client forwards the idToken Google Sign-In gave it,
      * and the server checks it against Google's public keys.
+     *
+     * <p>Nobody can tell beforehand whether this is a first visit, the app
+     * included. A stranger who has not accepted the terms is answered {@code
+     * terms_required} and nothing is opened; the same token, sent again with
+     * their yes, opens the account.
      */
     @PostMapping("/google")
     public LoginResponse googleLogin(@Valid @RequestBody GoogleLoginRequest request) {
         GoogleAuthService.GoogleUser googleUser = google.verify(request.idToken());
-        User user = users.findOrCreateByGoogleSubject(googleUser.subject(), googleUser.displayName());
+        User user = users.findOrCreateByGoogleSubject(
+                googleUser.subject(), googleUser.displayName(), request.acceptedTerms());
         return response(user);
     }
 
@@ -119,7 +131,8 @@ public class AuthController {
     @PostMapping("/register")
     public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
         Registration registration = transactions.execute(status -> {
-            User user = users.registerWithPassword(request.nickname(), request.password());
+            User user = users.registerWithPassword(
+                    request.nickname(), request.password(), request.acceptedTerms());
             return new Registration(response(user), recovery.prepareEmailVerification(user.getId(), request.email()));
         });
         LoginResponse login = registration.login();

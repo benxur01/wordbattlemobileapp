@@ -36,9 +36,10 @@ import uz.wordbattle.user.UserWordRepository;
  * volatility at all, so the synthetic side does not need one that means
  * anything.
  *
- * <p>2v2 duels are always rated for now — there is no bot-fallback or
- * unrated-practice concept for this mode yet, unlike {@link MatchResultService}'s
- * bot duels — so unlike that class there is no unrated branch here to skip.
+ * <p>There is no bot to play 2v2 against, so these are rated as a rule. The
+ * exception is a duel between two teams that have already played each other often
+ * enough today — see {@link RatedDuels}. It counts for everything but the rating,
+ * exactly as its 1v1 counterpart does.
  *
  * <p>A player whose row has gone by the time this runs — deleted, in practice —
  * counts as one who is not there, exactly as {@code MatchResultService.playerBehind}
@@ -141,11 +142,11 @@ public class TeamMatchResultService {
             deviation.put(player.getId(), inflatedDeviation(player, now, period));
         }
 
-        // Rated only while both sides still have somebody. The synthetic
-        // opponent is built out of real players, so a side with none of them
-        // left is no opponent at all — the same point at which a 1v1 duel
-        // settles unrated for whoever remains.
-        if (!teamA.isEmpty() && !teamB.isEmpty()) {
+        // Rated only if it began as a rated one, and only while both sides still
+        // have somebody. The synthetic opponent is built out of real players, so
+        // a side with none of them left is no opponent at all — the same point at
+        // which a 1v1 duel settles unrated for whoever remains.
+        if (session.rated() && !teamA.isEmpty() && !teamB.isEmpty()) {
             // Both are built before either side is rated: each is the average
             // of the other team as it stood when the duel ended, and rating a
             // player moves the numbers the other side's average is taken from.
@@ -305,6 +306,8 @@ public class TeamMatchResultService {
         match.setTeamBMemberTwoRatingBefore(b2Before);
         match.setTeamBMemberTwoRatingAfter(b2.getRating());
         match.setFinishedAt(now);
+        match.setRated(session.rated());
+        match.setDuelId(session.id());
         matches.save(match);
 
         List<DuelSession.ChainWord> chain = session.chain();

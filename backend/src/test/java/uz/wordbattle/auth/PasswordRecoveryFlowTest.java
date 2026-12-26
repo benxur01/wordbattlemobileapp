@@ -275,7 +275,10 @@ class PasswordRecoveryFlowTest {
                 .send(any(SimpleMailMessage.class));
 
         ResponseEntity<String> registered = post(
-                "/api/auth/register", Map.of("nickname", "tiklash_g", "email", email, "password", PASSWORD), null);
+                "/api/auth/register",
+                Map.of("nickname", "tiklash_g", "email", email,
+                        "password", PASSWORD, "acceptedTerms", true),
+                null);
         assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode body = mapper.readTree(registered.getBody());
         assertThat(body.path("recoveryEmailSent").asBoolean()).isFalse();
@@ -300,7 +303,10 @@ class PasswordRecoveryFlowTest {
         int delivered = letters.size();
 
         ResponseEntity<String> refused = post(
-                "/api/auth/register", Map.of("nickname", "tiklash_i", "email", taken, "password", PASSWORD), null);
+                "/api/auth/register",
+                Map.of("nickname", "tiklash_i", "email", taken,
+                        "password", PASSWORD, "acceptedTerms", true),
+                null);
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(codeOf(refused)).isEqualTo("recovery_email_used");
         assertThat(letters).hasSize(delivered);
@@ -346,7 +352,10 @@ class PasswordRecoveryFlowTest {
 
     private String register(String nickname, String email) throws Exception {
         ResponseEntity<String> response = post(
-                "/api/auth/register", Map.of("nickname", nickname, "email", email, "password", PASSWORD), null);
+                "/api/auth/register",
+                Map.of("nickname", nickname, "email", email,
+                        "password", PASSWORD, "acceptedTerms", true),
+                null);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode body = mapper.readTree(response.getBody());
         assertThat(body.path("recoveryEmailSent").asBoolean()).isTrue();
@@ -373,7 +382,7 @@ class PasswordRecoveryFlowTest {
         return post("/api/auth/login", Map.of("nickname", nickname, "password", password), null);
     }
 
-    private ResponseEntity<String> post(String path, Map<String, String> body, String token) {
+    private ResponseEntity<String> post(String path, Map<String, ?> body, String token) {
         return exchange(HttpMethod.POST, path, body, token);
     }
 

@@ -16,6 +16,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +34,7 @@ import uz.wordbattle.common.ApiException;
 import uz.wordbattle.match.DuelService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserRepository;
+import uz.wordbattle.ws.OnlinePlayers;
 import uz.wordbattle.ws.SocketRegistry;
 
 /**
@@ -68,6 +71,18 @@ class TournamentServiceTest {
 
     @Autowired
     private SocketRegistry sockets;
+
+    private OnlinePlayers online;
+
+    @BeforeEach
+    void openTheApp() {
+        online = new OnlinePlayers(sockets);
+    }
+
+    @AfterEach
+    void closeTheApp() {
+        online.disconnectAll();
+    }
 
     /**
      * Seeds by rating, pairs the strongest against the weakest each round, and
@@ -268,6 +283,7 @@ class TournamentServiceTest {
         for (long id : ids) tournaments.accept(id, tournament.getId());
         tournaments.start(adminId, tournament.getId());
         TournamentMatch match = matchesOf(tournament.getId(), 1).get(0);
+        online.connectPlayersOf(match);
         tournaments.startMatch(match.getPlayerOneUserId(), match.getId());
         assertThat(statusOf(match)).isEqualTo(TournamentMatch.Status.LIVE);
 
@@ -309,6 +325,40 @@ class TournamentServiceTest {
 
         assertThat(cancellationFrame(acceptedSocket).get("tournamentId").asLong()).isEqualTo(tournament.getId());
         assertThat(cancellationFrame(invitedSocket).get("tournamentId").asLong()).isEqualTo(tournament.getId());
+    }
+
+    /**
+     * Whoever organizes a tournament need not play in it, and the screen they
+     * set it up on has no other way of learning that somebody else called it off.
+     */
+    @Test
+    void anOrganizerWithoutASeatIsToldOfACancellationToo() throws Exception {
+        long adminId = adminUserId();
+        long organizerId = createPlayer("tcancelorg0", 1200);
+        TournamentEntity tournament = tournaments.createByUser(
+                organizerId, "Tashkilotchisi o'ynamaydi", 4, TournamentEntity.Visibility.PRIVATE);
+        WebSocketSession organizerSocket = registerSocket(organizerId);
+
+        tournaments.cancel(adminId, tournament.getId());
+
+        JsonNode told = cancellationFrame(organizerSocket);
+        assertThat(told.get("tournamentId").asLong()).isEqualTo(tournament.getId());
+        assertThat(told.get("name").asText()).isEqualTo("Tashkilotchisi o'ynamaydi");
+    }
+
+    /** One who does play has two reasons to be told, and is told once — {@link #cancellationFrame} allows for no second. */
+    @Test
+    void anOrganizerWithASeatIsToldOfACancellationOnce() throws Exception {
+        long adminId = adminUserId();
+        long organizerId = createPlayer("tcancelorg1", 1200);
+        TournamentEntity tournament = tournaments.createByUser(
+                organizerId, "Tashkilotchisi ham o'ynaydi", 4, TournamentEntity.Visibility.PUBLIC);
+        tournaments.join(organizerId, tournament.getId());
+        WebSocketSession organizerSocket = registerSocket(organizerId);
+
+        tournaments.cancel(adminId, tournament.getId());
+
+        assertThat(cancellationFrame(organizerSocket).get("tournamentId").asLong()).isEqualTo(tournament.getId());
     }
 
     @Test
@@ -358,6 +408,7 @@ class TournamentServiceTest {
         TournamentMatch match = matchesOf(tournament.getId(), 1).get(0);
         long winner = match.getPlayerOneUserId();
         long loser = match.getPlayerTwoUserId();
+        online.connectPlayersOf(match);
         tournaments.startMatch(winner, match.getId());
 
         tournaments.cancel(adminId, tournament.getId());
@@ -445,6 +496,7 @@ class TournamentServiceTest {
         long winner = indexOf(ids, playerOne) < indexOf(ids, playerTwo) ? playerOne : playerTwo;
         long loser = winner == playerOne ? playerTwo : playerOne;
 
+        online.connectPlayersOf(match);
         tournaments.startMatch(winner, match.getId());
         // Waits for the settlement — and with it TournamentService.onDuelFinished
         // — to land before this method returns.

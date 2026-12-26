@@ -54,7 +54,7 @@ bo'lsa Testcontainers, bo'lmasa ichki (embedded) server. Pastdagi
 | `JWT_SECRET` | Tokenlarni imzolash. **Kamida 32 bayt. Standart qiymat yo'q** — berilmasa server ko'tarilmaydi | — |
 | `SPRING_PROFILES_ACTIVE` | Prodda `prod` qiling: shunda namunaviy yoki bo'sh `DB_PASSWORD` (`DatabasePasswordGuard`), `DEV_LOGIN_ENABLED=true` (`DevLoginGuard`) yoki SMTP sozlamalari yo'q holatda (`RecoveryMailConfigurationGuard`) server ko'tarilmaydi. Bo'sh qolsa va baza boshqa mashinada (yoki compose'da) bo'lsa, server har startda ogohlantiradi (`DeploymentWarnings`); `dev` qiymati uni o'chiradi | bo'sh |
 | `CORS_ALLOWED_ORIGINS` | Brauzer origin'lari (vergul bilan). Bo'sh bo'lsa CORS umuman yo'q — telefon ilovasiga kerak emas | bo'sh |
-| `TIME_ZONE` | Streak va kunlik so'z qaysi kun bo'yicha almashadi | `Asia/Tashkent` |
+| `TIME_ZONE` | Streak, kunlik so'z va bir juftlikning kunlik reytingli janglari qaysi kun bo'yicha almashadi | `Asia/Tashkent` |
 | `WS_FRAMES_PER_SECOND` / `WS_FRAME_BURST` | Soketdagi freym cheklovi (bitta o'yinchiga) | `20` / `40` |
 | `AUTH_ATTEMPTS_PER_MINUTE` / `AUTH_ATTEMPT_BURST` | login, ro'yxatdan o'tish va parol tiklash endpointlariga urinishlar cheklovi (bitta manzilga): daqiqasiga / birdaniga | `10` / `20` |
 | `FORWARD_HEADERS_STRATEGY` | Mijoz manzili qayerdan olinadi — yuqoridagi cheklov shu manzil bo'yicha. `native` ni **faqat** server oldida reverse proxy turganda qiling — pastga qarang | `none` |
@@ -63,6 +63,7 @@ bo'lsa Testcontainers, bo'lmasa ichki (embedded) server. Pastdagi
 | `DEV_LOGIN_ENABLED` | `/api/auth/dev` ni yoqadi — **prodda hech qachon**: `prod` profilida `true` bo'lsa server ko'tarilmaydi (`DevLoginGuard`) | `false` |
 | `ADMIN_BOOTSTRAP_USER_ID` | Startda shu `users.id` ga admin roli beriladi — birinchi adminni yaratishning yagona yo'li. Bo'sh bo'lsa hech kimga berilmaydi | bo'sh |
 | `ASSETLINKS_SHA256` | Android release sertifikati(lari)ning SHA-256 barmoq izlari, vergul bilan (`AA:BB:…`, `keytool` chiqargan shaklda). `/.well-known/assetlinks.json` shulardan yig'iladi — pastdagi [Turnirlar](#turnirlar)ga qarang. Bo'sh bo'lsa fayl bo'sh ro'yxat `[]` | bo'sh |
+| `APP_STORE_URL` | Ilovaning do'kondagi sahifasi (`https://…`). `/t/{id}` sahifasidagi «Uni o'rnating» havolasi shunga olib boradi. Bo'sh bo'lsa havola o'rnida ilova hali do'konda yo'qligi yoziladi | bo'sh |
 | `LEGAL_CONTACT_EMAIL` | `/privacy` va `/terms` sahifalaridagi aloqa manzili — o'yinchilar ma'lumotlari va akkaunt o'chirish haqida shu yerga yozadi | `support@example.uz` (o'rinbosar) |
 | `LEGAL_OPERATOR_NAME` | O'sha sahifalarda xizmatni boshqaruvchi sifatida ko'rsatiladigan nom (MChJ yoki YaTT) | `Word Battle` (o'rinbosar) |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | Ro'yxatdan o'tish emailini tasdiqlash va parolni tiklash kodlarini yuboradigan SMTP. `prod` profilida host/from, port va yoqilgan auth uchun login/parol majburiy; yo'q bo'lsa server ishga tushmaydi. Qiymatlarni repoga emas, deploy secret'lariga kiriting | host/login/parol/from bo'sh; port `587` |
@@ -103,7 +104,15 @@ LAN'dagi telefon bilan development qilishda `backend/.env` ichida
 
 O'yin qoidalari `application.yml` dagi `wordbattle.duel` va
 `wordbattle.matchmaking` bo'limlarida: navbat 15 s, so'z kamida 3 harf,
-9 ta so'z — g'alaba, chaqiruv 12 s da so'nadi.
+9 ta so'z — g'alaba, chaqiruv 12 s da so'nadi. Shu yerda yana:
+
+- `wordbattle.tournament.match-deadline` (`PT24H`) va
+  `wordbattle.tournament.global.match-deadline` (`PT45M`) — tayyor turnir jangi
+  o'yinchilarini qancha kutishi. Global turnirda besh bosqich bir oqshomga
+  sig'ishi va dushanba 08:00 da ochiladigan keyingisini to'sib qo'ymasligi
+  kerak;
+- `wordbattle.rating.rated-duels-per-pair-per-day` (`3`) — bir juftlikning bir
+  kunda nechta jangi reytingga ta'sir qilishi.
 
 ---
 
@@ -111,6 +120,11 @@ O'yin qoidalari `application.yml` dagi `wordbattle.duel` va
 
 1. Ro'yxatdan o'tishda ilova `/api/auth/register` ga taxallus, email va parol
    yuboradi; email kod orqali tasdiqlanmaguncha tiklash uchun ishlatilmaydi.
+   Yangi akkaunt — shu yo'lda ham, Google bilan birinchi kirishda ham — faqat
+   `acceptedTerms: true` bilan ochiladi: foydalanish shartlari va maxfiylik
+   siyosatiga rozilik. Usiz hech narsa yaratilmaydi, javob `400 terms_required`.
+   Vaqti `users.terms_accepted_at` da qoladi; V20 dan oldingi akkauntlarda u
+   bo'sh va ular avvalgidek kiraveradi.
    Keyin tasdiqlash yoki yangilash Profil bo'limidan qilinadi. Kirishda ilova
    `/api/auth/login` ga taxallus/parol yuboradi. Google yo'lida ilova Google
    Sign-In'dan `idToken` olib `/api/auth/google` ga yuboradi.
@@ -163,8 +177,8 @@ Barchasi `/api` ostida. `*` — token talab qilinmaydi.
 ### Auth
 | Method | Path | Izoh |
 |---|---|---|
-| POST\* | `/auth/google` | `{idToken}` → `{token, user, needsNickname}` |
-| POST\* | `/auth/register` | `{nickname, email, password}` — akkaunt yaratadi, email kodi yuborilsa `recoveryEmailSent: true` qaytaradi |
+| POST\* | `/auth/google` | `{idToken, acceptedTerms}` → `{token, user, needsNickname}`. `acceptedTerms` faqat akkaunt yangi bo'lsa kerak: usiz `400 terms_required`, o'sha `idToken` ni rozilik bilan qayta yuborsa bo'ladi |
+| POST\* | `/auth/register` | `{nickname, email, password, acceptedTerms}` — akkaunt yaratadi, email kodi yuborilsa `recoveryEmailSent: true` qaytaradi; roziliksiz `400 terms_required` |
 | POST\* | `/auth/login` | `{nickname, password}` — parol bilan token oladi |
 | POST | `/auth/recovery-email/request` | `{email}` — joriy foydalanuvchiga email tasdiqlash kodi; bearer token kerak |
 | POST | `/auth/recovery-email/verify` | `{code}` — pending emailni tasdiqlaydi; bearer token kerak |
@@ -179,7 +193,7 @@ Barchasi `/api` ostida. `*` — token talab qilinmaydi.
 |---|---|---|
 | GET | `/users/me` | joriy profil (qisqa shakl) |
 | GET | `/users/nickname/check?value=` | `{available, reason, suggestions[]}` — onboarding maydoni uchun |
-| PUT | `/users/me/nickname` | `{nickname}` → band bo'lsa `409 nickname_taken` |
+| PUT | `/users/me/nickname` | `{nickname}` → band bo'lsa `409 nickname_taken`, qoidaga to'g'ri kelmasa yoki odobsiz bo'lsa `400 nickname_invalid`, administrator almashtirgan bo'lsa 30 kun davomida `403 nickname_locked` |
 | PUT | `/users/me/city` | `{city}` |
 | GET | `/users/me/profile` | statistika, 30 kunlik reyting grafigi, 8 ta nishon |
 | GET | `/users/{id}/profile` | boshqa o'yinchi profili |
@@ -239,12 +253,27 @@ qilish uchun, qatnashchi bo'lish shart emas.
 | GET | `/tournaments/mine` | javobsiz takliflar va boshlashga tayyor janglar — jonli soket kadrining REST zaxira nusxasi |
 | POST | `/tournaments/{id}/accept` · `/decline` | faqat shu taklifning egasi uchun. Hamma joy band bo'lsa qabul qilish `409 tournament_full`, turnir boshlangan bo'lsa `400 tournament_not_open` qaytaradi |
 | POST | `/tournaments/{id}/cancel` | faqat tashkilotchi uchun — o'zi tashkil qilgan turnirni bekor qiladi |
+| POST | `/tournaments/{id}/remove` | `{userId}` — faqat tashkilotchi uchun va faqat boshlanishidan oldin: taklif qilingan yoki qabul qilgan o'yinchining joyini bo'shatadi (2v2 da butun jamoaniki, `userId` ikkalasidan biri). Joyga yana istalgan o'yinchini, o'shaning o'zini ham, taklif qilsa bo'ladi. Ro'yxatda yo'q bo'lsa `404 participant_not_found`, boshlangan bo'lsa `400 tournament_not_open` |
 
 Jang o'ynalayotganda server to'xtasa, uning natijasi yo'q: jang faqat xotirada
 edi. Keyingi startda bunday janglar yana "tayyor" holatiga qaytadi va ikkala
 tomonga qayta taklif qilinadi (`InterruptedMatchRecovery`) — boshidan
-o'ynaladi. Bu serverning **bitta nusxasiga** mo'ljallangan: ikkitasi bitta
+o'ynaladi, yangi muddat bilan. Bu serverning **bitta nusxasiga** mo'ljallangan: ikkitasi bitta
 bazada yonma-yon ishlasa, yangisi eskisining jonli jangini ham qaytarib yuborardi.
+
+**Kelmagan o'yinchi.** Jang faqat hamma (2 yoki 4 kishi) onlayn va bo'sh bo'lsa
+boshlanadi. Aks holda "Boshlash"ni bosgan o'yinchiga kim yo'qligi va jang
+qachongacha kutishi aytiladi (`opponent_offline`), kelgani esa jang qatoriga
+yoziladi. Har bir jangning muddati bor (`ready_deadline`: 24 soat, Global
+turnirda 45 daqiqa). U o'tgach `TournamentSweep` (har 30 soniyada, startdan 15
+soniya keyin ham) jangni o'yinsiz hal qiladi: ko'proq a'zosi kelgan tomon keyingi
+bosqichga chiqadi; teng bo'lsa — reytingi yuqorisi (2v2 da yig'indisi), so'ng
+seed'i oldingisi. Reyting, statistika, streak va tarix o'zgarmaydi, jang
+`walkover` deb belgilanadi. Kimdir shu paytda boshqa jangda bo'lsa — tugashi
+kutiladi. Akkaunti o'chirilgan yoki bloklangan o'yinchi kutilmaydi: ochiq
+turnirda joyi bo'shaydi, boshlanganida raqibi darhol o'tadi. Ikkala tomon ham
+yo'q bo'lsa ham bracket oxirigacha boradi — finalda hech kim qolmasa, turnir
+g'olibsiz tugaydi.
 
 Har bir turnir tashqariga `https://<WB_LINK_HOST>/t/<id>` ko'rinishidagi
 havola sifatida ulashilishi mumkin (native share sheet, `organize_tournament_manage_screen.dart`
@@ -264,6 +293,14 @@ bo'sh bo'lsa fayl bo'sh ro'yxat qaytaradi va Android havolani brauzerda ochadi.
 iOS'da esa hozircha Universal Links yo'q (Apple Developer akkaunti yo'q),
 shuning uchun havola oddiy brauzerda ochiladi.
 
+Havola brauzerda ochilsa, `GET /t/{id}` (`TournamentLinkController`) oddiy sahifa
+beradi: bu Word Battle turniri, uni ilovada oching yoki ilovani o'rnating.
+Turnir nomi faqat ochiq (`PUBLIC`) turnirda ko'rinadi; yopiq, Global va
+umuman yo'q turnirning sahifasi bir xil, qatnashchilar esa hech qachon
+ko'rsatilmaydi. "Ilovada ochish" tugmasi faqat Android'da chiqadi va so'rov
+kelgan domenni ishlatadi, shuning uchun reverse proxy asl domenni uzatishi kerak
+(nginx'da `proxy_set_header Host $host;`).
+
 ### Admin panel
 
 Hammasi `/admin` ostida va faqat `users.is_admin = true` bo'lgan akkaunt uchun.
@@ -276,7 +313,7 @@ faqat `ADMIN_BOOTSTRAP_USER_ID` orqali paydo bo'ladi (yuqoridagi jadval).
 | GET | `/admin/users/{id}` | profil, statistika, ban holati |
 | POST | `/admin/users/{id}/ban` | `{reason}` (ixtiyoriy) — jangdan va soketdan chiqaradi, barcha tokenlarini o'ldiradi |
 | POST | `/admin/users/{id}/unban` | |
-| PUT | `/admin/users/{id}/nickname` | `{nickname}` — onboarding bilan bir xil qoidalar |
+| PUT | `/admin/users/{id}/nickname` | `{nickname}` — onboarding bilan bir xil qoidalar. O'yinchi uni 30 kun almashtira olmaydi (`users.nickname_locked_until`) |
 | GET | `/admin/matches?page=&size=` | barcha janglar (hech kimga bog'lanmagan) |
 | GET | `/admin/metrics` | foydalanuvchilar, banlanganlar, bugungi janglar, bot/inson |
 | GET | `/admin/audit-log?page=&size=` | har bir o'zgarish — kim, kimga, qachon |
@@ -287,6 +324,7 @@ faqat `ADMIN_BOOTSTRAP_USER_ID` orqali paydo bo'ladi (yuqoridagi jadval).
 | GET | `/admin/tournaments/{id}` | qatnashchilar ro'yxati + (boshlangan bo'lsa) bracket |
 | POST | `/admin/tournaments/{id}/invite` | `{userId}` — `/users/search` orqali topilgan o'yinchini taklif qiladi |
 | POST | `/admin/tournaments/{id}/start` | qabul qilganlar soni `size` ga teng bo'lgandagina ishlaydi; reyting bo'yicha seed qiladi va 1-bosqichni boshlaydi |
+| POST | `/admin/tournaments/{id}/remove` | `{userId}` — `/tournaments/{id}/remove` ning o'zi, istalgan turnirda; auditga `tournament_remove` yoziladi. Global turnirda bo'shagan joyga reyting bo'yicha keyingi o'yinchi taklif qilinadi |
 | POST | `/admin/tournaments/{id}/cancel` | istalgan turnirni bekor qiladi (tugagan yoki allaqachon bekor qilinganidan tashqari) |
 
 Har bir o'zgartirish `admin_audit_log` ga o'zgarishning **o'zi bilan bitta
@@ -301,6 +339,7 @@ Xatolar bir xil shaklda: `{"code": "...", "message": "...", "timestamp": "..."}`
 |---|---|---|
 | GET | `/privacy` | Maxfiylik siyosati — o'zbekcha HTML sahifa, pastida inglizcha qisqacha mazmuni. Aloqa manzili va operator nomi `LEGAL_CONTACT_EMAIL` / `LEGAL_OPERATOR_NAME` dan qo'yiladi (HTML-escape qilingan) |
 | GET | `/terms` | Foydalanish shartlari — xuddi shunday |
+| GET | `/t/{id}` | ulashilgan turnir havolasi ilovasiz ochilganda ko'rinadigan sahifa — [Turnirlar](#turnirlar)ga qarang. Har doim `200`; hech qanday skript yo'q va sahifa uni taqiqlaydi (`Content-Security-Policy`) |
 | GET | `/.well-known/assetlinks.json` | Android App Links bayonoti, `ASSETLINKS_SHA256` dan; bo'sh bo'lsa `[]` |
 
 Ikkala sahifa matni `src/main/resources/legal/` da. Bu **shablon** — ilova
@@ -325,19 +364,19 @@ Ulanish: `ws://host/ws?token=<jwt>`. Har bir kadr —
 | `duel.submit` | `{word}` | so'z yuboradi |
 | `duel.forfeit` | — | jangdan chiqadi (mag'lubiyat) |
 | `duel.power_up` | `{type}` | kuchaytirgichni sarflaydi: `add_time` (+10 s), `skip_letter`, `hint`, `pressure`. Faqat bot bilan mashqda va faqat o'z navbatida; har biri jangda bir marta. Rad javoblari: `not_a_bot_duel`, `not_your_turn`, `power_up_spent`, `unknown_power_up` |
-| `duel.chat` | `{text}` | raqibga matn yuboradi (jang davomida, saqlanmaydi; o'rtada blok bo'lsa jim tashlab yuboriladi) |
+| `duel.chat` | `{text}` | raqibga matn yuboradi (jang davomida, saqlanmaydi; o'rtada blok bo'lsa jim tashlab yuboriladi; odobsiz so'z bo'lsa hech kimga bormaydi — `message_offensive` xatosi) |
 | `duel.reaction` | `{emoji}` | tayyor emoji ro'yxatidan biri: 🔥😂👏😮🤝😢 |
 | `invite.send` | `{userId}` | do'stni jangga chaqiradi (o'rtada blok bo'lsa — `blocked` xatosi; `team_invite.send` ham xuddi shunday) |
 | `invite.accept` / `invite.decline` | `{inviteId}` | chaqiruvga javob |
 | `tournament.accept` / `tournament.decline` | `{tournamentId}` | turnir taklifiga javob |
-| `tournament.match_start` | `{tournamentMatchId}` | tayyor turnir jangini boshlaydi — ikkala tomondan biri bossa yetarli |
+| `tournament.match_start` | `{tournamentMatchId}` | tayyor turnir jangini boshlaydi — ikkala tomondan biri bossa yetarli, lekin hamma onlayn va bo'sh bo'lishi kerak: aks holda `opponent_offline` yoki `duel_unavailable` xatosi, bosgan o'yinchining kelgani esa yoziladi |
 | `team_invite.send` | `{userId}` | do'stni jamoa tuzishga chaqiradi (2v2) |
 | `team_invite.accept` / `team_invite.decline` | `{inviteId}` | jamoa taklifiga javob |
 | `team.cancel` | — | tuzilgan (hali navbatga qo'yilmagan yoki qo'yilgan) jamoani tarqatadi |
 | `team.queue.join` / `team.queue.leave` | — | jamoa nomidan raqib jamoa qidirishni boshlaydi/bekor qiladi — ikkala a'zodan biri yuborsa kifoya |
 | `team_duel.submit` | `{word}` | 2v2 jangida so'z yuboradi |
 | `team_duel.forfeit` | — | 2v2 jangdan chiqadi (jamoasi mag'lub bo'ladi) |
-| `team_duel.chat` | `{text}` | qolgan uch ishtirokchiga matn yuboradi (jang davomida, saqlanmaydi) |
+| `team_duel.chat` | `{text}` | qolgan uch ishtirokchiga matn yuboradi (jang davomida, saqlanmaydi; odobsiz so'z — `duel.chat` dagidek) |
 | `team_duel.reaction` | `{emoji}` | `duel.reaction` bilan bir xil emoji ro'yxati, qolgan uch ishtirokchiga |
 | `ping` | — | `pong` qaytadi |
 
@@ -345,7 +384,8 @@ Ulanish: `ws://host/ws?token=<jwt>`. Har bir kadr —
 
 | type | Muhim maydonlar |
 |---|---|
-| `hello` | `user`, `rules{turnSeconds,minWordLength,wordsToWin,inviteTimeoutSeconds}`, `onlineCount`, `pendingFriendRequests` |
+| `hello` | `user`, `rules{turnSeconds,minWordLength,wordsToWin,inviteTimeoutSeconds,ratedDuelsPerPairPerDay}`, `onlineCount`, `pendingFriendRequests`, `state{duelId,teamDuelId,team,queue,missedResult}` — har doim birinchi kadr, pastga qarang |
+| `session.replaced` | `message` — hisob boshqa qurilmada ochildi; shundan keyin server bu soketni `4001` kodi bilan yopadi |
 | `queue.joined` / `queue.left` | — |
 | `match.found` | `duelId, opponent, rated, theme?, yourTurn, seedWord, needLetter, substitutedFrom?, turnSeconds, chain[]` |
 | `duel.update` | `opponent, rated, theme?, chain[{word,mine,spentMs}], yourTurn, needLetter, substitutedFrom?, substitutionReason?, timeLeftMs, yourWords, opponentWords, opponentThinking` |
@@ -357,17 +397,19 @@ Ulanish: `ws://host/ws?token=<jwt>`. Har bir kadr —
 | `invite.sent` / `invite.incoming` / `invite.declined` / `invite.expired` | `inviteId`, `from`/`to`, `expiresInSeconds` |
 | `duel.aborted` | `duelId, message` — server o'chmoqda, jang hech kimning foydasiga tugamadi |
 | `tournament.invite` | `tournamentId, name, size, participantStatus` — ulanganda va qayta ulanganda, javobsiz taklif bo'lsa |
-| `tournament.match_ready` | `tournamentMatchId, tournamentId, tournamentName, round, totalRounds, opponent` — ikkala joy ham to'lganda |
+| `tournament.match_ready` | `tournamentMatchId, tournamentId, tournamentName, round, totalRounds, opponent, deadline` — ikkala joy ham to'lganda |
+| `tournament.match_walkover` | `match, winnerUserId?, advanced, reason(no_show/rating/unavailable), message` — jang o'yinsiz hal bo'ldi; o'sha paytda oflayn bo'lgan o'yinchiga keyingi ulanishida |
+| `tournament.removed` | `tournamentId, name, message` — hali boshlanmagan turnirdagi joy endi bu o'yinchiniki emas |
 | `tournament.bracket_update` | `tournamentId` — bracket o'zgardi, ochiq bo'lsa mijoz `GET /tournaments/{id}` bilan qayta yuklaydi |
-| `tournament.cancelled` | `tournamentId, name` — turnir bekor qilindi (tashkilotchi yoki admin tomonidan) |
+| `tournament.cancelled` | `tournamentId, name` — turnir bekor qilindi (tashkilotchi yoki admin tomonidan); barcha taklif qilinganlarga va, o'zi o'ynamasa ham, tashkilotchiga — har biriga bir marta |
 | `team_invite.sent` / `team_invite.incoming` / `team_invite.declined` / `team_invite.expired` | `inviteId`, `from`/`to`, `expiresInSeconds` |
 | `team.formed` | `teamId, partner` — ikkala a'zoga ham, taklif qabul qilinganda |
 | `team.disbanded` | `teamId, reason` (`cancelled`/`disconnected`/`stale`) — jamoa tarqatilganda, boshqa a'zoga |
 | `team.queue.joined` / `team.queue.left` | `since` / — |
 | `team_duel.match_found` | `duelId, partner, opponentOne, opponentTwo, rated, yourTurn, turnPlayerId, seedWord, needLetter, substitutedFrom?, turnSeconds, chain[]` |
-| `team_duel.update` | `chain[{word,playerId,mine,ally,spentMs}], yourTurn, turnPlayerId, needLetter, substitutedFrom?, timeLeftMs, yourWords, partnerWords, opponentOneWords, opponentTwoWords` |
+| `team_duel.update` | `rated, chain[{word,playerId,mine,ally,spentMs}], yourTurn, turnPlayerId, needLetter, substitutedFrom?, timeLeftMs, yourWords, partnerWords, opponentOneWords, opponentTwoWords` |
 | `team_duel.rejected` | `code, message` — `duel.rejected` bilan bir xil kodlar |
-| `team_duel.finished` | `result(win/lose), reason, delta, ratingBefore, ratingAfter, chainLength, yourWords, averageMs, newWords, streakDays, stuckLetter, hints[], partner, opponentOne, opponentTwo` |
+| `team_duel.finished` | `result(win/lose), reason, rated, delta, ratingBefore, ratingAfter, chainLength, yourWords, averageMs, newWords, streakDays, stuckLetter, hints[], partner, opponentOne, opponentTwo` |
 | `team_duel.chat` | `playerId, text` — to'rttadan qaysi biri yozgani `playerId` bilan aytiladi |
 | `team_duel.reaction` | `playerId, emoji` — kim reaksiya qilgani `playerId` bilan aytiladi |
 | `team_duel.aborted` | `duelId, message` — server o'chmoqda |
@@ -376,6 +418,20 @@ Ulanish: `ws://host/ws?token=<jwt>`. Har bir kadr —
 `duel.rejected` kodlari: `letters_only`, `too_long`, `too_short`,
 `wrong_letter`, `already_used`, `not_a_word`, `off_theme` (faqat mavzuli
 janglarda — so'z lug'atda bor, lekin mavzuga kirmaydi), `not_your_turn`.
+
+**Ulangandan keyingi tartib.** `hello` doim birinchi. Undagi `state` server nimani
+bilishini to'liq aytadi, bo'sh maydonlar ham `null` bo'lib keladi: ilova ekranida
+qolib ketgan jang yoki jamoa shu bilan solishtiriladi (server qayta ishga
+tushgandan keyin ular yo'q bo'ladi). So'ng, faqat bori: `tournament.invite`,
+`tournament.match_walkover`, `tournament.match_ready`, 1v1 jangning holati
+(`duel.update`) yoki o'tkazib yuborilgan natijasi (`duel.finished`), 2v2 niki
+(`team_duel.update` yoki `team_duel.finished`). `missedResult: true` — jang
+tugagan, natijasi hali yo'lda.
+
+**Bir hisob, ikki qurilma.** Oxirgi ulangani qoladi. Oldingisi `session.replaced`
+kadrini oladi va `4001` kodi bilan yopiladi — bu kodda qayta ulanish kerak emas,
+aks holda ikki telefon bir-birini cheksiz uzib turardi. Shu ondan boshlab eski
+soketdan kelgan kadrlar o'qilmaydi.
 
 Uzilish = mag'lubiyat: soket yopilsa server jangni raqib foydasiga tugatadi
 (aks holda simni sug'urish bepul qochish yo'li bo'lardi). Qayta ulanganda
@@ -401,8 +457,9 @@ jangda bo'ladi, qaysi rejimda bo'lmasin (`LiveDuels`).
 
 Reyting: har bir o'yinchi alohida, Glicko-2 orqali, lekin **haqiqiy shaxs
 emas, balki qarama-qarshi jamoaning ikkala a'zosining reytingi/og'ish
-o'rtachasidan tuzilgan "virtual raqib"ga qarshi** hisoblanadi. 2v2 janglari
-hozircha har doim reytingli — botga tushish yoki reytingsiz rejim yo'q.
+o'rtachasidan tuzilgan "virtual raqib"ga qarshi** hisoblanadi. 2v2 da botga
+tushish yo'q; reytingsiz jang faqat bitta holatda bo'ladi — xuddi shu ikki jamoa
+bir kunda uchtadan ko'p o'ynasa ([pastda](#qanday-ishlaydi)).
 Jamoa tuzish va navbat xotirada saqlanadi (1v1dagi kabi); faqat yakuniy
 natija (`team_matches`, `team_match_words`) bazaga yoziladi.
 
@@ -471,6 +528,24 @@ narsa bazaga yozilmaydi — zaryad jang bilan tug'iladi va jang bilan ketadi.
 **Reyting.** Glicko-2 (rating / deviation / volatility), har jang — bitta
 davr. Yangi o'yinchi tez, tajribalisi sekin harakatlanadi.
 
+**Bir juftlikka kuniga uchta reytingli jang.** Kelishib yutqazib reyting
+ko'tarishning oldini oladi (`RatedDuels`). To'rtinchisidan boshlab janglar oddiy
+o'ynaladi: statistika, streak, so'zlar va tarix yoziladi, faqat reyting
+o'zgarmaydi (`rated: false`). Kun — `TIME_ZONE` bo'yicha, jang **boshlangan**
+paytdagi kun. Qanday topishgani farqsiz: navbat, chaqiruv, turnir. 2v2 da xuddi
+shu ikki jamoa sanaladi. Qaror jang boshida olinadi va `match.found` /
+`team_duel.match_found` da aytiladi, shuning uchun bir vaqtda tugagan janglar ham
+chegaradan oshira olmaydi.
+
+**Odobsiz so'zlar filtri.** Taxallus, turnir nomi va jang chati
+`moderation/offensive.txt` bo'yicha tekshiriladi (`OffensiveLanguage`): o'zbek
+(lotin va kirill), rus (translit ham) va ingliz tillarida, oddiy hiylalar bilan
+birga — harf o'rniga raqam, cho'zilgan harflar, orasiga qo'yilgan belgilar. Bu
+ro'yxat bot pulini tozalaydigan `words/bot-excluded-en.txt` dan alohida: u ataylab
+keng, bunda esa oddiy so'z va ismni noto'g'ri rad etish o'tkazib yuborishdan
+yomonroq (`OffensiveLanguageTest`). Ro'yxatni to'ldirish qoidasi faylning o'zida.
+Rad etilgan matn logga yozilmaydi. Jangda o'ynaladigan so'zlar tekshirilmaydi.
+
 **"Yangi so'z" hisobi.** `user_words` jadvali har bir o'yinchi o'ynagan
 so'zlarni eslab qoladi, shuning uchun g'alaba ekranidagi son haqiqiy.
 
@@ -495,6 +570,10 @@ Flyway migratsiyalari `src/main/resources/db/migration`:
 - `user_blocks`, `user_reports` — bloklash va shikoyatlar (V17). Akkaunt
   o'chirilganda uning bloklari (ikkala yo'nalishda) o'chadi, shikoyatlar esa
   moderatsiya yozuvi sifatida anonim qobiqqa bog'langan holda qoladi.
+- V20 faqat ustun (va bitta qisman indeks) qo'shadi: `tournament_matches` ga muddat, kim kelgani va
+  `walkover`; `matches` va `team_matches` ga `rated` va `duel_id`; `users` ga
+  `terms_accepted_at` va `nickname_locked_until`. O'sha paytda kutib turgan
+  turnir janglari migratsiyadan boshlab 24 soat oladi.
 
 Taxalluslar registrga bog'liq bo'lmagan holda unikal: `lower(nickname)`
 ustidagi unikal indeks. Ikki o'yinchi bir vaqtda bir nomni so'rasa, biri
@@ -513,6 +592,7 @@ ustidagi unikal indeks. Ikki o'yinchi bir vaqtda bir nomni so'rasa, biri
    har kimga parolsiz akkaunt va token beradi.
    `LEGAL_CONTACT_EMAIL` va `LEGAL_OPERATOR_NAME` ni ham haqiqiy qiymatlarga
    almashtiring; production server namunaviy qiymatlar bilan ishga tushmaydi.
+   Ilova do'konga chiqqach `APP_STORE_URL` ni ham kiriting.
    Email tasdiqlash va parol tiklash ishlashi uchun `MAIL_HOST`, `MAIL_FROM` ni,
    autentifikatsiya yoqilgan bo'lsa `MAIL_USERNAME` va `MAIL_PASSWORD` ni deploy
    secret'larida sozlang; aks holda `prod` server ishga tushmaydi.
@@ -520,7 +600,8 @@ ustidagi unikal indeks. Ikki o'yinchi bir vaqtda bir nomni so'rasa, biri
    build'da cleartext HTTP'ni umuman rad etadi. Proxy ortida
    `FORWARD_HEADERS_STRATEGY=native` qiling va API portini faqat proxy'ga
    oching — [Konfiguratsiya](#konfiguratsiya) dagi "Reverse proxy ortida"ga
-   qarang.
+   qarang. Proxy asl `Host` ni ham uzatsin: `/t/{id}` sahifasidagi tugma
+   shundan yig'iladi.
 4. Postgres uchun zaxira nusxa (backup) sozlang.
 5. `/actuator/health/readiness` va `/liveness` ni monitoringga ulang.
 
@@ -560,7 +641,7 @@ birinchi marta prodda ishga tushadi va yiqilsa server umuman ko'tarilmaydi.
 Shu bo'shliqni ikkita test yopadi. Ikkalasi bitta haqiqiy PostgreSQL 16 ni
 bo'lishadi (`MigrationDatabase`):
 
-- `MigrationChainTest` — bo'sh sxemada V1→V16 zanjiri to'liq bajarilishi
+- `MigrationChainTest` — bo'sh sxemada V1→V20 zanjiri to'liq bajarilishi
   (`baseline-on-migrate: true` V1 ni tashlab ketmasligi ham shu yerda),
   qisman indekslar predikati bilan saqlanishi, qayta `migrate` bo'sh amal
   bo'lishi. Ikkinchi test — **mavjud bazani yangilash**: V2 da ma'lumot

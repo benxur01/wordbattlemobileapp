@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -122,6 +123,11 @@ public class MatchmakingService {
 
     public boolean isQueued(long userId) {
         return queue.containsKey(userId);
+    }
+
+    /** Since when this player has been searching, if they are. */
+    public Optional<Instant> queuedSince(long userId) {
+        return Optional.ofNullable(queue.get(userId)).map(Waiting::since);
     }
 
     public int queueSize() {

@@ -1,5 +1,6 @@
 package uz.wordbattle.tournament;
 
+import java.time.Instant;
 import java.util.List;
 import uz.wordbattle.user.UserDto;
 
@@ -35,7 +36,13 @@ public record TournamentDetailDto(
 
     public record RoundView(int round, List<MatchView> matches) {}
 
-    /** {@code playerOne}/{@code playerTwo} are null until an earlier round decides them. */
+    /**
+     * {@code playerOne}/{@code playerTwo} are null until an earlier round
+     * decides them. {@code deadline} is set only while the match is {@code
+     * "ready"} — until when it waits to be played — and {@code walkover} is true
+     * for one that was decided without a duel. A {@code "done"} match with no
+     * {@code winnerUserId} is a final that nobody was left to win.
+     */
     public record MatchView(
             int slot,
             Long id,
@@ -44,5 +51,7 @@ public record TournamentDetailDto(
             Long winnerUserId,
             String status,
             UserDto playerOnePartner,
-            UserDto playerTwoPartner) {}
+            UserDto playerTwoPartner,
+            Instant deadline,
+            boolean walkover) {}
 }

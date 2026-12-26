@@ -2,7 +2,9 @@ package uz.wordbattle.ws;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,9 +20,11 @@ import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.friend.FriendService;
 import uz.wordbattle.friend.PresenceService;
 import uz.wordbattle.match.DuelService;
+import uz.wordbattle.match.DuelSession;
 import uz.wordbattle.match.InviteService;
 import uz.wordbattle.match.MatchmakingService;
 import uz.wordbattle.match.TeamDuelService;
+import uz.wordbattle.match.TeamDuelSession;
 import uz.wordbattle.match.TeamInviteService;
 import uz.wordbattle.match.TeamMatchmakingService;
 import uz.wordbattle.match.TeamService;
@@ -36,6 +40,9 @@ import uz.wordbattle.user.UserService;
 public class GameSocketHandler extends TextWebSocketHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GameSocketHandler.class);
+
+    /** Where a connection keeps the time it was last heard from — see {@link #afterConnectionClosed}. */
+    private static final String HEARD_AT = "heardAt";
 
     private final ObjectMapper mapper;
     private final JwtService jwt;
@@ -98,10 +105,14 @@ public class GameSocketHandler extends TextWebSocketHandler {
     public void afterConnectionEstablished(@NonNull WebSocketSession session) throws IOException {
         Long userId = userIdOf(session);
         if (userId == null) return;
+        session.getAttributes().put(HEARD_AT, Instant.now());
 
         // Registering is also what puts them online — presence reads the live
-        // sockets rather than being told about them separately.
-        sockets.register(userId, session);
+        // sockets rather than being told about them separately. Anything they are
+        // sent from here on is kept for them, behind the hello further down: a
+        // connection always opens with that, and what it says about the player
+        // is never older than a frame they have been shown already.
+        PlayerSocket socket = sockets.registerUnopened(userId, session);
         // The token is asked about a second time, now that there is a socket to
         // close. A sign-out, a password reset or a ban that committed after the
         // handshake had read the token looked for one before the line above and
@@ -117,6 +128,9 @@ public class GameSocketHandler extends TextWebSocketHandler {
         // Back inside the grace window: the drop must not cost them the duel.
         duels.connectionRestored(userId);
         teamDuels.connectionRestored(userId);
+        // Read before this connection is written over it: what happened to them
+        // since then is what they have not been told.
+        Instant lastSeen = users.require(userId).getLastSeenAt();
         users.markSeen(userId);
         log.info("Socket connected: user={} online={}", userId, presence.onlineCount());
 
@@ -126,17 +140,19 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 "turnSeconds", props.duel().turnSeconds(),
                 "minWordLength", props.duel().minWordLength(),
                 "wordsToWin", props.duel().wordsToWin(),
-                "inviteTimeoutSeconds", props.duel().inviteTimeoutSeconds()));
+                "inviteTimeoutSeconds", props.duel().inviteTimeoutSeconds(),
+                "ratedDuelsPerPairPerDay", props.rating().ratedDuelsPerPairPerDay()));
         hello.put("onlineCount", presence.onlineCount());
         hello.put("pendingFriendRequests", friends.pendingRequestCount(userId));
-        sockets.send(userId, "hello", hello);
+        hello.put("state", liveStateOf(userId));
+        sockets.open(socket, "hello", hello);
 
         // A tournament invite or a ready match is a real row, not a 12-second
         // in-memory challenge, so it survives however long this player was
         // disconnected — but nothing pushes it to them until they have a socket
         // to push it down again. This is that push, standing in for the FCM this
         // server does not have (see the README's "Hali yo'q").
-        tournaments.sendPendingNoticesTo(userId);
+        tournaments.sendPendingNoticesTo(userId, lastSeen);
 
         // Reconnecting mid-duel: hand the player back their live state. If the
         // duel ended while they were away, hand them the result instead — the
@@ -158,10 +174,42 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 () -> teamDuels.sendMissedFinish(userId));
     }
 
+    private LiveState liveStateOf(long userId) {
+        // The duels first. One that ends while the rest is being put together
+        // has then either been seen here, or its result is found below.
+        String duelId = duels.duelOf(userId).map(DuelSession::id).orElse(null);
+        String teamDuelId = teamDuels.teamDuelOf(userId).map(TeamDuelSession::id).orElse(null);
+        boolean playing = duelId != null || teamDuelId != null;
+        return new LiveState(
+                duelId,
+                teamDuelId,
+                teams.teamOf(userId).map(team -> teamView(team, teamDuelId != null)).orElse(null),
+                // A search somebody was taken out of by a duel is over, even in
+                // the second it takes the queue to notice.
+                playing ? null : matchmaking.queuedSince(userId).map(LiveState.Queue::new).orElse(null),
+                !playing && (duels.resultFollows(userId) || teamDuels.resultFollows(userId)));
+    }
+
+    private LiveState.Team teamView(TeamService.Team team, boolean playing) {
+        Instant queuedSince = playing ? null : teamMatchmaking.queuedSince(team.id()).orElse(null);
+        return new LiveState.Team(
+                team.id(),
+                List.of(UserDto.of(users.require(team.memberOne())), UserDto.of(users.require(team.memberTwo()))),
+                playing ? LiveState.PLAYING : queuedSince != null ? LiveState.QUEUED : LiveState.FORMED,
+                queuedSince);
+    }
+
     @Override
     protected void handleTextMessage(@NonNull WebSocketSession session, @NonNull TextMessage message) {
         Long userId = userIdOf(session);
         if (userId == null) return;
+        session.getAttributes().put(HEARD_AT, Instant.now());
+
+        // A device that has been replaced is still connected for the moment it
+        // takes to be told so, and no longer speaks for the player. Leaving the
+        // board on it, for one, is a forfeit — of the duel they have just gone
+        // on with on the other device.
+        if (!sockets.isCurrent(userId, session)) return;
 
         if (!rateLimiter.allow(userId)) {
             sockets.sendError(userId, "too_many_frames", "Juda ko'p so'rov — biroz kuting");
@@ -273,7 +321,12 @@ public class GameSocketHandler extends TextWebSocketHandler {
         teamDuels.connectionLost(userId);
         teamDuels.stopSpectating(userId);
         presence.disconnected(userId);
-        users.markSeen(userId);
+        // As of when they were last heard from, which the app sees to every 25
+        // seconds. A phone that leaves the network without a word is found out
+        // about only when a write to it fails, a quarter of an hour later
+        // perhaps, and what it was sent until then has reached nobody: counted
+        // from here, it is told again — see TournamentService.sendPendingNoticesTo.
+        users.markSeen(userId, (Instant) session.getAttributes().getOrDefault(HEARD_AT, Instant.now()));
         log.info("Socket closed: user={} status={}", userId, status);
     }
 

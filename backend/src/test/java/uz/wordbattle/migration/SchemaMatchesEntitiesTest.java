@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Instant;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,7 +71,7 @@ class SchemaMatchesEntitiesTest {
         // Hibernate has already compared every entity against the migrated
         // tables by now; reaching this line is that check passing. What is left
         // is the round trip no schema comparison covers.
-        User saved = users.save(User.withGoogle("migration-check", "Aziza"));
+        User saved = users.save(User.withGoogle("migration-check", "Aziza", Instant.now()));
         assertThat(saved.getId()).isNotNull();
 
         // The second write goes out as `update ... where id = ? and version = ?`,

@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,9 +26,9 @@ import uz.wordbattle.ws.SocketRegistry;
  * "one side" of a pairing is different, not how wide either side is allowed to
  * search.
  *
- * <p>There is no bot fallback here — 2v2 duels are always rated for now, and
- * matching a team of two against a single bot has no sensible shape, so a team
- * with nobody to play simply keeps searching until another team turns up.
+ * <p>There is no bot fallback here — matching a team of two against a single bot
+ * has no sensible shape, so a team with nobody to play simply keeps searching
+ * until another team turns up.
  */
 @Service
 public class TeamMatchmakingService {
@@ -94,6 +95,11 @@ public class TeamMatchmakingService {
             sockets.send(team.memberOne(), "team.queue.left", Map.of());
             sockets.send(team.memberTwo(), "team.queue.left", Map.of());
         }
+    }
+
+    /** Since when this team has been searching, if it is. */
+    public Optional<Instant> queuedSince(long teamId) {
+        return Optional.ofNullable(queue.get(teamId)).map(Waiting::since);
     }
 
     private double averageRatingOf(TeamService.Team team) {

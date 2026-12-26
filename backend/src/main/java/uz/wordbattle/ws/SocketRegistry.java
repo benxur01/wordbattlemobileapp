@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import uz.wordbattle.friend.PresenceService;
@@ -25,6 +26,15 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
 
     private static final Logger log = LoggerFactory.getLogger(SocketRegistry.class);
 
+    /**
+     * What a device is closed with when the player has gone on to another one.
+     * From the range the protocol leaves to applications, so that no proxy and
+     * no library ever sends it by itself: an app that is told this has not lost
+     * its connection and must not dial again, or two devices would go on taking
+     * the account from each other for ever.
+     */
+    public static final CloseStatus REPLACED = new CloseStatus(4001, "replaced");
+
     private final Map<Long, PlayerSocket> sessions = new ConcurrentHashMap<>();
     private final ObjectMapper mapper;
 
@@ -33,9 +43,55 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
     }
 
     public void register(Long userId, WebSocketSession session) {
-        PlayerSocket previous = sessions.put(userId, new PlayerSocket(userId, session));
-        // Second device / reconnect: drop the stale socket.
-        if (previous != null && previous.isOpen() && !previous.wraps(session)) previous.close();
+        takeOver(userId, session, new PlayerSocket(userId, session));
+    }
+
+    /**
+     * {@link #register} for a socket that has something to say before anybody
+     * else does. The player can be reached on it from now on — they are online,
+     * and what is sent to them is kept in order — but none of it leaves before
+     * the frame {@link #open} is given.
+     */
+    PlayerSocket registerUnopened(Long userId, WebSocketSession session) {
+        PlayerSocket socket = PlayerSocket.unopened(userId, session);
+        takeOver(userId, session, socket);
+        return socket;
+    }
+
+    void open(PlayerSocket socket, String type, Object payload) throws IOException {
+        socket.open(frame(type, payload));
+    }
+
+    /**
+     * The newest socket is the one that counts, whether the old one belongs to
+     * another device or is what is left of a connection this very phone has
+     * lost. Nobody can tell the two apart from here, so both are treated alike:
+     * the old one is told and closed, and only a device that is still there will
+     * notice.
+     *
+     * <p>On a thread of its own, because a phone that has gone is exactly the
+     * kind that does not read, and the new socket is not to wait for that.
+     */
+    private void takeOver(Long userId, WebSocketSession session, PlayerSocket socket) {
+        PlayerSocket previous = sessions.put(userId, socket);
+        if (previous == null || !previous.isOpen() || previous.wraps(session)) return;
+        Thread.ofVirtual().name("socket-replaced").start(() -> {
+            try {
+                previous.retire(
+                        frame("session.replaced", Map.of("message", "Hisobingiz boshqa qurilmada ochildi")), REPLACED);
+            } catch (IOException e) {
+                previous.close();
+            }
+        });
+    }
+
+    /**
+     * Whether this is the socket the player is on, and not one that another has
+     * taken the place of or that their sessions were ended along with.
+     */
+    boolean isCurrent(Long userId, WebSocketSession session) {
+        PlayerSocket current = sessions.get(userId);
+        return current != null && current.wraps(session);
     }
 
     /**
@@ -49,7 +105,11 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
         PlayerSocket current = sessions.get(userId);
         // Removed only if it is still the entry just looked at, so a reconnect
         // that swaps it between the two lines keeps its own.
-        return current != null && current.wraps(session) && sessions.remove(userId, current);
+        if (current == null || !current.wraps(session) || !sessions.remove(userId, current)) return false;
+        // One that closed before it had been opened has nobody left to answer
+        // for what was sent to it in between.
+        current.takeNoMore();
+        return true;
     }
 
     /**
@@ -72,6 +132,7 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
         PlayerSocket socket = sessions.remove(userId);
         if (socket == null) return false;
         socket.close();
+        socket.takeNoMore();
         return true;
     }
 
@@ -117,12 +178,15 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
         PlayerSocket socket = sessions.get(userId);
         if (socket == null || !socket.isOpen()) return CompletableFuture.completedFuture(false);
         try {
-            String json = mapper.writeValueAsString(Map.of("type", type, "payload", payload));
-            return socket.send(new TextMessage(json));
+            return socket.send(frame(type, payload));
         } catch (IOException e) {
             log.debug("Frame to {} dropped: {}", userId, e.getMessage());
             return CompletableFuture.completedFuture(false);
         }
+    }
+
+    private TextMessage frame(String type, Object payload) throws IOException {
+        return new TextMessage(mapper.writeValueAsString(Map.of("type", type, "payload", payload)));
     }
 
     public void sendError(Long userId, String code, String message) {

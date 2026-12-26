@@ -2,6 +2,7 @@ package uz.wordbattle.admin;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.HashSet;
@@ -25,7 +26,8 @@ import uz.wordbattle.user.UserRepository;
  * Everything only an admin may do to a tournament: create it — {@code SOLO} or
  * {@code TEAM} — invite specific players to it (the same search-then-invite
  * shape {@code AdminUsersScreen} already uses, one player at a time or two at
- * a time into a team's seat), and start it once enough of them have accepted.
+ * a time into a team's seat), take a seat back, and start it once enough of
+ * them have accepted.
  * Closed to everyone else the same way the rest of {@code /api/admin/**} is —
  * see {@link AdminAuthFilter}.
  */
@@ -55,6 +57,9 @@ public class AdminTournamentController {
 
     /** {@code userId} is the team's primary member and {@code partnerUserId} the teammate — see {@code TournamentService#inviteTeam}. */
     public record InviteTeamRequest(Long userId, Long partnerUserId) {}
+
+    /** {@code userId} is whoever holds the seat — in a team's, either of the two. */
+    public record RemoveRequest(@NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long userId) {}
 
     public record TournamentRow(
             Long id,
@@ -143,6 +148,15 @@ public class AdminTournamentController {
     public void inviteTeam(
             @CurrentUser AuthPrincipal principal, @PathVariable("id") long id, @RequestBody InviteTeamRequest request) {
         tournaments.inviteTeam(principal.userId(), id, request.userId(), request.partnerUserId());
+    }
+
+    /** Takes a seat back before the start, in any tournament there is — see {@code TournamentService#remove}. */
+    @PostMapping("/{id}/remove")
+    public void remove(
+            @CurrentUser AuthPrincipal principal,
+            @PathVariable("id") long id,
+            @Valid @RequestBody RemoveRequest request) {
+        tournaments.remove(principal.userId(), id, request.userId());
     }
 
     @PostMapping("/{id}/start")

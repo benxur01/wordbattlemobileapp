@@ -1,14 +1,18 @@
 package uz.wordbattle.user;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -25,11 +29,21 @@ class PasswordRegistrationTest {
     @Autowired
     private MockMvc mvc;
 
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private ResultActions register(String nickname, String password) throws Exception {
+        return register(nickname, password, ",\"acceptedTerms\":true");
+    }
+
+    private ResultActions register(String nickname, String password, String terms) throws Exception {
         return mvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"nickname\":\"" + nickname + "\",\"email\":\"" + nickname
-                        + "@example.test\",\"password\":\"" + password + "\"}"));
+                        + "@example.test\",\"password\":\"" + password + "\"" + terms + "}"));
     }
 
     /**
@@ -78,5 +92,40 @@ class PasswordRegistrationTest {
                         .content("{\"nickname\":\"parol_d\",\"password\":\"jasur07\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.nickname").value("parol_d"));
+    }
+
+    /** Said, and not assumed: an app that never asked sends nothing, and that is not a yes. */
+    @Test
+    void opensNoAccountUntilTheTermsAreAccepted() throws Exception {
+        for (String unsaid : List.of("", ",\"acceptedTerms\":false", ",\"acceptedTerms\":null")) {
+            register("rozilik_a", "jasur07", unsaid)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("terms_required"))
+                    .andExpect(jsonPath("$.message")
+                            .value("Akkaunt ochish uchun foydalanish shartlari va maxfiylik siyosatiga"
+                                    + " rozilik bering"));
+        }
+        assertThat(users.findByNicknameIgnoreCase("rozilik_a")).isEmpty();
+
+        // Nothing was used up by asking: the name and the address are still theirs.
+        Instant before = Instant.now();
+        register("rozilik_a", "jasur07").andExpect(status().isOk());
+        assertThat(users.findByNicknameIgnoreCase("rozilik_a").orElseThrow().getTermsAcceptedAt())
+                .isBetween(before.minusSeconds(1), Instant.now().plusSeconds(1));
+    }
+
+    /** Accounts from before the question have no date, sign in as they always did, and are not given one by it. */
+    @Test
+    void anAccountFromBeforeTheQuestionSignsInAsEver() throws Exception {
+        register("rozilik_b", "jasur07").andExpect(status().isOk());
+        long id = users.findByNicknameIgnoreCase("rozilik_b").orElseThrow().getId();
+        jdbc.update("update users set terms_accepted_at = null where id = ?", id);
+
+        mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nickname\":\"rozilik_b\",\"password\":\"jasur07\"}"))
+                .andExpect(status().isOk());
+
+        assertThat(users.findById(id).orElseThrow().getTermsAcceptedAt()).isNull();
     }
 }

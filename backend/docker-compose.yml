@@ -59,6 +59,8 @@ services:
       # The Android release certificate's SHA-256 fingerprints, comma-separated,
       # served at /.well-known/assetlinks.json. Empty serves an empty list.
       ASSETLINKS_SHA256: ${ASSETLINKS_SHA256:-}
+      # The app's page in a store, linked from /t/<id>. Empty: it has none yet.
+      APP_STORE_URL: ${APP_STORE_URL:-}
       # Named on /privacy and /terms. The defaults are placeholders.
       LEGAL_CONTACT_EMAIL: ${LEGAL_CONTACT_EMAIL:-support@example.uz}
       LEGAL_OPERATOR_NAME: ${LEGAL_OPERATOR_NAME:-Word Battle}

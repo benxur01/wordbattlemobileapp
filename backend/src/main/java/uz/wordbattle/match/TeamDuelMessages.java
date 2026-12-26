@@ -27,7 +27,7 @@ public final class TeamDuelMessages {
             UserDto partner,
             UserDto opponentOne,
             UserDto opponentTwo,
-            /** Always {@code true} for now — see the class note on rating below. */
+            /** False once these two teams have had their rated duels for the day — see {@link RatedDuels}. */
             boolean rated,
             boolean yourTurn,
             long turnPlayerId,
@@ -42,6 +42,8 @@ public final class TeamDuelMessages {
             UserDto partner,
             UserDto opponentOne,
             UserDto opponentTwo,
+            /** Repeated for whoever never saw {@link TeamMatchFound}, as {@link DuelMessages.DuelState} repeats it. */
+            boolean rated,
             List<TeamChainEntry> chain,
             boolean yourTurn,
             long turnPlayerId,
@@ -91,6 +93,7 @@ public final class TeamDuelMessages {
             String duelId,
             String result,
             String reason,
+            boolean rated,
             int delta,
             int ratingBefore,
             int ratingAfter,

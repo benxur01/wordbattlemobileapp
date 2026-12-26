@@ -1,5 +1,7 @@
 package uz.wordbattle.tournament;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
 import uz.wordbattle.auth.AuthPrincipal;
@@ -87,6 +89,9 @@ public class TournamentController {
     /** {@code userId} is the team's primary member and {@code partnerUserId} the teammate — see {@code TournamentService#inviteTeamByUser}. */
     public record InviteTeamRequest(Long userId, Long partnerUserId) {}
 
+    /** {@code userId} is whoever holds the seat — in a team's, either of the two. */
+    public record RemoveRequest(@NotNull(message = "Foydalanuvchi ko'rsatilmagan") Long userId) {}
+
     /** The friends screen's "Turnir tashkil qilish" — any signed-in player, no admin role needed. */
     @PostMapping
     public TournamentSummaryDto create(@CurrentUser AuthPrincipal principal, @RequestBody CreateRequest request) {
@@ -117,6 +122,15 @@ public class TournamentController {
             @PathVariable("id") long id,
             @RequestBody InviteTeamRequest request) {
         tournaments.inviteTeamByUser(principal.userId(), id, request.userId(), request.partnerUserId());
+    }
+
+    /** Takes a seat back before the start, a team's whole — see {@code TournamentService#removeByUser}. */
+    @PostMapping("/{id}/remove")
+    public void remove(
+            @CurrentUser AuthPrincipal principal,
+            @PathVariable("id") long id,
+            @Valid @RequestBody RemoveRequest request) {
+        tournaments.removeByUser(principal.userId(), id, request.userId());
     }
 
     @PostMapping("/{id}/start")

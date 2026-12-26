@@ -50,6 +50,13 @@ public class DuelSession {
      */
     private final WordTheme theme;
 
+    /**
+     * Whether this duel moves its players' ratings. One against the bot never
+     * does. One between two people does, unless {@link #playUnrated} was called
+     * on it before anybody was told of it.
+     */
+    private boolean rated;
+
     private final Instant startedAt = Instant.now();
     private final List<ChainWord> chain = new ArrayList<>();
     private final Set<String> used = new HashSet<>();
@@ -130,6 +137,7 @@ public class DuelSession {
         this.botOpponent = botOpponent;
         this.botRating = botRating;
         this.theme = theme;
+        this.rated = !botOpponent;
         this.rareLetters = rareLetters;
         // The seed word belongs to nobody: it only fixes the starting letter.
         this.chain.add(new ChainWord(seedWord, 0L, 0));
@@ -144,6 +152,7 @@ public class DuelSession {
     public boolean botOpponent() { return botOpponent; }
     public double botRating() { return botRating; }
     public WordTheme theme() { return theme; }
+    public boolean rated() { return rated; }
     public Instant startedAt() { return startedAt; }
     public List<ChainWord> chain() { return List.copyOf(chain); }
     public Set<String> used() { return Set.copyOf(used); }
@@ -152,6 +161,11 @@ public class DuelSession {
     public int turnBonusMs() { return turnBonusMs; }
     public long turnNumber() { return turnNumber; }
     public boolean finished() { return finished; }
+
+    /** These two have had their rated duels for today — see {@link RatedDuels}. Only while the duel is being let in. */
+    void playUnrated() {
+        rated = false;
+    }
 
     public long opponentOf(long playerId) {
         return playerId == playerOne ? playerTwo : playerOne;

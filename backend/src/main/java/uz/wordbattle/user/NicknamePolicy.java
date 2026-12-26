@@ -4,11 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import uz.wordbattle.moderation.OffensiveLanguage;
 
 /**
  * The nickname rules the onboarding screen shows: 3–16 characters, latin
  * letters, digits, underscore and dot. Enforced here so the client cannot skip
- * them.
+ * them, along with the one no screen spells out: everybody else has to read it,
+ * so it may not be {@link OffensiveLanguage offensive}.
  */
 public final class NicknamePolicy {
 
@@ -23,7 +25,7 @@ public final class NicknamePolicy {
 
     private NicknamePolicy() {}
 
-    public enum Result { OK, TOO_SHORT, TOO_LONG, BAD_CHARACTERS, RESERVED }
+    public enum Result { OK, TOO_SHORT, TOO_LONG, BAD_CHARACTERS, RESERVED, OFFENSIVE }
 
     public static String normalise(String raw) {
         return raw == null ? "" : raw.trim().toLowerCase();
@@ -35,6 +37,7 @@ public final class NicknamePolicy {
         if (value.length() > MAX_LENGTH) return Result.TOO_LONG;
         if (!ALLOWED.matcher(value).matches()) return Result.BAD_CHARACTERS;
         if (RESERVED.contains(value)) return Result.RESERVED;
+        if (OffensiveLanguage.in(value)) return Result.OFFENSIVE;
         return Result.OK;
     }
 
@@ -45,6 +48,7 @@ public final class NicknamePolicy {
             case TOO_LONG -> "Ko'pi bilan " + MAX_LENGTH + " ta belgi";
             case BAD_CHARACTERS -> "Faqat lotin harflari, raqam, _ va .";
             case RESERVED -> "Bu taxallus band";
+            case OFFENSIVE -> "Taxallusda odobsiz yoki haqoratli so'z bor, boshqasini tanlang";
         };
     }
 

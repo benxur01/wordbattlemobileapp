@@ -23,7 +23,7 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.dictionary.DictionaryService;
@@ -33,6 +33,7 @@ import uz.wordbattle.friend.PresenceService;
 import uz.wordbattle.match.DuelMessages.ChainEntry;
 import uz.wordbattle.match.MatchEntity.EndReason;
 import uz.wordbattle.moderation.BlockService;
+import uz.wordbattle.moderation.OffensiveLanguage;
 import uz.wordbattle.tournament.TournamentService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
@@ -115,6 +116,13 @@ public class DuelService {
     private final Map<Long, MissedFinish> missedFinishes = new ConcurrentHashMap<>();
 
     /**
+     * Whose result is still being written down or sent, with the duel it is of:
+     * from the moment the duel ends until its frame has gone or is on the shelf
+     * above. Kept for {@link #resultFollows} alone.
+     */
+    private final Map<Long, String> resultsUnderWay = new ConcurrentHashMap<>();
+
+    /**
      * When a player last sent a chat message or a reaction — the two share one
      * bucket, since both are social noise rather than a move, and a player
      * alternating between them to dodge a per-type limit should be caught the
@@ -169,6 +177,7 @@ public class DuelService {
     private final FriendService friends;
     private final BlockService blocks;
     private final LiveDuels live;
+    private final RatedDuels ratedDuels;
 
     /**
      * {@code tournaments} is {@code @Lazy}: {@link TournamentService} starts a
@@ -187,7 +196,8 @@ public class DuelService {
             @Lazy TournamentService tournaments,
             FriendService friends,
             BlockService blocks,
-            LiveDuels live) {
+            LiveDuels live,
+            RatedDuels ratedDuels) {
         this.props = props;
         this.dictionary = dictionary;
         this.sockets = sockets;
@@ -198,6 +208,7 @@ public class DuelService {
         this.friends = friends;
         this.blocks = blocks;
         this.live = live;
+        this.ratedDuels = ratedDuels;
         live.addEngine(this::isPlaying);
     }
 
@@ -309,9 +320,9 @@ public class DuelService {
             Double chosenBotRating,
             WordTheme theme,
             Long tournamentMatchId) {
-        // The only database calls on this path, so they are made before the
-        // lock: this one is shared by every duel start on the server, and a
-        // slow query underneath it would stall all of them. Registering the
+        // The database calls on this path — this and the tally below — are made
+        // before the lock: that one is shared by every duel start on the server,
+        // and a slow query underneath it would stall all of them. Registering the
         // result has to happen inside, because a duel that is in duelByPlayer
         // can already be asked for its state by a reconnecting player.
         User userOne = users.require(playerOne);
@@ -350,8 +361,12 @@ public class DuelService {
                 rareLettersFor(theme));
 
         Players players = new Players(UserDto.of(userOne), bot ? botProfile(botRating) : UserDto.of(userTwo));
+        RatedDuels.Tally today =
+                bot ? null : ratedDuels.tally(List.of(playerOne), List.of(playerTwo), session.startedAt());
 
         boolean registered = live.register(bot ? List.of(playerOne) : List.of(playerOne, playerTwo), () -> {
+            // First of all, because from the next line on it can be asked about.
+            if (!bot && !today.claim(session.id())) session.playUnrated();
             duels.put(session.id(), session);
             duelPlayers.put(session.id(), players);
             if (tournamentMatchId != null) tournamentMatchByDuel.put(session.id(), tournamentMatchId);
@@ -381,7 +396,9 @@ public class DuelService {
         synchronized (session) {
             armTurnTimer(session);
         }
-        log.info("Duel {} started: {} vs {}{}", session.id(), playerOne, playerTwo, bot ? " (bot)" : "");
+        log.info(
+                "Duel {} started: {} vs {}{}",
+                session.id(), playerOne, playerTwo, bot ? " (bot)" : session.rated() ? "" : " (unrated)");
         return session;
     }
 
@@ -403,7 +420,7 @@ public class DuelService {
         sockets.send(playerId, "match.found", new DuelMessages.MatchFound(
                 session.id(),
                 opponentFor(session, playerId),
-                !session.botOpponent(),
+                session.rated(),
                 themeName(session),
                 session.turn() == playerId,
                 session.chain().get(0).word(),
@@ -674,14 +691,17 @@ public class DuelService {
 
     private static final int CHAT_MAX_LENGTH = 200;
 
+    static final String OFFENSIVE_MESSAGE = "Xabarda odobsiz yoki haqoratli so'z bor, u yuborilmadi";
+
     /** The only reactions a player can send — fixed, not free-form. */
     private static final Set<String> ALLOWED_REACTIONS = Set.of("🔥", "😂", "👏", "😮", "🤝", "😢");
 
     /**
      * A free-text message for the opponent only — never the sender, who already
      * knows what they typed. Ephemeral like the rest of a duel: nothing here is
-     * ever written to the database, and there is no profanity filter, the same
-     * as everywhere else a player can type into this server.
+     * ever written to the database, and what {@link OffensiveLanguage} refuses is
+     * not written to the log either. The words the duel is played with are not
+     * chat, and are asked nothing but whether they are words.
      */
     public void sendChat(long playerId, String rawText) {
         DuelSession session = duelOf(playerId).orElse(null);
@@ -700,6 +720,10 @@ public class DuelService {
             return;
         }
         if (!allowSocialFrame(playerId)) return;
+        if (OffensiveLanguage.in(trimmed)) {
+            sockets.sendError(playerId, "message_offensive", OFFENSIVE_MESSAGE);
+            return;
+        }
 
         long opponent = session.opponentOf(playerId);
         if (silencedBetween(playerId, opponent)) return;
@@ -926,9 +950,23 @@ public class DuelService {
         // is empty again: anything there now belongs to a duel this player has
         // started since, and that one supersedes this result rather than
         // queueing behind it — the rule start() and notifyFinish() both keep.
+        resultsUnderWay.put(playerId, missed.frame().duelId());
         sockets.send(playerId, "duel.finished", missed.frame()).thenAccept(went -> {
             if (!went) missedFinishes.putIfAbsent(playerId, missed);
+            resultsUnderWay.remove(playerId, missed.frame().duelId());
         });
+    }
+
+    /**
+     * Whether a player who is in no duel is about to be sent the result of their
+     * last one — because it is on the shelf for {@link #sendMissedFinish}, or
+     * because it has not got that far yet and will be sent as soon as it has.
+     */
+    public boolean resultFollows(long playerId) {
+        if (live.isBusy(playerId)) return false;
+        if (resultsUnderWay.containsKey(playerId)) return true;
+        MissedFinish missed = missedFinishes.get(playerId);
+        return missed != null && !missed.at().isBefore(Instant.now().minus(MISSED_FINISH_TTL));
     }
 
     private void rememberMissedFinish(long playerId, DuelMessages.Finished frame) {
@@ -1084,6 +1122,11 @@ public class DuelService {
     /** @return the settlement scheduled for it, or null if it had already ended. */
     private Future<?> finish(DuelSession session, long winnerId, EndReason reason) {
         if (!session.finish()) return null;
+        // Ahead of the registries letting go of it, so that somebody who comes
+        // back in this very moment finds one or the other: the duel they were
+        // in, or a result on its way to them.
+        resultsUnderWay.put(session.playerOne(), session.id());
+        if (!session.botOpponent()) resultsUnderWay.put(session.playerTwo(), session.id());
         deregister(session);
         endSpectating(session, "finished");
 
@@ -1118,6 +1161,8 @@ public class DuelService {
             }
         } catch (RuntimeException e) {
             log.error("Duel {} could not be reported to its players", session.id(), e);
+            resultsUnderWay.remove(session.playerOne(), session.id());
+            resultsUnderWay.remove(session.playerTwo(), session.id());
         }
         log.info("Duel {} finished: winner={} reason={}", session.id(), winnerId, reason);
     }
@@ -1127,8 +1172,11 @@ public class DuelService {
      * settlements sharing a player race for that player's row, and the one that
      * loses is refused at commit and rolled back whole — not a row of it
      * survives — so replaying it over freshly read values is both safe and all
-     * the recovery it needs. The retry belongs out here rather than inside the
-     * result service: only a call through the bean opens a fresh transaction.
+     * the recovery it needs. Two sharing more than one player can also end up
+     * each holding the row the other is waiting for; the database then picks one
+     * and rolls that back, which comes as another exception and is the same
+     * defeat. The retry belongs out here rather than inside the result service:
+     * only a call through the bean opens a fresh transaction.
      *
      * <p>Never throws, and that is the point. A result nobody could write is
      * still a duel that ended, and both players have to be told: without the
@@ -1139,7 +1187,7 @@ public class DuelService {
         for (int attempt = 1; attempt <= SETTLE_ATTEMPTS; attempt++) {
             try {
                 return results.record(session, winnerId, reason);
-            } catch (OptimisticLockingFailureException e) {
+            } catch (ConcurrencyFailureException e) {
                 log.warn("Duel {} settlement lost a race for a player's row (attempt {} of {})",
                         session.id(), attempt, SETTLE_ATTEMPTS);
                 pauseBeforeRetry(attempt);
@@ -1253,6 +1301,7 @@ public class DuelService {
         // win or lose screen would take either board away.
         if (live.isBusy(playerId)) {
             log.info("Duel {} result withheld from {}: they are already in another one", session.id(), playerId);
+            resultsUnderWay.remove(playerId, session.id());
             return;
         }
 
@@ -1278,7 +1327,7 @@ public class DuelService {
                 session.botOpponent(),
                 won ? "win" : "lose",
                 reason.name().toLowerCase(),
-                !session.botOpponent(),
+                session.rated(),
                 result.delta(),
                 result.ratingBefore(),
                 result.ratingAfter(),
@@ -1351,8 +1400,9 @@ public class DuelService {
         sockets.send(playerId, "duel.finished", frame).thenAccept(went -> {
             // A player who lost the socket — the usual way a duel ends this way —
             // cannot be told now, so the result is kept for their reconnect.
+            if (!went) rememberMissedFinish(playerId, frame);
+            resultsUnderWay.remove(playerId, frame.duelId());
             if (went) return;
-            rememberMissedFinish(playerId, frame);
             if (sockets.isConnected(playerId) && !live.isBusy(playerId)) sendMissedFinish(playerId);
         });
     }
@@ -1391,7 +1441,7 @@ public class DuelService {
             state = new DuelMessages.DuelState(
                     session.id(),
                     opponentFor(session, playerId),
-                    !session.botOpponent(),
+                    session.rated(),
                     themeName(session),
                     chainFor(session, playerId),
                     session.turn() == playerId,

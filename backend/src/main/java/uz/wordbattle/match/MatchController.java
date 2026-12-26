@@ -130,7 +130,7 @@ public class MatchController {
                 opponent,
                 match.isBotOpponent(),
                 me.equals(match.getWinnerId()),
-                !match.isBotOpponent(),
+                match.isRated() && !match.isBotOpponent(),
                 (int) Math.round(after - before),
                 (int) Math.round(after),
                 match.getChainLength(),

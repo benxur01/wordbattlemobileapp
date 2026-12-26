@@ -26,6 +26,7 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+import uz.wordbattle.moderation.OffensiveLanguage;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserRepository;
 
@@ -435,6 +436,80 @@ class DuelWebSocketTest {
 
         assertThat(alpha.await("error", 5).path("code").asText()).isEqualTo("message_too_long");
         beta.expectNothing("duel.chat", 1);
+    }
+
+    /**
+     * Refused to whoever wrote it and never shown to the other, who is not told
+     * there was anything. The duel, and the chat, go on.
+     */
+    @Test
+    void chatNobodyShouldHaveToReadIsRejected() throws Exception {
+        alpha = new Client(login("Rude chatter"));
+        beta = new Client(login("Rude chatter rival"));
+        alpha.await("hello", 5);
+        beta.await("hello", 5);
+        alpha.send("queue.join", Map.of());
+        beta.send("queue.join", Map.of());
+        alpha.await("match.found", 10);
+        beta.await("match.found", 10);
+
+        alpha.send("duel.chat", Map.of("text", "sen jalabsan"));
+
+        JsonNode error = alpha.await("error", 5);
+        assertThat(error.path("code").asText()).isEqualTo("message_offensive");
+        assertThat(error.path("message").asText())
+                .isEqualTo("Xabarda odobsiz yoki haqoratli so'z bor, u yuborilmadi");
+        beta.expectNothing("duel.chat", 1);
+
+        // Nor does it go any faster than what may be said.
+        alpha.send("duel.chat", Map.of("text", "f u c k"));
+        alpha.send("duel.chat", Map.of("text", "gg"));
+        assertThat(alpha.await("error", 5).path("code").asText()).isEqualTo("message_offensive");
+        assertThat(alpha.await("error", 5).path("code").asText()).isEqualTo("too_fast");
+        Thread.sleep(500);
+        alpha.send("duel.chat", Map.of("text", "eshitdim, qalaysan?"));
+        assertThat(beta.await("duel.chat", 5).path("text").asText()).isEqualTo("eshitdim, qalaysan?");
+    }
+
+    /**
+     * What may not be said in the chat may still be played: a word in a duel is
+     * asked whether it is a word and nothing else, by whoever is stuck on its
+     * letter with the clock running.
+     */
+    @Test
+    void aWordThatMayNotBeSaidMayStillBePlayed() throws Exception {
+        Map<Character, String> rude = Map.ofEntries(
+                Map.entry('a', "anus"), Map.entry('b', "bastard"), Map.entry('c', "cock"), Map.entry('d', "dick"),
+                Map.entry('f', "fuck"), Map.entry('g', "gangbang"), Map.entry('h', "hui"), Map.entry('j', "jackass"),
+                Map.entry('m', "masturbate"), Map.entry('n', "nigger"), Map.entry('o', "onanist"),
+                Map.entry('p', "penis"), Map.entry('r', "rape"), Map.entry('s', "slut"), Map.entry('t', "tits"),
+                Map.entry('v', "vagina"), Map.entry('w', "wank"));
+        assertThat(rude.values()).allMatch(OffensiveLanguage::in);
+        alpha = new Client(login("Rude player"));
+        beta = new Client(login("Rude player rival"));
+        alpha.await("hello", 5);
+        beta.await("hello", 5);
+        alpha.send("queue.join", Map.of());
+        beta.send("queue.join", Map.of());
+        JsonNode found = alpha.await("match.found", 10);
+        beta.await("match.found", 10);
+        Client mover = found.path("yourTurn").asBoolean() ? alpha : beta;
+        Client waiter = mover == alpha ? beta : alpha;
+        char needed = found.path("needLetter").asText().charAt(0);
+        if (!rude.containsKey(needed)) {
+            // Nothing of the kind begins with this one, so somebody plays past it.
+            mover.send("duel.submit", Map.of("word", needed == 'e' ? "effect" : WORD_FOR.get(needed)));
+            mover.await("duel.update", 5);
+            needed = waiter.await("duel.update", 5).path("needLetter").asText().charAt(0);
+            Client next = waiter;
+            waiter = mover;
+            mover = next;
+        }
+
+        mover.send("duel.submit", Map.of("word", rude.get(needed)));
+
+        JsonNode chain = waiter.await("duel.update", 5).path("chain");
+        assertThat(chain.get(chain.size() - 1).path("word").asText()).isEqualTo(rude.get(needed));
     }
 
     @Test

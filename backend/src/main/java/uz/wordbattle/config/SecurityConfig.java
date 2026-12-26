@@ -77,6 +77,11 @@ public class SecurityConfig {
                         // account exists — by a store reviewer, or a player
                         // deciding whether to sign up.
                         .requestMatchers(HttpMethod.GET, "/privacy", "/terms").permitAll()
+                        // A shared tournament link, wherever the app does not
+                        // open it: whoever it was sent to has no token, and
+                        // often no account. What the page may say is decided in
+                        // TournamentLinkController.
+                        .requestMatchers(HttpMethod.GET, "/t/*").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         // Before the catch-all, or the catch-all would answer
                         // for it and every signed-in player would be an admin.

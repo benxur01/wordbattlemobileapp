@@ -1,6 +1,8 @@
 package uz.wordbattle.tournament;
 
 import jakarta.persistence.*;
+import java.time.Instant;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * One slot of one round of a bracket. Every match of every round is created up
@@ -13,6 +15,11 @@ import jakarta.persistence.*;
  * the primary member every bracket mechanism here already keys on. They are
  * null throughout a {@code SOLO} bracket, and read only where a team differs
  * from a player: starting the 2v2 duel, and telling all four people about it.
+ *
+ * <p>A match waits for its players only so long. {@link #readyDeadline} is when
+ * that ends, the four {@code ...CameAt} columns say who of them turned up
+ * before it, and {@link #walkover} marks a match that was decided from those
+ * instead of from a duel — see {@link TournamentService#settleOverdue}.
  */
 @Entity
 @Table(name = "tournament_matches")
@@ -25,7 +32,10 @@ public class TournamentMatch {
         READY,
         /** The tagged duel is under way. */
         LIVE,
-        /** The duel finished and {@link #winnerUserId} is set. */
+        /**
+         * Decided, by a duel or without one, and {@link #winnerUserId} is set —
+         * but for a final neither side of which is left to win it.
+         */
         DONE
     }
 
@@ -73,6 +83,37 @@ public class TournamentMatch {
     @Column(name = "status", nullable = false, length = 16)
     private Status status;
 
+    /** Until when this match waits to be played. Set while it is {@code READY} and null otherwise. */
+    @Column(name = "ready_deadline")
+    private Instant readyDeadline;
+
+    /**
+     * When each of the players first came to play this match — asked for it to
+     * start, or was in its duel. Null for one who has not. They outlive a
+     * return to {@code READY}: a restart in the middle of a duel does not undo
+     * anybody's having been there.
+     */
+    @Column(name = "player_one_came_at")
+    private Instant playerOneCameAt;
+
+    @Column(name = "player_one_partner_came_at")
+    private Instant playerOnePartnerCameAt;
+
+    @Column(name = "player_two_came_at")
+    private Instant playerTwoCameAt;
+
+    @Column(name = "player_two_partner_came_at")
+    private Instant playerTwoPartnerCameAt;
+
+    /** When the winner was settled, however they were. */
+    @Column(name = "decided_at")
+    private Instant decidedAt;
+
+    /** Decided without a duel: nobody's rating, statistics or history moved for it. */
+    @ColumnDefault("false")
+    @Column(name = "walkover", nullable = false)
+    private boolean walkover;
+
     protected TournamentMatch() {}
 
     public TournamentMatch(Long tournamentId, int round, int slot) {
@@ -95,28 +136,83 @@ public class TournamentMatch {
     public Long getPlayerTwoPartnerUserId() { return playerTwoPartnerUserId; }
     public void setPlayerTwoPartnerUserId(Long playerTwoPartnerUserId) { this.playerTwoPartnerUserId = playerTwoPartnerUserId; }
     public Long getWinnerUserId() { return winnerUserId; }
-    public void setWinnerUserId(Long winnerUserId) { this.winnerUserId = winnerUserId; }
     public Long getMatchId() { return matchId; }
     public void setMatchId(Long matchId) { this.matchId = matchId; }
     public Long getTeamMatchId() { return teamMatchId; }
     public void setTeamMatchId(Long teamMatchId) { this.teamMatchId = teamMatchId; }
     public Status getStatus() { return status; }
-    public void setStatus(Status status) { this.status = status; }
+    public Instant getReadyDeadline() { return readyDeadline; }
+    public Instant getDecidedAt() { return decidedAt; }
+    public boolean isWalkover() { return walkover; }
+
+    /** Theirs to play from now until {@code deadline}. Whoever has come for it already still has. */
+    public void waitUntil(Instant deadline) {
+        this.status = Status.READY;
+        this.readyDeadline = deadline;
+    }
+
+    /** Takes note that {@code memberId} came for this match. Their first time is the one that is kept. */
+    public void cameFor(long memberId, Instant at) {
+        if (isPlayer(playerOneUserId, memberId)) {
+            if (playerOneCameAt == null) this.playerOneCameAt = at;
+        } else if (isPlayer(playerOnePartnerUserId, memberId)) {
+            if (playerOnePartnerCameAt == null) this.playerOnePartnerCameAt = at;
+        } else if (isPlayer(playerTwoUserId, memberId)) {
+            if (playerTwoCameAt == null) this.playerTwoCameAt = at;
+        } else if (isPlayer(playerTwoPartnerUserId, memberId)) {
+            if (playerTwoPartnerCameAt == null) this.playerTwoPartnerCameAt = at;
+        }
+    }
+
+    /** How many of one side's members have come for this match. */
+    public int arrivalsOnSlotOne() {
+        return (playerOneCameAt == null ? 0 : 1) + (playerOnePartnerCameAt == null ? 0 : 1);
+    }
+
+    public int arrivalsOnSlotTwo() {
+        return (playerTwoCameAt == null ? 0 : 1) + (playerTwoPartnerCameAt == null ? 0 : 1);
+    }
+
+    /** Its duel is under way, and everybody in it was there to be put in it. */
+    public void beginPlay(Instant at) {
+        if (playerOneUserId != null) cameFor(playerOneUserId, at);
+        if (playerOnePartnerUserId != null) cameFor(playerOnePartnerUserId, at);
+        if (playerTwoUserId != null) cameFor(playerTwoUserId, at);
+        if (playerTwoPartnerUserId != null) cameFor(playerTwoPartnerUserId, at);
+        this.status = Status.LIVE;
+        this.readyDeadline = null;
+    }
+
+    /** Won by the side {@code winnerUserId} leads. */
+    public void decide(Long winnerUserId, Instant at) {
+        this.winnerUserId = winnerUserId;
+        this.status = Status.DONE;
+        this.readyDeadline = null;
+        this.decidedAt = at;
+    }
+
+    /** {@link #decide}, for a match nobody had to play — or, with a null winner, that nobody was left to win. */
+    public void decideWithoutPlay(Long winnerUserId, Instant at) {
+        decide(winnerUserId, at);
+        this.walkover = true;
+    }
 
     public boolean bothSlotsFilled() {
         return playerOneUserId != null && playerTwoUserId != null;
     }
 
     public boolean hasPlayer(long userId) {
-        return (playerOneUserId != null && playerOneUserId == userId)
-                || (playerTwoUserId != null && playerTwoUserId == userId)
-                || (playerOnePartnerUserId != null && playerOnePartnerUserId == userId)
-                || (playerTwoPartnerUserId != null && playerTwoPartnerUserId == userId);
+        return onSlotOne(userId)
+                || isPlayer(playerTwoUserId, userId)
+                || isPlayer(playerTwoPartnerUserId, userId);
     }
 
     /** Whether {@code userId} plays this match on the first slot's side — their own team, or their own self in a {@code SOLO} bracket. */
     public boolean onSlotOne(long userId) {
-        return (playerOneUserId != null && playerOneUserId == userId)
-                || (playerOnePartnerUserId != null && playerOnePartnerUserId == userId);
+        return isPlayer(playerOneUserId, userId) || isPlayer(playerOnePartnerUserId, userId);
+    }
+
+    private static boolean isPlayer(Long seated, long userId) {
+        return seated != null && seated == userId;
     }
 }

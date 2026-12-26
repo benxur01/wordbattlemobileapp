@@ -200,6 +200,7 @@ class OneDuelAtATimeTest {
         long busy = match.getPlayerOneUserId();
         long free = match.getPlayerTwoUserId();
         startTeamDuelWith(busy);
+        connect(busy);
         Screen screen = connect(free);
 
         tournaments.startMatch(free, match.getId());
@@ -222,6 +223,9 @@ class OneDuelAtATimeTest {
         long busy = match.getPlayerTwoPartnerUserId();
         long free = match.getPlayerOneUserId();
         assertThat(duels.start(busy, player("Team match rival"))).isNotNull();
+        connect(match.getPlayerOnePartnerUserId());
+        connect(match.getPlayerTwoUserId());
+        connect(busy);
         Screen screen = connect(free);
 
         tournaments.startMatch(free, match.getId());

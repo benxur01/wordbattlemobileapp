@@ -54,8 +54,9 @@ public class LiveDuels {
     /**
      * Lets a duel in, unless one of its players is already in another.
      *
-     * <p>{@code registration} puts it into its engine's registries, and does
-     * that and nothing else: every duel start on the server waits its turn
+     * <p>{@code registration} puts it into its engine's registries — and settles
+     * whether it is a rated one, which has to happen with nobody else starting —
+     * and touches nothing but maps: every duel start on the server waits its turn
      * here, so a database read or a socket write belongs before this or after.
      *
      * @return false when somebody was busy, and nothing has been registered.

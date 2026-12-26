@@ -1,5 +1,6 @@
 package uz.wordbattle.tournament;
 
+import java.time.Instant;
 import uz.wordbattle.user.UserDto;
 
 /**
@@ -13,6 +14,10 @@ import uz.wordbattle.user.UserDto;
  * tournament {@code partner} is the recipient's own teammate and {@code
  * opponentPartner} the fourth player. Both are null when {@code format} is
  * {@code "solo"}, where there are only ever two people in a match.
+ *
+ * <p>{@code deadline} is until when the match waits to be played. Past it the
+ * match is decided without a duel, and is sent once more inside a {@link
+ * TournamentWalkoverDto} with {@code walkover} true and no deadline left.
  */
 public record TournamentMatchPromptDto(
         Long tournamentMatchId,
@@ -23,4 +28,6 @@ public record TournamentMatchPromptDto(
         UserDto opponent,
         String format,
         UserDto partner,
-        UserDto opponentPartner) {}
+        UserDto opponentPartner,
+        Instant deadline,
+        boolean walkover) {}

@@ -4,12 +4,16 @@ import jakarta.websocket.Session;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
-import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.apache.tomcat.websocket.Constants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.adapter.NativeWebSocketSession;
@@ -63,15 +67,18 @@ final class PlayerSocket {
     private final int waitingLimit;
 
     /**
-     * Also the lock for the three fields under it. Held to look at the queue and
+     * Also the lock for the four fields under it. Held to look at the queue and
      * never over a write, or for the answer to a frame: what is done with that
      * answer is not this class's to know.
      */
-    private final Queue<Frame> waiting = new ArrayDeque<>();
+    private final Deque<Frame> waiting = new ArrayDeque<>();
 
     private int waitingLength;
     private boolean writing;
     private long writingSince;
+
+    /** Whether the first frame is still being got ready — see {@link #unopened}. */
+    private boolean opening;
 
     private volatile boolean givenUp;
 
@@ -86,6 +93,43 @@ final class PlayerSocket {
         this.writeLimit = writeLimit;
         this.waitingLimit = waitingLimit;
         limitTomcatsWrites();
+    }
+
+    /**
+     * A socket whose first frame is not ready yet. Whoever is getting it ready
+     * counts as the one writing to it, so anything sent down it in the meantime
+     * is left with them like any other frame that finds somebody writing, and
+     * goes out behind theirs — see {@link #open}. No more may gather there than
+     * behind a write, but the time is not held against the phone: what is being
+     * waited for is this server, and a phone cut off for that would only dial
+     * again and have it all got ready once more.
+     */
+    static PlayerSocket unopened(long userId, WebSocketSession session) {
+        return unopened(userId, session, WRITE_LIMIT, WAITING_LIMIT);
+    }
+
+    /** Test seam, as above. */
+    static PlayerSocket unopened(long userId, WebSocketSession session, Duration writeLimit, int waitingLimit) {
+        PlayerSocket socket = new PlayerSocket(userId, session, writeLimit, waitingLimit);
+        synchronized (socket.waiting) {
+            socket.writing = true;
+            socket.opening = true;
+        }
+        return socket;
+    }
+
+    /** Sends the first frame of an {@link #unopened} socket, and everything that has been waiting for it. */
+    void open(TextMessage first) {
+        synchronized (waiting) {
+            if (givenUp) return;
+            // The clock counts from here, and is set before anybody can look at
+            // it: a frame sent in between would find a write as old as time.
+            opening = false;
+            startedWriting();
+            waiting.addFirst(new Frame(first, new CompletableFuture<>()));
+            waitingLength += first.getPayloadLength();
+        }
+        writeWaiting();
     }
 
     /**
@@ -130,7 +174,8 @@ final class PlayerSocket {
             waitingLength += message.getPayloadLength();
             ours = !writing;
             if (ours) startedWriting();
-            stuck = waitingLength > waitingLimit || System.nanoTime() - writingSince > writeLimit.toNanos();
+            boolean tooLong = !opening && System.nanoTime() - writingSince > writeLimit.toNanos();
+            stuck = tooLong || waitingLength > waitingLimit;
         }
         if (ours) {
             writeWaiting();
@@ -192,17 +237,47 @@ final class PlayerSocket {
      * wait for the stuck write as well, and whoever noticed was only passing.
      */
     private void giveUp() {
+        int lost = takeNoMore();
+        if (lost < 0) return;
+        log.info("Socket given up on: user={} is not reading, {} frames were waiting", userId, lost);
+        Thread.ofVirtual().name("socket-close").start(this::close);
+    }
+
+    /**
+     * The end of this socket as far as sending goes: nothing more is taken for
+     * it, and whatever was waiting is answered for, since nobody may be left who
+     * would write it.
+     *
+     * @return how many frames that cost, or -1 if it had been done already
+     */
+    int takeNoMore() {
         List<Frame> lost;
         synchronized (waiting) {
-            if (givenUp) return;
+            if (givenUp) return -1;
             givenUp = true;
             lost = List.copyOf(waiting);
             waiting.clear();
             waitingLength = 0;
         }
-        log.info("Socket given up on: user={} is not reading, {} frames were waiting", userId, lost.size());
-        Thread.ofVirtual().name("socket-close").start(this::close);
         lost.forEach(frame -> frame.went().complete(false));
+        return lost.size();
+    }
+
+    /**
+     * Says one last thing down the socket and closes it with {@code status}.
+     * Not to be done by anybody in a hurry: a phone that is not reading holds
+     * this up for as long as a write may take.
+     */
+    void retire(TextMessage lastWord, CloseStatus status) {
+        try {
+            send(lastWord).get(writeLimit.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            // It was worth trying; the socket goes either way.
+        }
+        close(status);
+        takeNoMore();
     }
 
     void close() {
@@ -210,6 +285,14 @@ final class PlayerSocket {
             session.close();
         } catch (IOException ignored) {
             // nothing useful to do, the socket is already gone
+        }
+    }
+
+    private void close(CloseStatus status) {
+        try {
+            session.close(status);
+        } catch (IOException ignored) {
+            // as above
         }
     }
 }

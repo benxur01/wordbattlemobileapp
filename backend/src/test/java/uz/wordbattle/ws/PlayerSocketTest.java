@@ -160,6 +160,44 @@ class PlayerSocketTest {
         verify(phone, never()).close();
     }
 
+    /**
+     * What is waited for before the first frame is this server's own database,
+     * and a phone that reads everything it is sent is not to pay for that.
+     */
+    @Test
+    void aSocketThatTakesLongToOpenIsNotTakenForAStuckOne() throws Exception {
+        reading.set(true);
+        PlayerSocket socket = PlayerSocket.unopened(7, phone, Duration.ofMillis(200), PLENTY_OF_ROOM);
+        Thread.sleep(300);
+        CompletableFuture<Boolean> early = socket.send(new TextMessage("early"));
+        assertThat(early).isNotDone();
+
+        socket.open(new TextMessage("hello"));
+
+        assertThat(early).isCompletedWithValue(true);
+        assertThat(received).containsExactly("hello", "early");
+        assertThat(socket.isOpen()).isTrue();
+        verify(phone, never()).close();
+    }
+
+    /** From its first frame on it is a socket like any other, and what may wait for that frame has an end as well. */
+    @Test
+    void aSocketThatIsNotOpenYetHasItsLimitsAllTheSame() throws Exception {
+        PlayerSocket stuck = PlayerSocket.unopened(7, phone, Duration.ofMillis(200), PLENTY_OF_ROOM);
+        CompletableFuture.runAsync(() -> stuck.open(new TextMessage("hello")));
+        assertThat(caught.await(5, TimeUnit.SECONDS)).isTrue();
+        Thread.sleep(300);
+        assertThat(stuck.send(new TextMessage("late"))).isCompletedWithValue(false);
+        assertThat(stuck.isOpen()).isFalse();
+
+        PlayerSocket flooded = PlayerSocket.unopened(8, phone, PLENTY_OF_TIME, 10);
+        CompletableFuture<Boolean> fits = flooded.send(new TextMessage("12345678"));
+        assertThat(fits).isNotDone();
+        assertThat(flooded.send(new TextMessage("12345678"))).isCompletedWithValue(false);
+        assertThat(fits).isCompletedWithValue(false);
+        assertThat(flooded.isOpen()).isFalse();
+    }
+
     /** Sends from a thread of its own, and returns once that thread is caught in the write. */
     private CompletableFuture<Boolean> sendAndGetCaught(PlayerSocket socket, String payload) throws Exception {
         CompletableFuture<Boolean> went = CompletableFuture.supplyAsync(() -> socket.send(new TextMessage(payload)))
