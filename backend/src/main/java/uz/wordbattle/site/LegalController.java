@@ -14,7 +14,9 @@ import uz.wordbattle.config.AppProperties;
 /**
  * The privacy policy and the terms of use, as plain pages anyone can open —
  * both stores ask for a URL to each, and the app links to them from the
- * profile screen.
+ * profile screen. Beside them, how to have an account deleted without the app,
+ * which Google Play asks for a URL to as well. That page only tells: nobody has
+ * said who they are here, so nothing on it deletes anything.
  *
  * <p>The text lives in {@code resources/legal/} with two placeholders, the
  * contact address and the operator's name, filled in from {@code
@@ -30,6 +32,7 @@ public class LegalController {
 
     private final String privacy;
     private final String terms;
+    private final String deleteAccount;
 
     public LegalController(AppProperties props) {
         Map<String, String> values = Map.of(
@@ -37,6 +40,7 @@ public class LegalController {
                 "{{OPERATOR_NAME}}", HtmlUtils.htmlEscape(props.legal().operatorName()));
         this.privacy = render("legal/privacy.html", values);
         this.terms = render("legal/terms.html", values);
+        this.deleteAccount = render("legal/delete-account.html", values);
     }
 
     @GetMapping(value = "/privacy", produces = HTML)
@@ -47,6 +51,11 @@ public class LegalController {
     @GetMapping(value = "/terms", produces = HTML)
     public String terms() {
         return terms;
+    }
+
+    @GetMapping(value = "/delete-account", produces = HTML)
+    public String deleteAccount() {
+        return deleteAccount;
     }
 
     /** A page out of the resources with its placeholders filled in — by values already escaped. */

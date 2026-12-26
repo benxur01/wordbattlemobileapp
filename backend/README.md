@@ -64,7 +64,7 @@ bo'lsa Testcontainers, bo'lmasa ichki (embedded) server. Pastdagi
 | `ADMIN_BOOTSTRAP_USER_ID` | Startda shu `users.id` ga admin roli beriladi — birinchi adminni yaratishning yagona yo'li. Bo'sh bo'lsa hech kimga berilmaydi | bo'sh |
 | `ASSETLINKS_SHA256` | Android release sertifikati(lari)ning SHA-256 barmoq izlari, vergul bilan (`AA:BB:…`, `keytool` chiqargan shaklda). `/.well-known/assetlinks.json` shulardan yig'iladi — pastdagi [Turnirlar](#turnirlar)ga qarang. Bo'sh bo'lsa fayl bo'sh ro'yxat `[]` | bo'sh |
 | `APP_STORE_URL` | Ilovaning do'kondagi sahifasi (`https://…`). `/t/{id}` sahifasidagi «Uni o'rnating» havolasi shunga olib boradi. Bo'sh bo'lsa havola o'rnida ilova hali do'konda yo'qligi yoziladi | bo'sh |
-| `LEGAL_CONTACT_EMAIL` | `/privacy` va `/terms` sahifalaridagi aloqa manzili — o'yinchilar ma'lumotlari va akkaunt o'chirish haqida shu yerga yozadi | `support@example.uz` (o'rinbosar) |
+| `LEGAL_CONTACT_EMAIL` | `/privacy`, `/terms` va `/delete-account` sahifalaridagi aloqa manzili — o'yinchilar ma'lumotlari va akkaunt o'chirish haqida shu yerga yozadi, javob muddati ko'pi bilan 30 kun | `support@example.uz` (o'rinbosar) |
 | `LEGAL_OPERATOR_NAME` | O'sha sahifalarda xizmatni boshqaruvchi sifatida ko'rsatiladigan nom (MChJ yoki YaTT) | `Word Battle` (o'rinbosar) |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | Ro'yxatdan o'tish emailini tasdiqlash va parolni tiklash kodlarini yuboradigan SMTP. `prod` profilida host/from, port va yoqilgan auth uchun login/parol majburiy; yo'q bo'lsa server ishga tushmaydi. Qiymatlarni repoga emas, deploy secret'lariga kiriting | host/login/parol/from bo'sh; port `587` |
 | `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | SMTP autentifikatsiyasi va STARTTLS | `true` / `true` |
@@ -350,6 +350,7 @@ Xatolar bir xil shaklda: `{"code": "...", "message": "...", "timestamp": "..."}`
 |---|---|---|
 | GET | `/privacy` | Maxfiylik siyosati — o'zbekcha HTML sahifa, pastida inglizcha qisqacha mazmuni. Aloqa manzili va operator nomi `LEGAL_CONTACT_EMAIL` / `LEGAL_OPERATOR_NAME` dan qo'yiladi (HTML-escape qilingan) |
 | GET | `/terms` | Foydalanish shartlari — xuddi shunday |
+| GET | `/delete-account` | Akkauntni ilovasiz o'chirish yo'li, nimalar o'chishi va nimalar qolishi — Google Play shu havolani so'raydi. Sahifaning o'zi hech narsani o'chirmaydi |
 | GET | `/t/{id}` | ulashilgan turnir havolasi ilovasiz ochilganda ko'rinadigan sahifa — [Turnirlar](#turnirlar)ga qarang. Har doim `200`; hech qanday skript yo'q va sahifa uni taqiqlaydi (`Content-Security-Policy`) |
 | GET | `/.well-known/assetlinks.json` | Android App Links bayonoti, `ASSETLINKS_SHA256` dan; bo'sh bo'lsa `[]` |
 

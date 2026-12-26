@@ -75,8 +75,9 @@ public class SecurityConfig {
                         .requestMatchers("/.well-known/**").permitAll()
                         // The privacy policy and the terms are read before an
                         // account exists — by a store reviewer, or a player
-                        // deciding whether to sign up.
-                        .requestMatchers(HttpMethod.GET, "/privacy", "/terms").permitAll()
+                        // deciding whether to sign up. How to have an account
+                        // deleted is read by whoever can no longer sign in.
+                        .requestMatchers(HttpMethod.GET, "/privacy", "/terms", "/delete-account").permitAll()
                         // A shared tournament link, wherever the app does not
                         // open it: whoever it was sent to has no token, and
                         // often no account. What the page may say is decided in

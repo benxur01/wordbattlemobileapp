@@ -227,8 +227,8 @@ wordbattle:
     # tournament link without having the app. Empty shows no link at all.
     store-url: ${APP_STORE_URL:}
   legal:
-    # Named on /privacy and /terms: where a player writes about their data, and
-    # who runs the service. Placeholders until there is a real operator.
+    # Named on /privacy, /terms and /delete-account: where a player writes about
+    # their data, and who runs the service. Placeholders until there is a real operator.
     contact-email: ${LEGAL_CONTACT_EMAIL:support@example.uz}
     operator-name: ${LEGAL_OPERATOR_NAME:Word Battle}
   dev-login-enabled: ${DEV_LOGIN_ENABLED:false}

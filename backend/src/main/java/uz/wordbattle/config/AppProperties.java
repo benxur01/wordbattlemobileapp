@@ -116,8 +116,8 @@ public record AppProperties(
             @DefaultValue("") String storeUrl) {}
 
     /**
-     * Who {@code /privacy} and {@code /terms} name as running the game, and
-     * where a player writes about their data — see {@code
+     * Who {@code /privacy}, {@code /terms} and {@code /delete-account} name as
+     * running the game, and where a player writes about their data — see {@code
      * uz.wordbattle.site.LegalController}. Both defaults are placeholders that
      * belong to nobody; a real deployment sets both.
      */
