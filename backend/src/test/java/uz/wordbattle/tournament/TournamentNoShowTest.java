@@ -757,6 +757,68 @@ class TournamentNoShowTest {
         assertThat(tournaments.bracketsWithDepartedSeats()).doesNotContain(tournament.getId());
     }
 
+    /** Nobody but its organizer can bring a team in, so an open door is no use to it. */
+    @Test
+    void aPublicBracketOfTeamsIsCalledOffWithItsOrganizer() {
+        long organizer = player("Jamoalar egasi", 1000);
+        TournamentEntity tournament = tournaments.createByUser(
+                organizer, "Ochiq jamoalar", 4, TournamentEntity.Visibility.PUBLIC, TournamentEntity.Format.TEAM);
+        long one = player("Ochiq jamoa bir", 1200);
+        long two = player("Ochiq jamoa ikki", 1200);
+        participantRepo.save(new TournamentParticipant(tournament.getId(), one, two));
+        Phone phone = online.connect(two);
+
+        accounts.delete(organizer);
+
+        assertThat(tournaments.require(tournament.getId()).getStatus())
+                .isEqualTo(TournamentEntity.Status.CANCELLED);
+        assertThat(phone.payloadsOf("tournament.cancelled")).hasSize(1);
+    }
+
+    /**
+     * Joining starts a public bracket and accepting does not, so one whose last
+     * seat went to somebody invited is full, still open, and waiting for its
+     * organizer after all.
+     */
+    @Test
+    void soIsAPublicOneItsInvitesHaveFilled() {
+        long organizer = player("To'ldirgan", 1000);
+        TournamentEntity tournament = friendly(organizer, "To'la ochiq", TournamentEntity.Visibility.PUBLIC);
+        seat(tournament, 1400, 1300, 1200);
+        long last = player("Oxirgi taklif", 1100);
+        participantRepo.save(new TournamentParticipant(tournament.getId(), last));
+        ban(organizer);
+
+        // A seat is left, so somebody may still come and start it.
+        sweep.releaseDepartedSeats();
+        assertThat(tournaments.require(tournament.getId()).getStatus()).isEqualTo(TournamentEntity.Status.OPEN);
+
+        tournaments.accept(last, tournament.getId());
+        Phone phone = online.connect(last);
+        sweep.releaseDepartedSeats();
+
+        assertThat(tournaments.require(tournament.getId()).getStatus())
+                .isEqualTo(TournamentEntity.Status.CANCELLED);
+        assertThat(phone.payloadsOf("tournament.cancelled")).hasSize(1);
+        assertThat(tournaments.bracketsWithDepartedSeats()).doesNotContain(tournament.getId());
+    }
+
+    /** Their own seat is one of the four, and it is free again as soon as they are gone. */
+    @Test
+    void aFullPublicOneItsOrganizerWasPlayingInOpensUpInstead() {
+        long organizer = player("O'zi ham o'ynagan", 1000);
+        TournamentEntity tournament = friendly(organizer, "Joyi bo'shagan", TournamentEntity.Visibility.PUBLIC);
+        seat(tournament, 1400, 1300, 1200);
+        participantRepo.save(TournamentParticipant.selfJoined(tournament.getId(), organizer));
+
+        adminUsers.ban(player("Yana bir admin", 1000), organizer, "sinov");
+
+        assertThat(tournaments.require(tournament.getId()).getStatus()).isEqualTo(TournamentEntity.Status.OPEN);
+        tournaments.join(player("Bo'sh joyga", 1100), tournament.getId());
+        assertThat(tournaments.require(tournament.getId()).getStatus())
+                .isEqualTo(TournamentEntity.Status.IN_PROGRESS);
+    }
+
     @Test
     void whatDoesNotNeedItsOrganizerGoesOnWithoutThem() {
         long organizer = player("Kerak emas", 1000);

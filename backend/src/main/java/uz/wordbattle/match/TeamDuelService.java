@@ -579,8 +579,7 @@ public class TeamDuelService {
 
     /**
      * A friend of one of the four, with no block between the caller and any of
-     * them. In a 1v1 the friendship answers for both, because a block ends it;
-     * here the friend and whoever placed the block can be two different people,
+     * them. The friend and whoever placed the block can be two different people,
      * and a mutual friend must not be the way round it. Which of the two was
      * missing is not said: a blocked player hears what a stranger does, as they
      * do on the 1v1 path.
@@ -601,6 +600,19 @@ public class TeamDuelService {
         if (spectators == null) return;
         spectators.remove(callerId);
         if (spectators.isEmpty()) spectatorsByDuelId.remove(duelId, spectators);
+    }
+
+    /** {@code DuelService.endSpectatingBetween}, for a board of four: any one of them is enough. */
+    public void endSpectatingBetween(long one, long two) {
+        endSpectatingOf(one, two);
+        endSpectatingOf(two, one);
+    }
+
+    private void endSpectatingOf(long spectatorId, long playerId) {
+        String duelId = spectatingDuelByUser.get(spectatorId);
+        if (duelId == null || !duelId.equals(teamDuelByPlayer.get(playerId))) return;
+        stopSpectating(spectatorId);
+        sockets.send(spectatorId, "team_duel.spectate_ended", Map.of("reason", "stopped"));
     }
 
     /** Every spectator still watching, pushed the board the four players just saw change. */

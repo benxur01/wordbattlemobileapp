@@ -1390,21 +1390,21 @@ public class TournamentService {
 
     /**
      * The same for the brackets still collecting players, where it is a seat
-     * that is held by nobody, or the organizer who would have to start it.
+     * that is held by nobody, or the organizer who may have to start it.
      */
     public List<Long> bracketsWithDepartedSeats() {
         return Stream.concat(
                         participants.findOpenTournamentsWithDepartedSeats().stream(),
-                        tournaments.findWaitingOnDepartedOrganizer().stream())
+                        tournaments.findOpenOfDepartedOrganizers().stream())
                 .distinct()
                 .toList();
     }
 
-    /** Every bracket still going on that this player has a seat in, or that waits for them to start it. */
+    /** Every bracket still going on that this player has a seat in, or has yet to start among friends. */
     public List<Long> activeBracketsOf(long userId) {
         return Stream.concat(
                         participants.findActiveTournamentsOf(userId).stream(),
-                        tournaments.findWaitingOnOrganizer(userId).stream())
+                        tournaments.findOpenOrganizedBy(userId).stream())
                 .distinct()
                 .toList();
     }
@@ -1468,14 +1468,26 @@ public class TournamentService {
 
     /**
      * Whether an unstarted bracket has lost the only person who could start it.
-     * That is a private one among friends: nobody else can invite anybody into
-     * it or begin it. A public one fills up and starts without its organizer,
-     * and any admin can run another admin's.
+     * That is one among friends — any admin can run another admin's — which will
+     * not start by itself, and {@link #join} is the only thing that starts one
+     * so: with a stranger who takes the last seat. A private bracket lets no
+     * stranger in, nor does a team's. And a public one has a last seat to take
+     * only until its invites have filled it: from then on it is waiting for its
+     * organizer like the others. A seat that is about to be given up because its
+     * own player is gone counts as free.
      */
     private boolean isOrphaned(TournamentEntity tournament) {
-        return tournament.getKind() == TournamentEntity.Kind.FRIEND
-                && tournament.getVisibility() == TournamentEntity.Visibility.PRIVATE
-                && isGone(users.findById(tournament.getCreatedByAdminId()).orElse(null));
+        if (tournament.getKind() != TournamentEntity.Kind.FRIEND
+                || !isGone(users.findById(tournament.getCreatedByAdminId()).orElse(null))) {
+            return false;
+        }
+        if (tournament.getVisibility() == TournamentEntity.Visibility.PRIVATE
+                || tournament.getFormat() == TournamentEntity.Format.TEAM) {
+            return true;
+        }
+        List<TournamentParticipant> accepted = acceptedSeats(tournament.getId());
+        Map<Long, User> players = playersOf(accepted);
+        return accepted.stream().filter(seat -> stillPlayable(seat, players)).count() >= tournament.getSize();
     }
 
     /**

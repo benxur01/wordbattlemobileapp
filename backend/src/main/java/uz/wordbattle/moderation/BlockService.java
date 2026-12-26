@@ -7,9 +7,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import uz.wordbattle.common.ApiException;
+import uz.wordbattle.common.RetriedTransactions;
 import uz.wordbattle.friend.FriendRequestEntity.Status;
 import uz.wordbattle.friend.FriendRequestRepository;
 import uz.wordbattle.friend.FriendshipRepository;
@@ -39,19 +38,19 @@ public class BlockService {
     private final UserService users;
     private final FriendshipRepository friendships;
     private final FriendRequestRepository friendRequests;
-    private final TransactionTemplate transactions;
+    private final RetriedTransactions transactions;
 
     public BlockService(
             UserBlockRepository blocks,
             UserService users,
             FriendshipRepository friendships,
             FriendRequestRepository friendRequests,
-            PlatformTransactionManager transactionManager) {
+            RetriedTransactions transactions) {
         this.blocks = blocks;
         this.users = users;
         this.friendships = friendships;
         this.friendRequests = friendRequests;
-        this.transactions = new TransactionTemplate(transactionManager);
+        this.transactions = transactions;
     }
 
     /**
@@ -62,6 +61,10 @@ public class BlockService {
      *
      * <p>Blocking somebody already blocked changes nothing, not even when the
      * block was placed.
+     *
+     * <p>It goes through the same rows as an accept or an unfriending coming the
+     * other way, so like those it is made again when the database gives it up:
+     * see {@link RetriedTransactions}.
      */
     public void block(Long blockerId, Long blockedId) {
         if (blockerId.equals(blockedId)) {
@@ -69,7 +72,7 @@ public class BlockService {
         }
         users.require(blockedId);
         try {
-            transactions.executeWithoutResult(status -> {
+            transactions.run("Block of " + blockedId + " by " + blockerId, () -> {
                 if (blocks.existsById(new UserBlock.Key(blockerId, blockedId))) return;
                 blocks.saveAndFlush(new UserBlock(blockerId, blockedId));
                 friendships.deleteByUserIdAndFriendId(blockerId, blockedId);

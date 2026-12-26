@@ -175,10 +175,85 @@ class BlockedPlayersSocketTest {
     }
 
     /**
-     * In a 1v1 the block does this on its own, by ending the friendship that
-     * lets anybody watch. Here the friend on the board and the player who
-     * placed the block are two different people.
+     * The block ends the friendship that lets anybody watch, but only the one
+     * between those two: the friend on the board and the player the block is
+     * with are two different people.
      */
+    @Test
+    void aBlockKeepsAPlayerFromWatchingADuelThroughAMutualFriend() throws Exception {
+        Client friend = new Client("Solo friend");
+        Client rival = new Client("Solo rival");
+        Client blockedWatcher = new Client("Solo blocked watcher");
+        Client blockingWatcher = new Client("Solo blocking watcher");
+        Client welcomeWatcher = new Client("Solo welcome watcher");
+        for (Client watcher : List.of(blockedWatcher, blockingWatcher, welcomeWatcher)) watcher.befriend(friend);
+        rival.block(blockedWatcher);
+        blockingWatcher.block(rival);
+        assertThat(duels.start(friend.id, rival.id)).isNotNull();
+
+        for (Client watcher : List.of(blockedWatcher, blockingWatcher)) {
+            watcher.send("duel.spectate", Map.of("userId", friend.id));
+            assertThat(watcher.await("error", 5).path("code").asText()).isEqualTo("not_friends");
+            watcher.expectNothing("duel.spectate_state", 1);
+        }
+
+        welcomeWatcher.send("duel.spectate", Map.of("userId", friend.id));
+        welcomeWatcher.await("duel.spectate_state", 5);
+    }
+
+    /** Whichever of the two places it, and nobody else's watch is touched. */
+    @Test
+    void aBlockPlacedMidDuelEndsTheWatching() throws Exception {
+        Client friend = new Client("Watched friend");
+        Client rival = new Client("Watched rival");
+        Client blockedWatcher = new Client("Watched blocked watcher");
+        Client blockingWatcher = new Client("Watched blocking watcher");
+        Client welcomeWatcher = new Client("Watched welcome watcher");
+        assertThat(duels.start(friend.id, rival.id)).isNotNull();
+        for (Client watcher : List.of(blockedWatcher, blockingWatcher, welcomeWatcher)) {
+            watcher.befriend(friend);
+            watcher.send("duel.spectate", Map.of("userId", friend.id));
+            watcher.await("duel.spectate_state", 5);
+        }
+
+        rival.block(blockedWatcher);
+        blockingWatcher.block(rival);
+
+        for (Client watcher : List.of(blockedWatcher, blockingWatcher)) {
+            // It does not say that anybody has blocked anybody.
+            assertThat(watcher.await("duel.spectate_ended", 5).path("reason").asText()).isEqualTo("stopped");
+        }
+        friend.send("duel.submit", Map.of("word", wordAfter(friend.await("match.found", 5))));
+        welcomeWatcher.await("duel.spectate_state", 5);
+        blockedWatcher.expectNothing("duel.spectate_state", 1);
+        blockingWatcher.expectNothing("duel.spectate_state", 1);
+    }
+
+    @Test
+    void aBlockPlacedMidTeamDuelEndsTheWatchingToo() throws Exception {
+        Client friend = new Client("Team watched friend");
+        Client rival = new Client("Team watched rival");
+        Client blockedWatcher = new Client("Team watched blocked");
+        Client welcomeWatcher = new Client("Team watched welcome");
+        assertThat(teamDuels.start(
+                        friend.id, new Client("Team watched mate").id, new Client("Team watched other").id, rival.id))
+                .isNotNull();
+        for (Client watcher : List.of(blockedWatcher, welcomeWatcher)) {
+            watcher.befriend(friend);
+            watcher.send("duel.spectate", Map.of("userId", friend.id));
+            watcher.await("team_duel.spectate_state", 5);
+        }
+
+        rival.block(blockedWatcher);
+
+        assertThat(blockedWatcher.await("team_duel.spectate_ended", 5).path("reason").asText())
+                .isEqualTo("stopped");
+        friend.send("team_duel.submit", Map.of("word", wordAfter(friend.await("team_duel.match_found", 5))));
+        welcomeWatcher.await("team_duel.spectate_state", 5);
+        blockedWatcher.expectNothing("team_duel.spectate_state", 1);
+    }
+
+    /** The same for four: a friend of one of them, and a block with another. */
     @Test
     void aBlockKeepsAPlayerFromWatchingATeamDuelThroughAMutualFriend() throws Exception {
         Client friend = new Client("Mutual friend");
@@ -244,6 +319,19 @@ class BlockedPlayersSocketTest {
     }
 
     // --------------------------------------------------------------- helpers
+
+    /** An opening move: every seed word ends in one of these letters. */
+    private static String wordAfter(JsonNode matchFound) {
+        String letter = matchFound.path("needLetter").asText();
+        return switch (letter) {
+            case "e" -> "energy";
+            case "r" -> "random";
+            case "t" -> "tunnel";
+            case "w" -> "winter";
+            case "n" -> "number";
+            default -> throw new IllegalStateException("No word for '" + letter + "'");
+        };
+    }
 
     private String login(String name) throws Exception {
         HttpHeaders headers = new HttpHeaders();

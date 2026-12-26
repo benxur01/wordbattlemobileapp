@@ -280,9 +280,11 @@ seed'i oldingisi. Reyting, statistika, streak va tarix o'zgarmaydi, jang
 kutiladi. Akkaunti o'chirilgan yoki bloklangan o'yinchi kutilmaydi: ochiq
 turnirda joyi bo'shaydi, boshlanganida raqibi darhol o'tadi. Ikkala tomon ham
 yo'q bo'lsa ham bracket oxirigacha boradi — finalda hech kim qolmasa, turnir
-g'olibsiz tugaydi. Hali boshlanmagan yopiq (`PRIVATE`) do'stlar turnirini esa
-faqat tashkilotchisi boshlay oladi: uning akkaunti o'chirilsa yoki bloklansa,
-turnir bekor qilinadi (`tournament.cancelled`), boshlangani davom etadi.
+g'olibsiz tugaydi. Hali boshlanmagan do'stlar turnirini esa faqat tashkilotchisi
+boshlay oladi: uning akkaunti o'chirilsa yoki bloklansa, turnir bekor qilinadi
+(`tournament.cancelled`), boshlangani davom etadi. Ochiq (`PUBLIC`) yakkalik
+turniri bundan mustasno: oxirgi bo'sh joyni olgan o'yinchi uni o'zi boshlaydi.
+Ammo joylari takliflar bilan to'lib bo'lgan bo'lsa, u ham bekor qilinadi.
 
 Har bir turnir tashqariga `https://<WB_LINK_HOST>/t/<id>` ko'rinishidagi
 havola sifatida ulashilishi mumkin (native share sheet, `organize_tournament_manage_screen.dart`
@@ -410,11 +412,11 @@ Ulanish: `ws://host/ws?token=<jwt>`. Har bir kadr —
 | `tournament.match_walkover` | `match, winnerUserId?, advanced, reason(no_show/rating/unavailable), message` — jang o'yinsiz hal bo'ldi; o'sha paytda oflayn bo'lgan o'yinchiga keyingi ulanishida |
 | `tournament.removed` | `tournamentId, name, message` — hali boshlanmagan turnirdagi joy endi bu o'yinchiniki emas |
 | `tournament.bracket_update` | `tournamentId` — bracket o'zgardi, ochiq bo'lsa mijoz `GET /tournaments/{id}` bilan qayta yuklaydi |
-| `tournament.cancelled` | `tournamentId, name` — turnir bekor qilindi (tashkilotchi yoki admin tomonidan, yoki yopiq turnirning tashkilotchisi akkauntsiz qolgani uchun); barcha taklif qilinganlarga va, o'zi o'ynamasa ham, tashkilotchiga — har biriga bir marta |
+| `tournament.cancelled` | `tournamentId, name` — turnir bekor qilindi (tashkilotchi yoki admin tomonidan, yoki o'zi boshlana olmaydigan turnirning tashkilotchisi akkauntsiz qolgani uchun); barcha taklif qilinganlarga va, o'zi o'ynamasa ham, tashkilotchiga — har biriga bir marta |
 | `team_invite.sent` / `team_invite.incoming` / `team_invite.declined` / `team_invite.expired` | `inviteId`, `from`/`to`, `expiresInSeconds` |
 | `team.formed` | `teamId, partner` — ikkala a'zoga ham, taklif qabul qilinganda |
 | `team.disbanded` | `teamId, reason` (`cancelled`/`disconnected`/`stale`) — jamoa tarqatilganda, boshqa a'zoga |
-| `team.queue.joined` / `team.queue.left` | `since` / — |
+| `team.queue.joined` / `team.queue.left` | `since` / — — ikkala a'zoga ham; `left` a'zolardan biri boshqa jangga tushib yoki uzilib qidiruv tugaganda ham keladi |
 | `team_duel.match_found` | `duelId, partner, opponentOne, opponentTwo, rated, yourTurn, turnPlayerId, seedWord, needLetter, substitutedFrom?, turnSeconds, chain[]` |
 | `team_duel.update` | `rated, chain[{word,playerId,mine,ally,spentMs}], yourTurn, turnPlayerId, needLetter, substitutedFrom?, timeLeftMs, yourWords, partnerWords, opponentOneWords, opponentTwoWords` |
 | `team_duel.rejected` | `code, message` — `duel.rejected` bilan bir xil kodlar |

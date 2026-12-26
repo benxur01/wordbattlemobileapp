@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -24,6 +25,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import uz.wordbattle.friend.FriendRequestEntity.Status;
+import uz.wordbattle.moderation.BlockService;
 
 /**
  * The friend request answered twice in the same instant — the other half of what
@@ -62,6 +64,9 @@ class FriendRequestResolutionRaceTest {
     /** And so the pair constraint can refuse an edge somebody else just made. */
     @MockitoSpyBean
     private FriendshipRepository friendships;
+
+    @Autowired
+    private BlockService blocks;
 
     @Test
     void anAcceptThatLosesTheRaceForTheRequestIsAConflictRatherThanACrash() throws Exception {
@@ -188,6 +193,32 @@ class FriendRequestResolutionRaceTest {
 
         assertThat(friendships.findByUserId(oneId)).isEmpty();
         assertThat(friendships.findByUserId(twoId)).isEmpty();
+    }
+
+    /** And a block, which goes through the friendship's rows and the request's. */
+    @Test
+    void soIsABlock() throws Exception {
+        String blocker = login("Zilola");
+        String blocked = login("Jahongir");
+        long blockerId = userId(blocker);
+        long blockedId = userId(blocked);
+        friendships.save(new Friendship(blockerId, blockedId));
+        friendships.save(new Friendship(blockedId, blockerId));
+        AtomicInteger deletes = new AtomicInteger();
+        willAnswer(invocation -> {
+            if (deletes.getAndIncrement() == 0) throw new CannotAcquireLockException("deadlock detected");
+            friendships.deleteAll(friendships.findByUserId(invocation.getArgument(0)));
+            return null;
+        }).given(friendships).deleteByUserIdAndFriendId(any(), any());
+
+        mvc.perform(post("/api/users/" + blockedId + "/block").header("Authorization", "Bearer " + blocker))
+                .andExpect(status().isNoContent());
+
+        assertThat(blocks.blockedEitherWay(blockerId, blockedId)).isTrue();
+        assertThat(friendships.findByUserId(blockerId)).isEmpty();
+        assertThat(friendships.findByUserId(blockedId)).isEmpty();
+        // The one given up, and both directions once more.
+        assertThat(deletes).hasValue(3);
     }
 
     // --------------------------------------------------------------- helpers

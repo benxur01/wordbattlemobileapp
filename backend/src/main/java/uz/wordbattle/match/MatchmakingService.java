@@ -190,7 +190,7 @@ public class MatchmakingService {
                 queue.remove(first.userId());
                 queue.remove(best.userId());
                 log.info("Paired {} and {} (rating gap {})", first.userId(), best.userId(), Math.round(bestGap));
-                if (duels.start(first.userId(), best.userId()) == null) {
+                if (!startDuel(first, best)) {
                     // An invite was accepted for one of them between the check
                     // above and the start. Dropped from the queue and given no
                     // duel, the other would watch the search screen spin with
@@ -199,6 +199,19 @@ public class MatchmakingService {
                     requeue(best);
                 }
             }
+        }
+    }
+
+    /**
+     * False when there is no duel. An account erased in this very moment is
+     * refused with an exception, and the one paired with it is still searching.
+     */
+    private boolean startDuel(Waiting one, Waiting two) {
+        try {
+            return duels.start(one.userId(), two.userId()) != null;
+        } catch (RuntimeException e) {
+            log.warn("Duel between {} and {} did not start", one.userId(), two.userId(), e);
+            return false;
         }
     }
 
@@ -221,7 +234,12 @@ public class MatchmakingService {
             log.info("No human for {} after {}s, starting a bot duel", waiting.userId(), limit);
             // Nothing to do if this one is refused: the only reason is a duel
             // that started underneath us, and their screen has moved on to it.
-            duels.startAgainstBot(waiting.userId());
+            try {
+                duels.startAgainstBot(waiting.userId());
+            } catch (RuntimeException e) {
+                log.warn("Bot duel for {} did not start", waiting.userId(), e);
+                requeue(waiting);
+            }
         }
     }
 

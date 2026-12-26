@@ -121,6 +121,11 @@ public class TeamMatchmakingService {
      * only every candidate here is a team of two, so "still eligible" means
      * both members still teamed together, still connected and not already
      * playing anything, rather than just one player.
+     *
+     * <p>And a team that is dropped is told. A lone player leaves the 1v1 queue
+     * this way only for a duel that is on their screen by then, or with no socket
+     * left to be told on; here it takes only one of the two, and the other would
+     * be left on a search screen that nothing is searching for.
      */
     private synchronized void pair() {
         List<Waiting> waiting = new ArrayList<>(queue.values());
@@ -130,7 +135,7 @@ public class TeamMatchmakingService {
             Waiting first = waiting.get(i);
             if (!queue.containsKey(first.teamId())) continue;
             if (!stillEligible(first)) {
-                queue.remove(first.teamId());
+                drop(first);
                 continue;
             }
 
@@ -142,7 +147,7 @@ public class TeamMatchmakingService {
                 Waiting other = waiting.get(j);
                 if (!queue.containsKey(other.teamId())) continue;
                 if (!stillEligible(other)) {
-                    queue.remove(other.teamId());
+                    drop(other);
                     continue;
                 }
                 double gap = Math.abs(first.rating() - other.rating());
@@ -162,15 +167,27 @@ public class TeamMatchmakingService {
                 queue.remove(first.teamId());
                 queue.remove(best.teamId());
                 log.info("Paired team {} and team {} (rating gap {})", first.teamId(), best.teamId(), Math.round(bestGap));
-                if (teamDuels.start(first.memberOne(), first.memberTwo(), best.memberOne(), best.memberTwo()) == null) {
+                if (!startDuel(first, best)) {
                     // One of the four was registered into some other duel, or
-                    // one team was found stale, between the checks above and
-                    // the start — the same race MatchmakingService.pair
+                    // had their account taken away, between the checks above
+                    // and the start — the same race MatchmakingService.pair
                     // guards against for a single player.
                     requeue(first);
                     requeue(best);
+                    dropIfBarred(first);
+                    dropIfBarred(best);
                 }
             }
+        }
+    }
+
+    /** False when there is no duel, an account that is not there any more included. */
+    private boolean startDuel(Waiting one, Waiting two) {
+        try {
+            return teamDuels.start(one.memberOne(), one.memberTwo(), two.memberOne(), two.memberTwo()) != null;
+        } catch (RuntimeException e) {
+            log.warn("Team duel between {} and {} did not start", one.teamId(), two.teamId(), e);
+            return false;
         }
     }
 
@@ -183,9 +200,45 @@ public class TeamMatchmakingService {
                 && !live.isBusy(waiting.memberTwo());
     }
 
+    /** Back into the queue with the wait already served, unless the refusal was about this very team. */
     private void requeue(Waiting waiting) {
-        if (!stillEligible(waiting)) return;
-        queue.putIfAbsent(waiting.teamId(), waiting);
+        if (stillEligible(waiting)) {
+            queue.putIfAbsent(waiting.teamId(), waiting);
+        } else {
+            tellDropped(waiting);
+        }
+    }
+
+    /**
+     * Out of the queue again if one of the two has been banned or has deleted
+     * their account. Only a refused start asks: the socket is closed right
+     * around such a moment, and {@link #stillEligible} sees that by itself. By
+     * now both teams are back in, so a database that does not answer costs
+     * neither its place.
+     */
+    private void dropIfBarred(Waiting waiting) {
+        long able = users.allByIds(List.of(waiting.memberOne(), waiting.memberTwo())).stream()
+                .filter(member -> !member.isBanned())
+                .count();
+        if (able < 2) drop(waiting);
+    }
+
+    private void drop(Waiting waiting) {
+        // Whoever takes it out does the telling, and leave() may have been first.
+        if (queue.remove(waiting.teamId(), waiting)) tellDropped(waiting);
+    }
+
+    /**
+     * The frame {@link #leave} sends, which takes the app off the search screen
+     * and says that the partner has ended the search. For the one it is news to,
+     * that is so: whichever of the two is playing or gone knows it already.
+     */
+    private void tellDropped(Waiting waiting) {
+        for (long memberId : List.of(waiting.memberOne(), waiting.memberTwo())) {
+            // Not to somebody with another team by now, whose search this is not.
+            if (teams.teamOf(memberId).filter(team -> team.id() != waiting.teamId()).isPresent()) continue;
+            sockets.send(memberId, "team.queue.left", Map.of());
+        }
     }
 
     private double bandFor(Waiting waiting) {

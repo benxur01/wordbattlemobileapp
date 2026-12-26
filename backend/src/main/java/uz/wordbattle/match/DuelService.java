@@ -817,6 +817,13 @@ public class DuelService {
             sockets.sendError(callerId, "not_in_duel", "Do'stingiz hozir jangda emas");
             return;
         }
+        // The friendship answers for the friend, since a block would have ended
+        // it, but not for whoever they are playing. Which of the two it was is
+        // not said: a blocked player hears what a stranger does.
+        if (blocks.blockedAcross(List.of(callerId), List.of(session.playerOne(), session.playerTwo()))) {
+            sockets.sendError(callerId, "not_friends", "Avval do'st bo'lish kerak");
+            return;
+        }
 
         stopSpectating(callerId);
 
@@ -848,6 +855,23 @@ public class DuelService {
         // this class uses elsewhere costs nothing to repeat — must not lose
         // spectators that just joined it.
         if (spectators.isEmpty()) spectatorsByDuelId.remove(duelId, spectators);
+    }
+
+    /**
+     * Ends whatever either of the two is watching the other play, now that a
+     * block stands between them. The reason names no block: nothing tells a
+     * blocked player that they are.
+     */
+    public void endSpectatingBetween(long one, long two) {
+        endSpectatingOf(one, two);
+        endSpectatingOf(two, one);
+    }
+
+    private void endSpectatingOf(long spectatorId, long playerId) {
+        String duelId = spectatingDuelByUser.get(spectatorId);
+        if (duelId == null || !duelId.equals(duelByPlayer.get(playerId))) return;
+        stopSpectating(spectatorId);
+        sockets.send(spectatorId, "duel.spectate_ended", Map.of("reason", "stopped"));
     }
 
     /** Every spectator still watching, pushed the same frame each player got. */

@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import uz.wordbattle.auth.AuthPrincipal;
 import uz.wordbattle.auth.CurrentUser;
+import uz.wordbattle.match.DuelService;
+import uz.wordbattle.match.TeamDuelService;
 
 /** Blocking and reporting another player, from wherever the app shows them. */
 @RestController
@@ -15,10 +17,15 @@ public class ModerationController {
 
     private final BlockService blocks;
     private final ReportService reports;
+    private final DuelService duels;
+    private final TeamDuelService teamDuels;
 
-    public ModerationController(BlockService blocks, ReportService reports) {
+    public ModerationController(
+            BlockService blocks, ReportService reports, DuelService duels, TeamDuelService teamDuels) {
         this.blocks = blocks;
         this.reports = reports;
+        this.duels = duels;
+        this.teamDuels = teamDuels;
     }
 
     /**
@@ -39,6 +46,10 @@ public class ModerationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void block(@CurrentUser AuthPrincipal principal, @PathVariable("id") Long id) {
         blocks.block(principal.userId(), id);
+        // Here, where the block is written and done with: both engines ask the
+        // block service, so it cannot reach back for them.
+        duels.endSpectatingBetween(principal.userId(), id);
+        teamDuels.endSpectatingBetween(principal.userId(), id);
     }
 
     @DeleteMapping("/{id}/block")

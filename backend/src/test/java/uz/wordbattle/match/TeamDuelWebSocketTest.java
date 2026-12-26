@@ -371,6 +371,36 @@ class TeamDuelWebSocketTest {
         assertThat(aOne.await("error", 5).path("code").asText()).isEqualTo("no_team");
     }
 
+    /**
+     * The search belongs to both, and one of them is suddenly in a duel of their
+     * own. The app of that one is on its board; the other's used to be left on
+     * the search screen, with nothing searching for the team any more.
+     */
+    @Test
+    void aSearchEndedByADuelOfOneOfTheTwoIsEndedForBoth() throws Exception {
+        String oneToken = login("Left searching");
+        String twoToken = login("Off to a bot");
+        befriend(oneToken, twoToken);
+        aOne = new Client(oneToken);
+        aTwo = new Client(twoToken);
+        aOne.await("hello", 5);
+        aTwo.await("hello", 5);
+        aOne.send("team_invite.send", Map.of("userId", userId(twoToken)));
+        aTwo.send("team_invite.accept",
+                Map.of("inviteId", aTwo.await("team_invite.incoming", 5).path("inviteId").asText()));
+        aOne.await("team.formed", 5);
+        aOne.send("team.queue.join", Map.of());
+        aOne.await("team.queue.joined", 5);
+        aTwo.await("team.queue.joined", 5);
+
+        aTwo.send("queue.bot", Map.of("rating", 1200));
+
+        aTwo.await("match.found", 5);
+        aOne.await("team.queue.left", 5);
+        aTwo.await("team.queue.left", 5);
+        aOne.expectNothing("team.queue.left", 2);
+    }
+
     @Test
     void aFormedTeamIsDisbandedWhenEitherMemberCancels() throws Exception {
         String oneToken = login("Canceller");
