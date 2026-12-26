@@ -53,7 +53,16 @@ class GoogleAuth {
       }
       return idToken;
     } on GoogleSignInException catch (e) {
-      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      // For the developer: what the player is told below never names the cause,
+      // and a cancel is not told at all.
+      debugPrint('GoogleAuth.signIn error: $e');
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        if (!_refusedByGoogle(e.description)) return null;
+        throw ApiException(
+          'google_refused',
+          "Google orqali kirib bo'lmadi. Taxallus va parol bilan davom eting.",
+        );
+      }
       throw ApiException('google_${e.code.name}', _messageFor(e.code));
     } on ApiException {
       rethrow;
@@ -75,6 +84,17 @@ class GoogleAuth {
       // Nothing to do — our own session is being dropped regardless.
     }
   }
+
+  /// Whether a "cancel" was Google turning the app down, which is what Android
+  /// makes of a build signed with a key the console does not know.
+  ///
+  /// The plugin passes both on under the same code with `details` empty, so the
+  /// text of Credential Manager is all there is to go by: "[16] Account reauth
+  /// failed." The number will not do, being Play services' own for "cancelled".
+  /// Google promises no text either, so any other is taken for the player's own
+  /// cancel.
+  static bool _refusedByGoogle(String? description) =>
+      description != null && description.toLowerCase().contains('account reauth failed');
 
   static String _messageFor(GoogleSignInExceptionCode code) => switch (code) {
         // Android reports a bad SHA-1 or client id this way — worth naming,

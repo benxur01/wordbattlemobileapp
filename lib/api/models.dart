@@ -40,6 +40,19 @@ class UserDto {
   /// number.
   final bool provisional;
 
+  /// The same player after a duel, as its result states them. It says nothing of
+  /// [provisional], which stays until the server next sends the player whole.
+  UserDto afterDuel({required int rating, required int streakDays}) => UserDto(
+        id: id,
+        nickname: nickname,
+        displayName: displayName,
+        initial: initial,
+        city: city,
+        rating: rating,
+        streakDays: streakDays,
+        provisional: provisional,
+      );
+
   /// The name every screen draws. The server labels the players it cannot name
   /// — a deleted opponent arrives as "O'chirilgan akkaunt" — so this last
   /// fallback is for a live account with no nickname yet and no name from

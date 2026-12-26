@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:word_battle/admin/admin_api_client.dart';
+import 'package:word_battle/admin/admin_models.dart';
 import 'package:word_battle/api/api_exception.dart';
 
 /// The panel's client, where the two answers that mean something other than
@@ -262,6 +264,22 @@ void main() {
       expect(page.items[1].targetLabel, '—');
       expect(page.items[1].actionLabel, 'Blok olindi');
       expect(page.items.last.actionLabel, 'Turnirdan chiqarildi');
+    });
+
+    // Read off the server's own list, so that one added there is missed here.
+    test('every action the server writes down has a name in the audit log', () {
+      final source = File('backend/src/main/java/uz/wordbattle/admin/AdminAuditService.java').readAsStringSync();
+      final actions = [
+        for (final constant in RegExp(r'public static final String \w+\s*=\s*"([^"]+)"').allMatches(source))
+          constant[1]!,
+      ];
+      expect(actions, containsAll(['user_ban', 'tournament_cancel', 'report_resolve']));
+
+      final labels = {
+        for (final action in actions) action: AdminAuditEntry.fromJson({'id': 1, 'action': action}).actionLabel,
+      };
+      expect([for (final entry in labels.entries) if (entry.key == entry.value) entry.key], isEmpty);
+      expect(labels.values.toSet(), hasLength(actions.length), reason: 'no two of them read the same');
     });
 
     test('a bot duel has no second account, and says so', () async {

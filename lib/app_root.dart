@@ -406,6 +406,11 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   // ---- account ----
   UserDto? me;
+
+  /// Counts what the socket has said about [me]. A request that was already
+  /// under way by then may have been answered from before it, so its answer
+  /// does not replace [me] — see [_loadProfile].
+  int _meTold = 0;
   bool busy = false;
   bool passwordResetAvailable = false;
   bool recoveryEmailVerified = false;
@@ -1479,13 +1484,14 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   Future<void> _loadProfile() async {
     unawaited(_loadFavorites());
+    final told = _meTold;
     try {
       final data = await _api.profile();
       final recovery = await _api.recoveryEmailStatus();
       if (!mounted) return;
       setState(() {
         profile = data;
-        me = data.user;
+        if (told == _meTold) me = data.user;
         passwordResetAvailable = recovery.passwordResetAvailable;
         recoveryEmailVerified = recovery.verified;
         recoveryEmailMasked = recovery.maskedEmail;
@@ -2488,7 +2494,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         final user = event.payload['user'];
         final state = LiveState.fromHello(event.payload);
         setState(() {
-          if (user is Map<String, dynamic>) me = UserDto.fromJson(user);
+          if (user is Map<String, dynamic>) {
+            me = UserDto.fromJson(user);
+            _meTold++;
+          }
           onlineCount = (event.payload['onlineCount'] as num?)?.toInt() ?? onlineCount;
           if (state != null) _takeState(state);
         });
@@ -2607,6 +2616,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           event.payload,
           fallbackWords: duel?.chain ?? const [],
         );
+        _takeOwnResult(result.ratingAfter, result.streakDays);
         if (!duelFrameApplies(duel?.duelId, result.duelId)) return;
         _resultWait?.cancel();
         _forfeitedDuelId = null;
@@ -2842,6 +2852,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
             ));
       case 'team_duel.finished':
         final result = TeamFinishedDuel.fromJson(event.payload);
+        _takeOwnResult(result.ratingAfter, result.streakDays);
         if (!duelFrameApplies(teamDuel?.duelId, result.duelId)) return;
         _resultWait?.cancel();
         _forfeitedTeamDuelId = null;
@@ -3165,13 +3176,14 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// [_refreshSocial]: the profile and the history load for themselves when
   /// they are opened.
   Future<void> _refreshRecord() async {
+    final told = _meTold;
     try {
       final data = await _api.profile();
       final matches = await _api.matchHistory();
       if (!mounted) return;
       setState(() {
         profile = data;
-        me = data.user;
+        if (told == _meTold) me = data.user;
         history = matches;
       });
     } on ApiException catch (e) {
@@ -3179,6 +3191,22 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     } catch (_) {
       // Silent, as above.
     }
+  }
+
+  /// Brings [me] up to what a finished duel left the player with, for the lobby
+  /// and the header of the next duel. This goes for the result of a duel already
+  /// left behind as well: it may not touch the board, but the rating is theirs.
+  ///
+  /// A result the server could not write down comes as all zeros and changed
+  /// nothing. The streak tells: any duel that was written down makes it one day
+  /// at least.
+  void _takeOwnResult(int rating, int streakDays) {
+    final user = me;
+    if (user == null || streakDays < 1) return;
+    setState(() {
+      me = user.afterDuel(rating: rating, streakDays: streakDays);
+      _meTold++;
+    });
   }
 
   /// Shows news the player must not miss: once it can be read, and one at a
