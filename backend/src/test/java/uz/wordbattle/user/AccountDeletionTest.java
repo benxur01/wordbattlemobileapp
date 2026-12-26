@@ -150,6 +150,27 @@ class AccountDeletionTest {
                 .isNotEmpty();
     }
 
+    /** The one personal thing only an account without a Google identity has. */
+    @Test
+    void deletingAPasswordAccountTakesThePasswordWithIt() throws Exception {
+        String registered = mvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nickname\":\"parolli_gone\",\"email\":\"parolli_gone@example.test\","
+                                + "\"password\":\"jasur07\"}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String leaving = mapper.readTree(registered).get("token").asText();
+        long leavingId = userId(leaving);
+        assertThat(users.findById(leavingId).orElseThrow().getPasswordHash()).isNotNull();
+
+        mvc.perform(delete("/api/users/me").header("Authorization", "Bearer " + leaving))
+                .andExpect(status().isNoContent());
+
+        assertThat(users.findById(leavingId).orElseThrow().getPasswordHash()).isNull();
+    }
+
     /**
      * Deleting mid-duel. The opponent has to be handed the win — a player who
      * no longer exists is not coming back to take their turn — and the result

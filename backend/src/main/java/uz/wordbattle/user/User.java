@@ -9,6 +9,8 @@ import uz.wordbattle.rating.Glicko2;
 @Table(name = "users")
 public class User {
 
+    private static final int MAX_DISPLAY_NAME = 64;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -84,7 +86,7 @@ public class User {
     @Column(name = "pending_recovery_email", length = 320)
     private String pendingRecoveryEmail;
 
-    @Column(name = "display_name", length = 64)
+    @Column(name = "display_name", length = MAX_DISPLAY_NAME)
     private String displayName;
 
     @Column(name = "city", length = 64)
@@ -176,7 +178,19 @@ public class User {
     protected User() {}
 
     private User(String displayName) {
-        this.displayName = displayName;
+        this.displayName = fitted(displayName);
+    }
+
+    /**
+     * A name as long as the column can hold. It comes from outside — Google
+     * puts no such limit on one — and nobody should be turned away at sign-in
+     * over the length of their name. The cut steps back rather than fall in the
+     * middle of a surrogate pair: half an emoji is not text a phone can draw.
+     */
+    private static String fitted(String displayName) {
+        if (displayName == null || displayName.length() <= MAX_DISPLAY_NAME) return displayName;
+        boolean splitsAPair = Character.isHighSurrogate(displayName.charAt(MAX_DISPLAY_NAME - 1));
+        return displayName.substring(0, splitsAPair ? MAX_DISPLAY_NAME - 1 : MAX_DISPLAY_NAME);
     }
 
     public static User withGoogle(String googleSubject, String displayName) {
@@ -268,10 +282,15 @@ public class User {
      * the anonymous shell old match rows refer to. Clearing {@code
      * googleSubject} also releases the Google identity, so the same person can
      * start again from scratch later.
+     *
+     * <p>The password hash opens nothing once the nickname is gone, and is
+     * cleared for what it is made from: something the player chose, and may
+     * well be using elsewhere.
      */
     public void anonymise(Instant at) {
         this.deletedAt = at;
         this.googleSubject = null;
+        this.passwordHash = null;
         this.nickname = null;
         this.displayName = null;
         this.city = null;

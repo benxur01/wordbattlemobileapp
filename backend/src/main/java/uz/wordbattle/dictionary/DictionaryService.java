@@ -31,11 +31,12 @@ import org.springframework.stereotype.Service;
  * from third-party sources that carry entries this game should not use, so two
  * hand-curated exclusion lists are subtracted on top: {@code invalid-en.txt}
  * (abbreviations and unit symbols that are not words at all) applies to
- * everything, and {@code bot-excluded-en.txt} (proper nouns) applies only to the
- * bot's pool — the bot answering "aberdeen" reads as a bug, whereas rejecting a
- * player for it would only be pedantic.
+ * everything, and {@code bot-excluded-en.txt} (proper nouns, and words the bot
+ * would insult or embarrass somebody with) applies only to the bot's pool — the
+ * bot answering "aberdeen" reads as a bug, whereas rejecting a player for it
+ * would only be pedantic.
  *
- * <p>What is left of the large list once the common subset and the proper nouns
+ * <p>What is left of the large list once the common subset and the exclusions
  * are taken out of it is indexed as well, as the pool a strong bot answers from
  * — see {@link Band}.
  *

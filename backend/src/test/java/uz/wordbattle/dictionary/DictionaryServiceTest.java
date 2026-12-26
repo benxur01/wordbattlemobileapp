@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,30 @@ class DictionaryServiceTest {
     private static final double RARE = 1400;
 
     private static final double RAREST = 1900;
+
+    /**
+     * Stems no word of the bot's may carry, wherever in it they stand. The stem
+     * is what is held rather than the list of words, so that a longer
+     * dictionary or a new theme cannot bring in a relative of something the
+     * list already names. The brackets let through the innocent words that
+     * happen to be spelled with one: whorl, sawhorse, damnify, niggle,
+     * stoneground, pretardy, ravaging, congenital — and the "^" a debugger.
+     */
+    private static final Pattern OFFENSIVE_STEM = Pattern.compile("fuck|shit|cunt|bitch|bastard|slut"
+            + "|whor(?!l|r|t|n|se)|asshole|arsehole|bollock|^bugger|damn(?!i[fi]|o|u)"
+            + "|nigg(?!l)|negro(?!w|un)|mulatt|redskin|wetback|gypsy|gipsy|faggot"
+            + "|(?<!p)retard|crippl|imbecil|penis|vagin(?!g)|vulv|clitor|scrot|orgasm|masturb|ejacul"
+            + "|(?<!con|pro|imo|uni)(?<!in)genital|sexual|fetish|porn|dildo|prostitut|brothel"
+            + "|incest|molest|p(a?)edophil|bestial");
+
+    /** Words that are offensive by themselves and harmless inside a longer one. */
+    private static final Set<String> OFFENSIVE_WORDS = Set.of(
+            "anal", "anus", "arse", "ass", "boob", "boobs", "butt", "butts", "chink", "cock", "cocks", "coon",
+            "crap", "craps", "cum", "dago", "darky", "dick", "dyke", "erotic", "erotica", "fag", "fart", "gook",
+            "homo", "honky", "horny", "idiot", "jackass", "jap", "jew", "kaffir", "kike", "kraut", "midget",
+            "moron", "nazi", "nude", "nudist", "peeing", "piss", "polack", "prick", "pussy", "queer", "randy",
+            "rape", "rapist", "sex", "sexy", "spastic", "sperm", "spic", "squaw", "swingers", "tit", "tits",
+            "titty", "turd", "twat", "wank", "whitey", "wog", "wop", "yid");
 
     private static DictionaryService dictionary;
 
@@ -86,6 +111,34 @@ class DictionaryServiceTest {
         assertThat(botPoolFor('b')).doesNotContain("blvd", "biol", "bool");
         assertThat(botPoolFor('d')).doesNotContain("dept", "dist");
         assertThat(botPoolFor('m')).doesNotContain("misc", "mins", "mens");
+    }
+
+    /**
+     * Everything the bot can say, which is far more than it usually does: the
+     * hard bands answer from the long tail of the dictionary, and that is where
+     * nearly all of these stood. The everyday pool had its share too — "butts"
+     * and "sexual" are frequent enough on the web to be in a frequency list.
+     */
+    @Test
+    void botNeverAnswersWithAnOffensiveWord() {
+        assertThat(everythingTheBotMaySay())
+                .hasSizeGreaterThan(300_000)
+                .filteredOn(word -> OFFENSIVE_WORDS.contains(word)
+                        || OFFENSIVE_STEM.matcher(word).find())
+                .isEmpty();
+    }
+
+    @Test
+    void keepsInnocentWordsThatAreSpelledWithAnOffensiveOne() {
+        assertThat(everythingTheBotMaySay())
+                .contains("assess", "cockpit", "peacock", "grape", "scrap", "raccoon", "sextant", "titmouse")
+                .contains("whorl", "sawhorse", "debugger", "niggle", "congenital", "gypsum", "analogy", "therapist");
+    }
+
+    @Test
+    void playersMayStillPlayWhatTheBotMayNot() {
+        assertThat(List.of("bastard", "butts", "damn", "fetish", "idiot", "sexual", "sperm"))
+                .allSatisfy(word -> assertThat(dictionary.isValid(word)).as(word).isTrue());
     }
 
     @Test
@@ -260,6 +313,23 @@ class DictionaryServiceTest {
             assertThat(used.add(word)).as("%s served twice", word).isTrue();
         }
         return used;
+    }
+
+    /**
+     * Both pools of every letter and of every theme, by way of the hints: they
+     * read the very lists the bot moves from, and asking for more of them than
+     * there are walks the whole of one, where draining the long tail through
+     * {@code botMove} would take a scan of it per word.
+     */
+    private Set<String> everythingTheBotMaySay() {
+        Set<String> words = new LinkedHashSet<>();
+        for (char letter = 'a'; letter <= 'z'; letter++) {
+            words.addAll(dictionary.hints(letter, Set.of(), 100_000, 3, null));
+            for (WordTheme theme : WordTheme.values()) {
+                words.addAll(dictionary.hints(theme, letter, Set.of(), 1_000));
+            }
+        }
+        return words;
     }
 
     /** What a bot at {@code rating} actually answers with, over a fresh chain. */

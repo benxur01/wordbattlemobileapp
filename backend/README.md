@@ -52,7 +52,7 @@ bo'lsa Testcontainers, bo'lmasa ichki (embedded) server. Pastdagi
 |---|---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | PostgreSQL ulanishi | `localhost:5432/wordbattle` |
 | `JWT_SECRET` | Tokenlarni imzolash. **Kamida 32 bayt. Standart qiymat yo'q** — berilmasa server ko'tarilmaydi | — |
-| `SPRING_PROFILES_ACTIVE` | Prodda `prod` qiling: shunda namunaviy yoki bo'sh `DB_PASSWORD` (`DatabasePasswordGuard`), `DEV_LOGIN_ENABLED=true` (`DevLoginGuard`) yoki SMTP sozlamalari yo'q holatda (`RecoveryMailConfigurationGuard`) server ko'tarilmaydi | bo'sh |
+| `SPRING_PROFILES_ACTIVE` | Prodda `prod` qiling: shunda namunaviy yoki bo'sh `DB_PASSWORD` (`DatabasePasswordGuard`), `DEV_LOGIN_ENABLED=true` (`DevLoginGuard`) yoki SMTP sozlamalari yo'q holatda (`RecoveryMailConfigurationGuard`) server ko'tarilmaydi. Bo'sh qolsa va baza boshqa mashinada (yoki compose'da) bo'lsa, server har startda ogohlantiradi (`DeploymentWarnings`); `dev` qiymati uni o'chiradi | bo'sh |
 | `CORS_ALLOWED_ORIGINS` | Brauzer origin'lari (vergul bilan). Bo'sh bo'lsa CORS umuman yo'q — telefon ilovasiga kerak emas | bo'sh |
 | `TIME_ZONE` | Streak va kunlik so'z qaysi kun bo'yicha almashadi | `Asia/Tashkent` |
 | `WS_FRAMES_PER_SECOND` / `WS_FRAME_BURST` | Soketdagi freym cheklovi (bitta o'yinchiga) | `20` / `40` |
@@ -85,7 +85,9 @@ manzili — TCP ulanishning o'zi, `X-Forwarded-For` o'qilmaydi: server oldida
 hech narsa bo'lmasa bu sarlavhani faqat mijozning o'zi yozgan bo'ladi va har
 urinishda yangi manzil yozib, cheklovni chetlab o'tardi. Server oldida nginx
 yoki balanser turgan bo'lsa esa hamma o'yinchi proxy'ning bitta manzilida,
-bitta cheklovni bo'lishadi — shunda `native` qiling. Tomcat'ning
+bitta cheklovni bo'lishadi — shunda `native` qiling. (`prod` profilida `none`
+qolgan bo'lsa server buni startda logga yozadi, lekin ishga tushaveradi:
+oldida proxy bor-yo'qligini o'zi bila olmaydi.) Tomcat'ning
 `RemoteIpValve` i manzilni `X-Forwarded-For` dan oladi, lekin faqat ulanish
 ishonchli proxy'dan kelganda: standart bo'yicha xususiy, loopback yoki
 link-local manzil (Docker tarmog'idagi nginx konteyneri ham shunga kiradi).
@@ -130,7 +132,12 @@ yuradi, va har bir so'rovda shu raqam qatordagisi bilan solishtiriladi:
 
 - `POST /api/auth/logout` hisoblagichni bittaga oshiradi → o'sha akkauntning
   **barcha** tokenlari o'sha zahoti o'ladi (tokenning o'ziga emas, akkauntga
-  bog'langan — bir qurilmadan chiqish hammasidan chiqaradi);
+  bog'langan — bir qurilmadan chiqish hammasidan chiqaradi). Ochiq turgan soket
+  ham yopiladi: token faqat ulanish paytida tekshiriladi, demak ochiq soket
+  aks holda ishlayverardi. Davom etayotgan jang shu zahoti taslim hisoblanadi —
+  uzilish uchun beriladigan kutish vaqti bunga tegishli emas;
+- parol tiklanganda (`/api/auth/password-reset/complete`) ham aynan shunday:
+  tokenlar o'ladi, soket yopiladi;
 - akkaunt o'chirilganda hisoblagich umuman o'qilmaydi (`deleted_at is not
   null`), demak o'chirilgan akkauntning tokeni ham o'lik;
 - akkaunt bloklanganda ham xuddi shunday (`banned_at is not null`) — ban
@@ -230,8 +237,14 @@ qilish uchun, qatnashchi bo'lish shart emas.
 | GET | `/tournaments/active` | hozir o'ynalayotgan turnirlar — lobbi kartochkasi uchun |
 | GET | `/tournaments/{id}` | to'liq bracket: barcha bosqichlar, har bir jangning holati va g'olibi |
 | GET | `/tournaments/mine` | javobsiz takliflar va boshlashga tayyor janglar — jonli soket kadrining REST zaxira nusxasi |
-| POST | `/tournaments/{id}/accept` · `/decline` | faqat shu taklifning egasi uchun |
+| POST | `/tournaments/{id}/accept` · `/decline` | faqat shu taklifning egasi uchun. Hamma joy band bo'lsa qabul qilish `409 tournament_full`, turnir boshlangan bo'lsa `400 tournament_not_open` qaytaradi |
 | POST | `/tournaments/{id}/cancel` | faqat tashkilotchi uchun — o'zi tashkil qilgan turnirni bekor qiladi |
+
+Jang o'ynalayotganda server to'xtasa, uning natijasi yo'q: jang faqat xotirada
+edi. Keyingi startda bunday janglar yana "tayyor" holatiga qaytadi va ikkala
+tomonga qayta taklif qilinadi (`InterruptedMatchRecovery`) — boshidan
+o'ynaladi. Bu serverning **bitta nusxasiga** mo'ljallangan: ikkitasi bitta
+bazada yonma-yon ishlasa, yangisi eskisining jonli jangini ham qaytarib yuborardi.
 
 Har bir turnir tashqariga `https://<WB_LINK_HOST>/t/<id>` ko'rinishidagi
 havola sifatida ulashilishi mumkin (native share sheet, `organize_tournament_manage_screen.dart`
@@ -366,7 +379,9 @@ janglarda — so'z lug'atda bor, lekin mavzuga kirmaydi), `not_your_turn`.
 
 Uzilish = mag'lubiyat: soket yopilsa server jangni raqib foydasiga tugatadi
 (aks holda simni sug'urish bepul qochish yo'li bo'lardi). Qayta ulanganda
-server jangning joriy holatini o'zi yuboradi.
+server jangning joriy holatini o'zi yuboradi. Ulanishi ochiq turib, kelganini
+o'qimay qo'ygan telefon ham uzilgan hisoblanadi: unga yozish 5 soniyadan oshsa,
+server soketni yopadi (`PlayerSocket`) — aks holda qolgan o'yinchilar uni kutardi.
 
 ### 2v2 ("jamoa") rejimi
 
@@ -381,7 +396,8 @@ yuborgan, "2-a'zo" — uni qabul qilgan o'yinchi; qaysi jamoa "A" bo'lishi
 o'zboshimchalik bilan — navbatga birinchi qo'yilgan jamoa. So'z zanjiri qoidasi
 1v1 bilan aynan bir xil (kamdan-kam harflar, taymer, lug'at) — farqi shuki,
 kimdir navbatini yutqazsa (vaqt tugashi, taslim bo'lish), butun jamoasi
-mag'lub bo'ladi, faqat o'sha o'yinchi emas.
+mag'lub bo'ladi, faqat o'sha o'yinchi emas. O'yinchi bir vaqtda faqat bitta
+jangda bo'ladi, qaysi rejimda bo'lmasin (`LiveDuels`).
 
 Reyting: har bir o'yinchi alohida, Glicko-2 orqali, lekin **haqiqiy shaxs
 emas, balki qarama-qarshi jamoaning ikkala a'zosining reytingi/og'ish
@@ -409,7 +425,8 @@ statistika va o'rganilgan so'zlar esa hisobga olinadi (`rated: false`).
 **So'z tekshiruvi.** ~357 700 so'zli ro'yxat serverda (`words/valid-en.txt`),
 bot esa ~7 350 keng tarqalgan so'zdan tanlaydi, shunda uning yurishlari tabiiy
 ko'rinadi. Ikkala ro'yxat ham yuklanish paytida filtrlanadi — qisqartmalar
-hammadan, atoqli otlar esa bot pulidan olib tashlanadi (`THIRD_PARTY.md`).
+hammadan, atoqli otlar va odobsiz so'zlar esa bot pulidan olib tashlanadi
+(`words/bot-excluded-en.txt`, `THIRD_PARTY.md`); o'yinchi ularni ayta oladi.
 
 **Mavzuli janglar.** Bot bilan jangda o'yinchi mavzu tanlashi mumkin
 (`GET /api/themes` → `queue.bot {"rating": N, "theme": "animals"}`). Shunda
