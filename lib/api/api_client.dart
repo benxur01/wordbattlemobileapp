@@ -59,8 +59,15 @@ class ApiClient {
 
   /// Production login. The idToken comes from `GoogleAuth`; the server checks
   /// it against Google's public keys before issuing our own token.
-  Future<({String token, UserDto user, bool needsNickname})> loginWithGoogle(String idToken) async {
-    final json = await _post('/auth/google', {'idToken': idToken}) as Map<String, dynamic>;
+  ///
+  /// An account that is not there yet is opened only with [acceptedTerms], and
+  /// refused as `terms_required` without. The same token can then be sent again.
+  Future<({String token, UserDto user, bool needsNickname})> loginWithGoogle(
+    String idToken, {
+    bool acceptedTerms = false,
+  }) async {
+    final json = await _post('/auth/google', {'idToken': idToken, 'acceptedTerms': acceptedTerms})
+        as Map<String, dynamic>;
     return _loginResult(json);
   }
 
@@ -74,12 +81,14 @@ class ApiClient {
   /// Instagram-style sign-up: the player picks the nickname and password
   /// themselves. The nickname doubles as the login name, so a fresh account
   /// never needs the second onboarding screen a Google sign-in does.
+  /// [acceptedTerms] is the box they ticked; the server refuses without it.
   Future<({String token, UserDto user, bool needsNickname, bool recoveryEmailSent})> registerWithPassword(
-      String nickname, String email, String password) async {
+      String nickname, String email, String password, {required bool acceptedTerms}) async {
     final json = await _post('/auth/register', {
       'nickname': nickname,
       'email': email,
       'password': password,
+      'acceptedTerms': acceptedTerms,
     }) as Map<String, dynamic>;
     return (
       token: json['token'] as String,
@@ -372,6 +381,11 @@ class ApiClient {
   /// has to be a friend of both, and each of them answers for themselves.
   Future<void> inviteTeamToTournament(int tournamentId, int userId, int partnerUserId) =>
       _post('/tournaments/$tournamentId/invite-team', {'userId': userId, 'partnerUserId': partnerUserId});
+
+  /// Takes back the seat [userId] holds, as either half of it: a team's goes
+  /// whole. Only before the start, and only for the organizer.
+  Future<void> removeFromTournament(int tournamentId, int userId) =>
+      _post('/tournaments/$tournamentId/remove', {'userId': userId});
 
   Future<List<TournamentParticipantView>> tournamentParticipants(int tournamentId) async {
     final list = await _get('/tournaments/$tournamentId/participants') as List;

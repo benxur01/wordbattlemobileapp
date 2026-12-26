@@ -214,6 +214,7 @@ class AdminAuditEntry {
         'user_ban' => 'Bloklandi',
         'user_unban' => 'Blok olindi',
         'user_nickname' => "Taxallus o'zgardi",
+        'tournament_remove' => 'Turnirdan chiqarildi',
         'report_resolve' => 'Shikoyat yopildi',
         _ => action,
       };

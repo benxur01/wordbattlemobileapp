@@ -34,6 +34,8 @@ Future<_Sent> _signingUp(WidgetTester tester) async {
   await _tap(tester, _toSignUp);
   await tester.enterText(find.byType(EditableText).at(0), 'jasur_07');
   await tester.enterText(find.byType(EditableText).at(1), 'jasur@example.com');
+  await tester.ensureVisible(find.byType(WBCheckBox));
+  await tester.tap(find.byType(WBCheckBox));
   await tester.pump();
   return sent;
 }

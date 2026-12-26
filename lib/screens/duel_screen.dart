@@ -37,6 +37,7 @@ class DuelScreen extends StatefulWidget {
     required this.scrollController,
     required this.onSubmit,
     required this.chatLog,
+    this.chatRefusal,
     required this.onSendChat,
     required this.onSendReaction,
     required this.reaction,
@@ -63,6 +64,10 @@ class DuelScreen extends StatefulWidget {
   /// long as the duel and this screen do.
   final List<DuelChatMessage> chatLog;
   final ValueChanged<String> onSendChat;
+
+  /// The player's last message, if it was turned down: a new one puts its text
+  /// back into the field.
+  final ChatRefusal? chatRefusal;
   final ValueChanged<String> onSendReaction;
 
   /// The opponent's latest reaction, or null once none is showing. A new
@@ -170,7 +175,19 @@ class _DuelScreenState extends State<DuelScreen> {
       }
     }
 
-    if (_chatOpen && widget.chatLog.length != oldWidget.chatLog.length) {
+    final refusal = widget.chatRefusal;
+    if (refusal != null && refusal.id != oldWidget.chatRefusal?.id) {
+      // Whatever has been written since is kept as well.
+      final draft = _chatController.text.trim();
+      final text = draft.isEmpty ? refusal.text : '${refusal.text} $draft';
+      _chatController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      _chatOpen = true;
+    }
+
+    if (_chatOpen && (widget.chatLog.length != oldWidget.chatLog.length || refusal != oldWidget.chatRefusal)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_chatScroll.hasClients) return;
         _chatScroll.jumpTo(_chatScroll.position.maxScrollExtent);
@@ -227,8 +244,7 @@ class _DuelScreenState extends State<DuelScreen> {
       return const SizedBox.shrink();
     }
 
-    // `rated` is the server's own `!botOpponent`.
-    final bot = !duel.rated;
+    final bot = duel.againstBot;
     final foe = bot ? WBTone.purple : WBTone.rose;
     final turn = duel.yourTurn ? WBTone.blue : foe;
     // Bot practice only: the server refuses every one of these frames in a duel
@@ -292,6 +308,7 @@ class _DuelScreenState extends State<DuelScreen> {
                     focusNode: _chatFocus,
                     onSend: _sendChat,
                     onQuickSend: widget.onSendChat,
+                    refusal: widget.chatRefusal?.reason,
                     onReportLine: bot ? null : widget.onOpponentActions,
                   )
                 : null,
@@ -302,6 +319,8 @@ class _DuelScreenState extends State<DuelScreen> {
                   physics: const DuelChainPhysics(),
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   children: [
+                    if (!duel.rated && !bot)
+                      UnratedNote('Reytingsiz jang: bugun bu raqib bilan reytingli janglar tugadi'),
                     for (final word in duel.chain) ...[
                       ChainBubble(word: word.word, isMe: word.mine, ms: word.spentLabel, foeTone: foe),
                       const SizedBox(height: 9),
@@ -454,6 +473,7 @@ class _ChatPanel extends StatelessWidget {
     required this.focusNode,
     required this.onSend,
     required this.onQuickSend,
+    required this.refusal,
     required this.onReportLine,
   });
 
@@ -463,6 +483,7 @@ class _ChatPanel extends StatelessWidget {
   final FocusNode focusNode;
   final VoidCallback onSend;
   final ValueChanged<String> onQuickSend;
+  final String? refusal;
 
   /// A long press on one of the opponent's lines, handed its text. Null
   /// against the bot, which never writes any.
@@ -477,6 +498,7 @@ class _ChatPanel extends StatelessWidget {
       focusNode: focusNode,
       onSend: onSend,
       onQuickSend: onQuickSend,
+      refusal: refusal,
       messageWidgets: [
         for (final message in messages) ...[
           DuelChatLine(

@@ -6,6 +6,7 @@ import '../api/duel_models.dart';
 import '../api/models.dart';
 import '../api/tournament_models.dart';
 import '../theme.dart';
+import '../utils/match_format.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/flame_badge.dart';
 import '../widgets/primary_button.dart';
@@ -700,6 +701,7 @@ class _LobbyBannerCard extends StatelessWidget {
     required this.subtitle,
     required this.trailing,
     this.extraLine,
+    this.deadline,
     this.onTap,
   });
 
@@ -708,6 +710,9 @@ class _LobbyBannerCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? extraLine;
+
+  /// Until when what the card offers can be had.
+  final String? deadline;
   final Widget trailing;
   final VoidCallback? onTap;
 
@@ -748,6 +753,11 @@ class _LobbyBannerCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: WBText.grotesk(size: 12.5, color: WBColors.textA(.7)),
+                  ),
+                if (deadline != null)
+                  Text(
+                    deadline!,
+                    style: WBText.grotesk(size: 12.5, weight: FontWeight.w700, color: tone.text),
                   ),
               ],
             ),
@@ -864,6 +874,7 @@ class _TournamentReadyBanner extends StatelessWidget {
     final opponent = prompt.opponent;
     final opponentPartner = prompt.opponentPartner;
     final partner = prompt.partner;
+    final deadline = prompt.deadline;
     final opponentLabel = opponent == null
         ? null
         : opponentPartner == null
@@ -876,6 +887,7 @@ class _TournamentReadyBanner extends StatelessWidget {
       title: opponentLabel == null ? 'Turnir jangi tayyor' : '$opponentLabel bilan turnir jangi tayyor',
       subtitle: '${prompt.tournamentName} · ${prompt.roundLabel}',
       extraLine: partner == null ? null : 'juftingiz: ${partner.label}',
+      deadline: deadline == null ? null : MatchFormat.deadline(deadline),
       trailing: _ActionTag(label: 'Boshlash', tone: WBTone.green),
     );
   }

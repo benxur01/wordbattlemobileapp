@@ -776,6 +776,24 @@ class SubstitutionNote extends StatelessWidget {
   }
 }
 
+/// Says at the top of the chain that this duel will not move the rating, and
+/// why. The players meet it at the start, and it scrolls away with the words.
+class UnratedNote extends StatelessWidget {
+  const UnratedNote(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: WBText.grotesk(size: 13, color: WBColors.textA(.68), height: 1.3),
+        ),
+      );
+}
+
 /// Why the server sent a word back.
 class DuelErrorStrip extends StatelessWidget {
   const DuelErrorStrip({super.key, required this.message});

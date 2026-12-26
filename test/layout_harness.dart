@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 import 'package:word_battle/api/duel_models.dart';
 import 'package:word_battle/api/models.dart';
+import 'package:word_battle/api/tournament_models.dart';
+import 'package:word_battle/audio/sound_effects.dart';
 import 'package:word_battle/models.dart';
 import 'package:word_battle/theme.dart';
 import 'package:word_battle/screens/blocked_users_screen.dart';
@@ -18,16 +21,20 @@ import 'package:word_battle/screens/lose_screen.dart';
 import 'package:word_battle/screens/matchmaking_screen.dart';
 import 'package:word_battle/screens/onboarding1_screen.dart';
 import 'package:word_battle/screens/onboarding2_screen.dart';
+import 'package:word_battle/screens/organize_tournament_manage_screen.dart';
 import 'package:word_battle/screens/practice_screen.dart';
 import 'package:word_battle/screens/profile_screen.dart';
+import 'package:word_battle/screens/session_replaced_screen.dart';
 import 'package:word_battle/screens/team_duel_screen.dart';
 import 'package:word_battle/screens/team_incoming_screen.dart';
 import 'package:word_battle/screens/team_invite_screen.dart';
 import 'package:word_battle/screens/team_lose_screen.dart';
 import 'package:word_battle/screens/team_queue_screen.dart';
 import 'package:word_battle/screens/team_win_screen.dart';
+import 'package:word_battle/screens/tournament_bracket_screen.dart';
 import 'package:word_battle/screens/win_screen.dart';
 import 'package:word_battle/widgets/app_canvas.dart';
+import 'package:word_battle/widgets/terms_consent.dart';
 
 /// The test phone: Infinix X6833B, 1080×2460 @480dpi → 360×784dp logical,
 /// 36dp status bar. Every screen is pumped at that size, and again with the
@@ -92,10 +99,17 @@ const _themes = [
   WordThemeDto(id: 'jobs', name: 'Kasblar'),
 ];
 
-DuelView _duel({bool yourTurn = true, int timeLeftMs = 12000, bool thinking = false, String? theme}) => DuelView(
+DuelView _duel({
+  bool yourTurn = true,
+  int timeLeftMs = 12000,
+  bool thinking = false,
+  String? theme,
+  bool rated = true,
+}) =>
+    DuelView(
       duelId: 'duel-1',
       opponent: _opponent,
-      rated: true,
+      rated: rated,
       theme: theme,
       chain: const [
         ChainWord(word: 'battle', mine: false, spentMs: 0),
@@ -262,12 +276,12 @@ final _partner = _user(20, 'sherik_a', rating: 1350, city: 'Buxoro');
 final _oppOne = _user(21, 'raqib_bir', rating: 1290);
 final _oppTwo = _user(22, 'raqib_ikki', rating: 1410);
 
-TeamDuelView _teamDuel({bool yourTurn = true, int timeLeftMs = 12000}) => TeamDuelView(
+TeamDuelView _teamDuel({bool yourTurn = true, int timeLeftMs = 12000, bool rated = true}) => TeamDuelView(
       duelId: 'team-duel-1',
       partner: _partner,
       opponentOne: _oppOne,
       opponentTwo: _oppTwo,
-      rated: true,
+      rated: rated,
       seedWord: 'battle',
       chain: [
         TeamChainWord(word: 'elephant', playerId: _oppOne.id, mine: false, ally: false, spentMs: 1800),
@@ -441,7 +455,303 @@ final _blocked = [
   BlockedUserDto(user: _user(31, 'spam_uz', rating: 400)),
 ];
 
+/// A duel with a person that does not count, whose rating stays as it is.
+const _unratedLose = FinishedDuel(
+  duelId: 'duel-1',
+  won: false,
+  reason: 'timeout',
+  rated: false,
+  delta: 0,
+  ratingBefore: 1284,
+  ratingAfter: 1284,
+  chainLength: 7,
+  yourWords: 3,
+  averageMs: 3900,
+  newWords: 1,
+  streakDays: 7,
+  stuckLetter: 'Q',
+  hints: ['quiet', 'quick', 'question'],
+  opponentId: 2,
+  opponentIsBot: false,
+);
+
+/// The longest a deadline gets to be: any day but these two is a date.
+DateTime get _tomorrow {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day + 1, 19, 45);
+}
+
+TournamentMatchView _match(
+  int slot,
+  UserDto? one,
+  UserDto? two, {
+  String status = 'pending',
+  int? winner,
+  DateTime? deadline,
+  bool walkover = false,
+  bool team = false,
+}) =>
+    TournamentMatchView(
+      slot: slot,
+      id: slot + 1,
+      playerOne: one,
+      playerTwo: two,
+      winnerUserId: winner,
+      status: status,
+      playerOnePartner: team ? _partner : null,
+      playerTwoPartner: team ? _oppOne : null,
+      deadline: deadline,
+      walkover: walkover,
+    );
+
+/// A tournament of four: one half still to be played, the other decided
+/// without a duel. Or, once [over], with nobody left to win it.
+TournamentDetail _tournament({bool team = false, bool over = false}) => TournamentDetail(
+      id: 7,
+      name: 'shahzod_the_best turniri',
+      size: 4,
+      status: over ? 'completed' : 'in_progress',
+      totalRounds: 2,
+      rounds: [
+        TournamentRound(round: 1, matches: [
+          over
+              ? _match(0, _me, _opponent, status: 'done', walkover: true, team: team)
+              : _match(0, _me, _opponent, status: 'ready', deadline: _tomorrow, team: team),
+          _match(1, _oppTwo, _user(12, 'shahzod_the_best'),
+              status: 'done', winner: over ? null : 12, walkover: true, team: team),
+        ]),
+        TournamentRound(round: 2, matches: [
+          over
+              ? _match(0, null, null, status: 'done', walkover: true)
+              : _match(0, null, _user(12, 'shahzod_the_best'), team: team),
+        ]),
+      ],
+      champion: null,
+      organizer: _opponent,
+      visibility: 'private',
+      kind: 'friend',
+      minRating: null,
+      format: team ? 'team' : 'solo',
+      championPartner: null,
+    );
+
+Widget _readyLobby({bool team = false}) => LobbyScreen(
+      user: _me,
+      onlineCount: 1248,
+      friendRequestCount: 2,
+      friendsOnlineCount: 2,
+      incoming: null,
+      tournamentMatchReady: TournamentMatchPrompt(
+        tournamentMatchId: 31,
+        tournamentId: 7,
+        tournamentName: 'shahzod_the_best turniri',
+        round: 1,
+        totalRounds: 2,
+        opponent: _opponent,
+        format: team ? 'team' : 'solo',
+        partner: team ? _partner : null,
+        opponentPartner: team ? _oppOne : null,
+        deadline: _tomorrow,
+      ),
+      onStartTournamentMatch: () {},
+      onStartMatch: () {},
+      onBotBattle: () {},
+      onFriends: () {},
+      onPractice: () {},
+      onIncoming: () {},
+      onBoard: () {},
+      onProfile: () {},
+    );
+
+Widget _manage({bool team = false}) => OrganizeTournamentManageScreen(
+      tournament: TournamentSummary(
+        id: 9,
+        name: 'jasur_07 turniri',
+        size: 4,
+        status: 'open',
+        visibility: 'private',
+        kind: 'friend',
+        acceptedCount: 1,
+        minRating: null,
+        format: team ? 'team' : 'solo',
+      ),
+      participants: [
+        TournamentParticipantView(
+          userId: 2,
+          user: _opponent,
+          status: 'accepted',
+          partnerUserId: team ? _partner.id : null,
+          partner: team ? _partner : null,
+          partnerStatus: team ? 'invited' : null,
+        ),
+        TournamentParticipantView(
+          userId: 12,
+          user: _user(12, 'shahzod_the_best', rating: 1455),
+          status: 'declined',
+          partnerUserId: team ? _oppOne.id : null,
+          partner: team ? _oppOne : null,
+          partnerStatus: team ? 'accepted' : null,
+        ),
+      ],
+      busy: false,
+      friends: _friends,
+      onBack: () {},
+      onRefresh: () {},
+      onStart: () {},
+      onCancel: () {},
+      onRemove: (_) {},
+      onInvite: (_) {},
+    );
+
+/// A duel in which the player's last message is turned down right after it has
+/// come on screen, the way it happens.
+class _Refused extends StatefulWidget {
+  const _Refused(this.build);
+
+  final Widget Function(ChatRefusal? refusal) build;
+
+  @override
+  State<_Refused> createState() => _RefusedState();
+}
+
+class _RefusedState extends State<_Refused> {
+  ChatRefusal? _refusal;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _refusal = const ChatRefusal(
+            id: 1,
+            text: 'yomon gap',
+            reason: "Xabarda odobsiz yoki haqoratli so'z bor, u yuborilmadi",
+          ));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.build(_refusal);
+}
+
+Widget _duelWith({DuelView? duel, ChatRefusal? refusal}) => DuelScreen(
+      duel: duel ?? _duel(),
+      clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
+      me: _me,
+      error: '',
+      scrollController: _scroll,
+      onSubmit: (_) {},
+      chatLog: const [DuelChatMessage(text: 'salom', mine: false)],
+      chatRefusal: refusal,
+      onSendChat: (_) {},
+      onSendReaction: (_) {},
+      reaction: null,
+      powerUps: const DuelPowerUps(),
+      onPowerUp: (_) {},
+      onLeave: () {},
+      onOpponentActions: (_) {},
+    );
+
+Widget _teamDuelWith({TeamDuelView? duel, ChatRefusal? refusal}) => TeamDuelScreen(
+      duel: duel ?? _teamDuel(),
+      clock: const AlwaysStoppedAnimation(Duration(seconds: 12)),
+      me: _me,
+      error: '',
+      scrollController: _scroll,
+      onSubmit: (_) {},
+      chatLog: [TeamChatMessage(text: 'salom', sender: _partner.nickname)],
+      chatRefusal: refusal,
+      onSendChat: (_) {},
+      onSendReaction: (_) {},
+      reaction: null,
+      onLeave: () {},
+      onPlayerActions: (_, _) {},
+    );
+
+final _scroll = ScrollController();
+
+/// What has to be tapped, in turn, before a screen is in the state its name
+/// says.
+const _wayTo = {
+  'onb1-sign-up': ["Akkountingiz yo'qmi? Ro'yxatdan o'tish"],
+  'onb1-sign-up-refused': ["Akkountingiz yo'qmi? Ro'yxatdan o'tish"],
+  'google-consent': ['Google'],
+  'manage-picking': ['Taklif qilish'],
+  'manage-team-picking': ['Taklif qilish'],
+  'practice-no-hints': ["O'rta"],
+};
+
+Future<void> reach(WidgetTester tester, String key) async {
+  // A tap would ask the phone's speaker for a sound, which is not there.
+  SoundEffects.instance.testPlaybackHandler = (_, _) async {};
+  for (final label in _wayTo[key] ?? const <String>[]) {
+    // A list builds only what is in view of it.
+    for (var i = 0; i < 20 && find.text(label).evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -80));
+      await tester.pump();
+    }
+    await tester.ensureVisible(find.text(label));
+    await tester.pump();
+    await tester.tap(find.text(label));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+}
+
+Onboarding1Screen _signUp({String? nicknameProblem}) => Onboarding1Screen(
+      onGoogle: () {},
+      onRegister: (_, _, _) {},
+      onLogin: (_, _) {},
+      onTerms: () {},
+      onPrivacyPolicy: () {},
+      onConsent: (_) {},
+      nicknameProblem: nicknameProblem,
+    );
+
 Map<String, Widget> buildScreens() => {
+      'replaced': SessionReplacedScreen(onContinue: () {}, onSignOut: () {}),
+      'onb1-sign-up': _signUp(),
+      'onb1-sign-up-refused':
+          _signUp(nicknameProblem: "Taxallusda odobsiz yoki haqoratli so'z bor, boshqasini tanlang"),
+      'google-consent': Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showDialog<bool>(
+            context: context,
+            builder: (_) => TermsDialog(onTerms: () {}, onPrivacyPolicy: () {}),
+          ),
+          child: const Text('Google'),
+        ),
+      ),
+      'onb2-locked': Onboarding2Screen(
+        nickname: 'jasur_07',
+        nickState: NickState.locked,
+        nickError: "Taxallusingizni administrator almashtirgan, uni 25-yanvardan keyin o'zgartira olasiz",
+        suggestions: const [],
+        onNickChanged: (_) {},
+        onPickSuggestion: (_) {},
+        onSubmit: null,
+      ),
+      'duel-unrated': _duelWith(duel: _duel(rated: false)),
+      'duel-chat-refused': _Refused((refusal) => _duelWith(refusal: refusal)),
+      'team-duel-unrated': _teamDuelWith(duel: _teamDuel(rated: false)),
+      'team-duel-chat-refused': _Refused((refusal) => _teamDuelWith(refusal: refusal)),
+      'lose-unrated': LoseScreen(result: _unratedLose, onRematch: () {}, onHome: () {}, onPractice: () {}),
+      'lobby-match-ready': _readyLobby(),
+      'lobby-team-match-ready': _readyLobby(team: true),
+      'bracket': TournamentBracketScreen(detail: _tournament(), onBack: () {}, meId: 1, onCancel: null),
+      'bracket-team': TournamentBracketScreen(detail: _tournament(team: true), onBack: () {}, meId: 1, onCancel: null),
+      'bracket-no-winner':
+          TournamentBracketScreen(detail: _tournament(over: true), onBack: () {}, meId: 1, onCancel: null),
+      'manage': _manage(),
+      'manage-team': _manage(team: true),
+      'manage-picking': _manage(),
+      'manage-team-picking': _manage(team: true),
+      'practice-no-hints': PracticeScreen(
+        word: const PracticeWordDto(word: 'harbour', ipa: '/ˈhɑːbə/', meaning: "bandargoh, port"),
+        hints: const ['run', 'red', 'rat'],
+        onHint: () {},
+        onBack: () {},
+      ),
       'loading': const LoadingScreen(),
       'offline': LoadingScreen(message: "Serverga ulanib bo'lmadi", onRetry: () {}),
       'onb1': Onboarding1Screen(onGoogle: () {}, onRegister: (_, _, _) {}, onLogin: (_, _) {}),

@@ -43,6 +43,7 @@ class TeamWinScreen extends StatelessWidget {
           delta: result.delta,
           ratingBefore: result.ratingBefore,
           ratingAfter: result.ratingAfter,
+          rated: result.rated,
         ),
         ResultTeams(me: me, result: result),
         ResultStats(words: result.yourWords, average: result.averageLabel, newWords: result.newWords),

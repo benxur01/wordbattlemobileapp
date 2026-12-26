@@ -61,6 +61,7 @@ void main() {
       final key = GlobalKey();
       await tester.pumpWidget(RepaintBoundary(key: key, child: canvas(entry.value)));
       await tester.pump(const Duration(milliseconds: 500));
+      await reach(tester, entry.key);
 
       // toImage/toByteData need the real event loop, not fake_async.
       await tester.runAsync(() async {

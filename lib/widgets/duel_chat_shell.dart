@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -18,6 +20,7 @@ class DuelChatShell extends StatelessWidget {
     required this.onSend,
     required this.onQuickSend,
     this.isTeam = false,
+    this.refusal,
   });
 
   final bool isEmpty;
@@ -29,8 +32,17 @@ class DuelChatShell extends StatelessWidget {
   final ValueChanged<String> onQuickSend;
   final bool isTeam;
 
+  /// Why the last message did not go through; its text is back in the field.
+  /// Over a keyboard on a short phone there is no room to say it here, and
+  /// `AppRoot` puts it in a banner as well.
+  final String? refusal;
+
   /// The field to write in, without which there is no chat.
   static double minHeight(BuildContext context) => _fit(context).height + 10;
+
+  /// The field with [lines] of a refusal above it.
+  static double reasonHeight(BuildContext context, int lines) =>
+      minHeight(context) + 13 + MediaQuery.textScalerOf(context).scale(13) * 1.3 * lines;
 
   static ({double height, double padding}) _fit(BuildContext context) =>
       fitField(context, size: 14.5, height: 40);
@@ -41,13 +53,14 @@ class DuelChatShell extends StatelessWidget {
     // Above the field comes a line of the chat itself, and only then the quick
     // replies. What there is no room for is left out rather than cut through.
     final chatLine = MediaQuery.textScalerOf(context).scale(14) * 1.45;
+    final refusal = this.refusal;
     OutlineInputBorder line(Color color) => OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: color, width: 2),
         );
 
     return Container(
-      constraints: const BoxConstraints(maxHeight: 156),
+      constraints: BoxConstraints(maxHeight: refusal == null ? 156 : math.max(156, reasonHeight(context, 3))),
       decoration: BoxDecoration(
         color: WBColors.bgElevated,
         border: Border(bottom: BorderSide(color: WBColors.border, width: 2)),
@@ -56,22 +69,45 @@ class DuelChatShell extends StatelessWidget {
         builder: (context, room) => Column(
           children: [
             Expanded(
-              child: isEmpty
-                  ? Center(
-                      child: room.maxHeight - field.height < chatLine + 8
-                          ? null
-                          : Text(
-                              "Hali xabar yo'q",
-                              style: WBText.grotesk(size: 14, weight: FontWeight.w500, color: WBColors.textA(.68)),
+              child: refusal != null
+                  // From the bottom up: whatever else there is no room for,
+                  // this is what has to be read.
+                  ? SingleChildScrollView(
+                      reverse: true,
+                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 5),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ...messageWidgets,
+                          if (room.maxHeight >= reasonHeight(context, 2))
+                            Text(
+                              refusal,
+                              style: WBText.grotesk(
+                                size: 13,
+                                weight: FontWeight.w600,
+                                height: 1.3,
+                                color: WBTone.red.text,
+                              ),
                             ),
+                        ],
+                      ),
                     )
-                  : ListView(
-                      controller: scrollController,
-                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 2),
-                      children: messageWidgets,
-                    ),
+                  : isEmpty
+                      ? Center(
+                          child: room.maxHeight - field.height < chatLine + 8
+                              ? null
+                              : Text(
+                                  "Hali xabar yo'q",
+                                  style: WBText.grotesk(size: 14, weight: FontWeight.w500, color: WBColors.textA(.68)),
+                                ),
+                        )
+                      : ListView(
+                          controller: scrollController,
+                          padding: const EdgeInsets.fromLTRB(20, 6, 20, 2),
+                          children: messageWidgets,
+                        ),
             ),
-            if (room.maxHeight - field.height >= chatLine + 51)
+            if (room.maxHeight - field.height >= chatLine * (refusal == null ? 1 : 3) + 51)
               Padding(
                 padding: const EdgeInsets.only(top: 4, bottom: 5),
                 child: QuickChatBubbles(
@@ -110,8 +146,8 @@ class DuelChatShell extends StatelessWidget {
                           hintText: 'Xabar yoz…',
                           hintStyle: WBText.grotesk(size: 14.5, color: WBColors.textA(.62), height: fieldLine),
                           border: line(WBColors.border),
-                          enabledBorder: line(WBColors.border),
-                          focusedBorder: line(WBTone.blue.fill),
+                          enabledBorder: line(refusal == null ? WBColors.border : WBTone.red.fill),
+                          focusedBorder: line(refusal == null ? WBTone.blue.fill : WBTone.red.fill),
                         ),
                       ),
                     ),

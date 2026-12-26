@@ -247,6 +247,7 @@ void main() {
             'createdAt': '2026-08-11T09:00:00Z',
           },
           {'id': 4, 'adminUserId': 1, 'admin': 'feruz_admin', 'action': 'user_unban'},
+          {'id': 5, 'adminUserId': 1, 'admin': 'feruz_admin', 'action': 'tournament_remove', 'targetUserId': 7},
         ],
         'page': 0,
         'size': 50,
@@ -258,8 +259,9 @@ void main() {
 
       expect(page.items.first.actionLabel, 'Bloklandi');
       expect(page.items.first.targetLabel, 'umida_plays');
-      expect(page.items.last.targetLabel, '—');
-      expect(page.items.last.actionLabel, 'Blok olindi');
+      expect(page.items[1].targetLabel, '—');
+      expect(page.items[1].actionLabel, 'Blok olindi');
+      expect(page.items.last.actionLabel, 'Turnirdan chiqarildi');
     });
 
     test('a bot duel has no second account, and says so', () async {

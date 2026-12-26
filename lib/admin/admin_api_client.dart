@@ -137,6 +137,10 @@ class AdminApiClient {
         'partnerUserId': partnerUserId,
       });
 
+  /// Takes back the seat [userId] holds, whole: a team's other half goes too.
+  Future<void> removeFromTournament(int tournamentId, int userId) =>
+      _rest.post('/admin/tournaments/$tournamentId/remove', {'userId': userId});
+
   Future<AdminTournamentRow> startTournament(int tournamentId) async =>
       AdminTournamentRow.fromJson(await _rest.post('/admin/tournaments/$tournamentId/start') as Map<String, dynamic>);
 

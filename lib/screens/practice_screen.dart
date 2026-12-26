@@ -577,6 +577,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
   /// The words on offer, or what to do to get some.
   Widget _buildHints(List<String> visible, {required String? letter, required HintLengthFilter length}) {
     final tone = WBTone.teal;
+    final nothingFound = Text(
+      "Ushbu filtr bo'yicha maslahat topilmadi",
+      style: WBText.grotesk(size: 14.5, height: 1.3, color: WBColors.textA(.76)),
+    );
+    final resetFilters = WBTextLink(label: 'Filtrni tiklash', onTap: _resetHintFilters);
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),
       child: widget.hints.isEmpty
@@ -601,18 +606,20 @@ class _PracticeScreenState extends State<PracticeScreen> {
               ? WBCard(
                   key: ValueKey('hints_filtered_empty_${letter}_${length.name}'),
                   padding: const EdgeInsets.fromLTRB(15, 7, 7, 7),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          "Ushbu filtr bo'yicha maslahat topilmadi",
-                          style: WBText.grotesk(size: 14.5, height: 1.3, color: WBColors.textA(.76)),
+                  // Side by side for as long as the link leaves room for the
+                  // words of the message, which large type does not.
+                  child: MediaQuery.textScalerOf(context).scale(10) > 13
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [nothingFound, resetFilters],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: nothingFound),
+                            const SizedBox(width: 6),
+                            resetFilters,
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      WBTextLink(label: 'Filtrni tiklash', onTap: _resetHintFilters),
-                    ],
-                  ),
                 )
               : Column(
                   key: ValueKey('hints_${letter}_${length.name}_${visible.length}'),

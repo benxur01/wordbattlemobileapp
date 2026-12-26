@@ -40,6 +40,7 @@ class WinScreen extends StatelessWidget {
           ratingBefore: result.ratingBefore,
           ratingAfter: result.ratingAfter,
           rated: result.rated,
+          practice: result.opponentIsBot,
         ),
         ResultStats(words: result.yourWords, average: result.averageLabel, newWords: result.newWords),
         ResultStreakCard(days: result.streakDays),

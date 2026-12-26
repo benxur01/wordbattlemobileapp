@@ -110,6 +110,42 @@ class AppDriver {
     await tester.pump();
   }
 
+  /// The server's first frame. With no [state] it is a server from before that
+  /// was said; otherwise the fields not given in it are null, as they are sent
+  /// for what does not exist.
+  Future<void> hello([Map<String, Object?>? state]) => receive('hello', {
+        'user': me,
+        'onlineCount': 57,
+        if (state != null)
+          'state': {
+            'duelId': null,
+            'teamDuelId': null,
+            'team': null,
+            'queue': null,
+            'missedResult': false,
+            ...state,
+          },
+      });
+
+  /// The connection lost, and the one the app makes in its place.
+  Future<void> reconnect() async {
+    final before = channels.length;
+    channel.die();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(channels, hasLength(before + 1));
+  }
+
+  /// The account opened on another phone: the server says so, and closes the
+  /// connection with a code of its own.
+  Future<void> replaced({bool frame = true, bool close = true}) async {
+    if (frame) channel.incoming.add(jsonEncode({'type': 'session.replaced', 'payload': <String, Object>{}}));
+    if (close) channel.die(4001);
+    await tester.pump();
+    await tester.pump();
+  }
+
   /// A link tapped somewhere else on the phone.
   Future<void> openLink(String link) async {
     _links.success(link);
@@ -153,10 +189,12 @@ class AppDriver {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
-  Future<void> startDuel({bool rated = true}) => receive('match.found', {
+  /// Against [friend], or against the bot, which is told by its id alone: a
+  /// duel with a person may be unrated as well.
+  Future<void> startDuel({bool rated = true, bool bot = false}) => receive('match.found', {
         'duelId': 'duel-1',
-        'opponent': friend,
-        'rated': rated,
+        'opponent': bot ? {...friend, 'id': -1, 'nickname': 'Bot'} : friend,
+        'rated': rated && !bot,
         'yourTurn': true,
         'needLetter': 'a',
         'turnSeconds': 15,

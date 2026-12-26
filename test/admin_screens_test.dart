@@ -8,6 +8,8 @@ import 'package:http/testing.dart';
 import 'package:word_battle/admin/admin_api_client.dart';
 import 'package:word_battle/admin/admin_login_screen.dart';
 import 'package:word_battle/admin/admin_root.dart';
+import 'package:word_battle/admin/admin_tournament_detail_screen.dart';
+import 'package:word_battle/admin/admin_tournaments_screen.dart';
 import 'package:word_battle/admin/admin_users_screen.dart';
 import 'package:word_battle/api/api_exception.dart';
 
@@ -308,6 +310,126 @@ void main() {
       expect(handed?.isUnauthorized, isTrue);
       expect(find.text('Token eskirgan'), findsNothing);
     });
+  });
+
+  group('the seats of a tournament', () {
+    const solo = {'userId': 7, 'label': 'umida_plays', 'status': 'invited'};
+    const pair = {...solo, 'partnerUserId': 8, 'partnerLabel': 'otabek', 'partnerStatus': 'accepted'};
+
+    /// The page of one tournament, whose seats the server gives back on
+    /// removal. Returns what has been asked of it.
+    Future<List<String>> open(
+      WidgetTester tester, {
+      required Map<String, Object?> seat,
+      String status = 'open',
+    }) async {
+      useDesktopWindow(tester);
+      final asked = <String>[];
+      final seats = [seat];
+      final api = AdminApiClient(httpClient: MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'POST') asked.add('${path.split('/').last} ${request.body}');
+        if (path.endsWith('/remove')) seats.clear();
+        if (request.method == 'POST') return http.Response('', 200);
+        if (path.endsWith('/users/search')) return json([userRow()]);
+        return json({
+          'tournament': {
+            'id': 9,
+            'name': 'Kuz kubogi',
+            'size': 4,
+            'status': status,
+            'format': seat['partnerUserId'] == null ? 'solo' : 'team',
+          },
+          'participants': seats,
+        });
+      }));
+      await tester.pumpWidget(hosting(
+        AdminTournamentDetailScreen(api: api, tournamentId: 9, onAuthFailure: (_) {}, onBack: () {}),
+      ));
+      await settle(tester);
+      expect(find.text('umida_plays'), findsOneWidget);
+      return asked;
+    }
+
+    testWidgets('one is given back after a question, and the player can be invited again', (tester) async {
+      final asked = await open(tester, seat: solo);
+      await tester.enterText(find.byType(TextField), 'umida');
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      await tester.tap(find.text('Taklif qilish'));
+      await settle(tester);
+      expect(find.text('Taklif qilish'), findsNothing);
+      asked.clear();
+
+      await tester.tap(find.byTooltip('Chiqarish'));
+      await settle(tester);
+      expect(asked, isEmpty);
+      await tester.tap(find.text('Chiqarish'));
+      await settle(tester);
+
+      expect(asked, ['remove {"userId":7}']);
+      expect(find.byTooltip('Chiqarish'), findsNothing);
+      expect(find.text('umida_plays turnirdan chiqarildi'), findsOneWidget);
+      expect(find.text('Taklif qilish'), findsOneWidget);
+    });
+
+    testWidgets('of a pair both go, and the question names both', (tester) async {
+      final asked = await open(tester, seat: pair);
+
+      await tester.tap(find.byTooltip('Chiqarish'));
+      await settle(tester);
+      expect(find.text('Jamoani chiqarish'), findsOneWidget);
+      expect(find.textContaining('umida_plays + otabek'), findsOneWidget);
+      await tester.tap(find.text('Chiqarish'));
+      await settle(tester);
+
+      expect(asked, ['remove {"userId":7}']);
+    });
+
+    testWidgets('are not taken back once it has begun', (tester) async {
+      await open(tester, seat: solo, status: 'in_progress');
+
+      expect(find.byTooltip('Chiqarish'), findsNothing);
+    });
+  });
+
+  testWidgets('a tournament name the server refuses goes back to its field', (tester) async {
+    useDesktopWindow(tester);
+    const refusal = 'Turnir nomida odobsiz so‘z bor';
+    final names = <Object?>[];
+    int? opened;
+    final api = AdminApiClient(httpClient: MockClient((request) async {
+      if (request.method == 'GET') return json(onePage([]));
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      names.add(body['name']);
+      return names.length == 1
+          ? json({'code': 'name_offensive', 'message': refusal}, 400)
+          : json({'id': 9, 'name': body['name'], 'size': body['size'], 'status': 'open', 'format': body['format']});
+    }));
+    await tester.pumpWidget(hosting(
+      AdminTournamentsScreen(api: api, onAuthFailure: (_) {}, onOpenTournament: (id) => opened = id),
+    ));
+    await settle(tester);
+    await tester.tap(find.text('Yangi turnir'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'yomon nom');
+    await tester.tap(find.text('16'));
+    await tester.pump();
+    await tester.tap(find.text('Yaratish'));
+    await settle(tester);
+
+    expect(find.text(refusal), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'yomon nom'), findsOneWidget);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '16')).selected, isTrue);
+
+    await tester.enterText(find.byType(TextField), 'yaxshi nom');
+    await tester.pump();
+    expect(find.text(refusal), findsNothing);
+    await tester.tap(find.text('Yaratish'));
+    await settle(tester);
+
+    expect(names, ['yomon nom', 'yaxshi nom']);
+    expect(opened, 9);
   });
 }
 

@@ -183,7 +183,16 @@ class DuelView {
 
   final String duelId;
   final UserDto opponent;
+
+  /// Whether the duel moves the rating. A practice against the bot never does,
+  /// and between two people only their first few of the day do — so this does
+  /// not tell who is on the other side; [againstBot] does.
   final bool rated;
+
+  /// The one account every bot duel is played against.
+  static const _botId = -1;
+
+  bool get againstBot => opponent.id == _botId;
 
   /// The topic this duel is restricted to, named for the screen to show, or
   /// null for an ordinary duel played against the whole dictionary. Set from
@@ -294,7 +303,7 @@ class FinishedDuel {
         stuckLetter: json['stuckLetter'] as String?,
         hints: ((json['hints'] as List?) ?? const []).map((e) => e as String).toList(),
         opponentId: (json['opponentId'] as num?)?.toInt(),
-        opponentIsBot: json['opponentIsBot'] as bool? ?? false,
+        opponentIsBot: json['opponentIsBot'] as bool? ?? json['opponentId'] == DuelView._botId,
         words: json['chain'] is List
             ? (json['chain'] as List)
                 .map((e) => ChainWord.fromJson(e as Map<String, dynamic>))
@@ -446,6 +455,17 @@ class DuelChatMessage {
 
   final String text;
   final bool mine;
+}
+
+/// A chat message of the player's own that did not go through. [text] is given
+/// back to be changed and [reason] says why; [id] is a local counter, so the
+/// same words refused twice are two refusals.
+class ChatRefusal {
+  const ChatRefusal({required this.id, required this.text, required this.reason});
+
+  final int id;
+  final String text;
+  final String reason;
 }
 
 /// A reaction the opponent sent. [id] is a local counter rather than
@@ -635,7 +655,7 @@ class TeamDuelView {
       partner: UserDto.fromJson(partner),
       opponentOne: UserDto.fromJson(opponentOne),
       opponentTwo: UserDto.fromJson(opponentTwo),
-      rated: true,
+      rated: json['rated'] as bool? ?? true,
       seedWord: '',
       chain: const [],
       yourTurn: false,

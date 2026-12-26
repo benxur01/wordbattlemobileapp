@@ -122,6 +122,27 @@ class _AdminTournamentDetailScreenState extends State<AdminTournamentDetailScree
     });
   }
 
+  Future<void> _remove(AdminTournamentParticipantRow seat) async {
+    final partner = seat.partnerLabel;
+    final who = partner == null ? seat.label : '${seat.label} + $partner';
+    final confirmed = await adminConfirm(
+      context,
+      title: partner == null ? "O'yinchini chiqarish" : 'Jamoani chiqarish',
+      message: partner == null
+          ? "$who turnir ro'yxatidan chiqariladi, o'rni bo'shaydi. Davom etilsinmi?"
+          : "$who — bitta o'rin: ikkalasi ham turnir ro'yxatidan chiqariladi. Davom etilsinmi?",
+      confirmLabel: 'Chiqarish',
+    );
+    if (!confirmed) return;
+    await guard(() async {
+      await widget.api.removeFromTournament(widget.tournamentId, seat.userId);
+      // So that they can be invited again at once.
+      _invitedThisSession.removeAll([seat.userId, ?seat.partnerUserId]);
+      await _load();
+      if (mounted) setState(() => _notice = '$who turnirdan chiqarildi');
+    });
+  }
+
   Future<void> _start() async {
     final confirmed = await adminConfirm(
       context,
@@ -299,7 +320,7 @@ class _AdminTournamentDetailScreenState extends State<AdminTournamentDetailScree
               style: WBText.grotesk(size: 13, color: WBColors.textA(.5)),
             )
           else
-            _participantsTable(detail.participants, isTeam),
+            _participantsTable(detail.participants, isTeam, removable: isOpen),
           if (!isOpen) ...[
             const SizedBox(height: 24),
             Text('Bracket', style: WBText.grotesk(size: 14, weight: FontWeight.w600)),
@@ -342,13 +363,15 @@ class _AdminTournamentDetailScreenState extends State<AdminTournamentDetailScree
     );
   }
 
-  Widget _participantsTable(List<AdminTournamentParticipantRow> participants, bool isTeam) {
+  Widget _participantsTable(List<AdminTournamentParticipantRow> participants, bool isTeam,
+      {required bool removable}) {
     return AdminTable(
       columns: [
         const AdminColumn('Urug\'', 60),
         const AdminColumn('ID', 70),
         AdminColumn(isTeam ? 'Jamoa' : 'Foydalanuvchi', 220),
         const AdminColumn('Holat', 160),
+        if (removable) const AdminColumn('', 60),
       ],
       rowHeight: isTeam ? 56 : 40,
       rows: [
@@ -364,6 +387,16 @@ class _AdminTournamentDetailScreenState extends State<AdminTournamentDetailScree
                   ? null
                   : adminCell(p.partnerStatusLabel!, color: _answerColor(p.partnerStatus!)),
             ),
+            if (removable)
+              IconButton(
+                onPressed: loading ? null : () => _remove(p),
+                icon: const Icon(Icons.person_remove_outlined, size: 18),
+                color: WBColors.red,
+                tooltip: 'Chiqarish',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                padding: EdgeInsets.zero,
+              ),
           ],
       ],
     );

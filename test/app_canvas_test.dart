@@ -419,7 +419,7 @@ void main() {
   testWidgets('on a short phone the bot duel keeps its power-ups in reach while typing', (tester) async {
     final app = AppDriver(tester);
     await app.boot(size: const Size(360, 640));
-    await app.startDuel(rated: false);
+    await app.startDuel(bot: true);
     await app.keyboard(_keyboard);
     expect(tester.takeException(), isNull);
 

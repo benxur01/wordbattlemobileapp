@@ -396,6 +396,11 @@ class _RecentDuelRow extends StatelessWidget {
             Text(
               deltaText,
               style: WBText.mono(size: 16, weight: FontWeight.w700, color: tone.text),
+            )
+          else
+            Text(
+              'reytingsiz',
+              style: WBText.grotesk(size: 11.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
             ),
         ],
       ),

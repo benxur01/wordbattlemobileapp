@@ -41,6 +41,7 @@ class TeamLoseScreen extends StatelessWidget {
           delta: result.delta,
           ratingBefore: result.ratingBefore,
           ratingAfter: result.ratingAfter,
+          rated: result.rated,
         ),
         ResultTeams(me: me, result: result),
         ResultLessons(

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../api/models.dart';
 import '../theme.dart';
 import 'primary_button.dart';
 import 'spinner_ring.dart';
 import 'wb_card.dart';
+import 'wb_tiles.dart';
 
 /// Calls a tournament off, for its organizer. That cannot be undone, so the
 /// button asks once more in place rather than acting on the first tap. Inline
@@ -105,6 +107,69 @@ class TournamentMeta extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// One tappable friend, wherever an organizer picks whom to invite. What the
+/// tap does is said by [trailing].
+class FriendPickRow extends StatelessWidget {
+  const FriendPickRow({
+    super.key,
+    required this.friend,
+    required this.onTap,
+    required this.trailing,
+    this.tone,
+    this.disabled = false,
+  });
+
+  final FriendDto friend;
+  final VoidCallback onTap;
+  final Widget trailing;
+
+  /// Set while they are picked.
+  final WBTone? tone;
+  final bool disabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = WBCard(
+      onTap: disabled ? null : onTap,
+      tone: tone,
+      padding: const EdgeInsets.fromLTRB(12, 10, 13, 10),
+      child: Row(
+        children: [
+          WBAvatar.of(friend.user, size: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  friend.user.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(size: 16.5, weight: FontWeight.w700),
+                ),
+                Text(
+                  friend.status,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WBText.grotesk(
+                    size: 13,
+                    weight: FontWeight.w600,
+                    color: friend.online ? WBTone.green.text : WBColors.textA(.7),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          trailing,
+        ],
+      ),
+    );
+    if (!disabled) return row;
+    return Semantics(button: true, enabled: false, child: Opacity(opacity: .5, child: row));
+  }
 }
 
 /// Stands in for a tournament, or a list of them, that is still on its way.

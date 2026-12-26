@@ -121,8 +121,11 @@ void main() {
 
     await app.receive('error', {'code': 'too_many_frames', 'message': 'Sekinroq'});
     await app.receive('duel.finished', {'duelId': 'duel-1', 'result': 'lose'});
+    // The notice lies over the button until it is put away.
+    await app.tap('Sekinroq');
     await app.tap('Bosh sahifaga');
 
+    expect(find.byType(LobbyScreen), findsOneWidget);
     expect(find.text('Boshlash'), findsNothing);
     await app.close();
   });

@@ -3,6 +3,9 @@ enum WBScreen {
   loading,
   /// The backend could not be reached at all — offers a retry.
   offline,
+  /// The account has been opened on another device, and this one has let go of
+  /// it until the player says otherwise.
+  replaced,
   onb1,
   onb2,
   lobby,
@@ -49,6 +52,8 @@ enum WBScreen {
   teamLose,
 }
 
-enum NickState { idle, checking, free, taken, bad }
+/// [locked] is about the player and not about the name: an administrator has
+/// chosen theirs, and it cannot be changed yet.
+enum NickState { idle, checking, free, taken, bad, locked }
 
 

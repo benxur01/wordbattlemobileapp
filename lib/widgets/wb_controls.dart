@@ -316,6 +316,30 @@ class WBSearchField extends StatelessWidget {
   }
 }
 
+/// The square a choice is ticked in. Only the mark: what it stands beside is
+/// what takes the tap.
+class WBCheckBox extends StatelessWidget {
+  const WBCheckBox({super.key, required this.checked});
+
+  final bool checked;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = WBTone.green;
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: checked ? tone.fill : Colors.transparent,
+        border: Border.all(color: checked ? tone.lip : WBColors.borderStrong, width: 2),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      alignment: Alignment.center,
+      child: checked ? Icon(Icons.check_rounded, size: 20, color: tone.ink) : null,
+    );
+  }
+}
+
 /// An action that is only its own words: "clear", "start again", "forgot it?".
 class WBTextLink extends StatelessWidget {
   const WBTextLink({

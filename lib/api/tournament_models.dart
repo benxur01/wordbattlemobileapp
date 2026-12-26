@@ -142,6 +142,7 @@ class TournamentMatchPrompt {
     required this.format,
     required this.partner,
     required this.opponentPartner,
+    this.deadline,
   });
 
   factory TournamentMatchPrompt.fromJson(Map<String, dynamic> json) => TournamentMatchPrompt(
@@ -156,6 +157,7 @@ class TournamentMatchPrompt {
         opponentPartner: json['opponentPartner'] == null
             ? null
             : UserDto.fromJson(json['opponentPartner'] as Map<String, dynamic>),
+        deadline: _time(json['deadline']),
       );
 
   final int tournamentMatchId;
@@ -176,6 +178,10 @@ class TournamentMatchPrompt {
   final UserDto? partner;
   final UserDto? opponentPartner;
 
+  /// Until when the match can be played: after that the server decides it
+  /// without a duel. Null when it does not say.
+  final DateTime? deadline;
+
   String get roundLabel => tournamentRoundLabel(round, totalRounds);
 }
 
@@ -191,6 +197,8 @@ class TournamentMatchView {
     required this.status,
     required this.playerOnePartner,
     required this.playerTwoPartner,
+    this.deadline,
+    this.walkover = false,
   });
 
   factory TournamentMatchView.fromJson(Map<String, dynamic> json) => TournamentMatchView(
@@ -206,6 +214,8 @@ class TournamentMatchView {
         playerTwoPartner: json['playerTwoPartner'] == null
             ? null
             : UserDto.fromJson(json['playerTwoPartner'] as Map<String, dynamic>),
+        deadline: _time(json['deadline']),
+        walkover: json['walkover'] as bool? ?? false,
       );
 
   final int slot;
@@ -221,6 +231,12 @@ class TournamentMatchView {
 
   /// One of `pending`, `ready`, `live`, `done`.
   final String status;
+
+  /// See [TournamentMatchPrompt.deadline]. Only while the match is `ready`.
+  final DateTime? deadline;
+
+  /// Whether the match was decided without a duel.
+  final bool walkover;
 
   bool get isLive => status == 'live';
   bool get isDone => status == 'done';
@@ -311,6 +327,10 @@ class TournamentDetail {
   final UserDto? championPartner;
 
   bool get isCompleted => status == 'completed';
+
+  /// Whether it ended with nobody left to win it.
+  bool get endedWithoutWinner => isCompleted && champion == null;
+
   bool get isTeam => format == 'team';
 
   /// The earliest round that still has a match left to decide — the stage the
@@ -366,6 +386,9 @@ class TournamentParticipantView {
   /// both of its members have accepted.
   bool get seatAccepted => accepted && (partnerUserId == null || partnerStatus == 'accepted');
 
+  /// Whether nobody will play from this seat: one "no" gives a team's up whole.
+  bool get seatDeclined => status == 'declined' || partnerStatus == 'declined';
+
   String get statusLabel => _statusLabel(status);
 
   String get partnerStatusLabel => _statusLabel(partnerStatus ?? 'invited');
@@ -376,6 +399,8 @@ class TournamentParticipantView {
         _ => 'Taklif qilindi',
       };
 }
+
+DateTime? _time(Object? value) => value is String ? DateTime.tryParse(value) : null;
 
 /// The bracket column label for a round — "1/4-FINAL", "YARIM FINAL", "FINAL"
 /// — the same denominator football and word-battle tournaments both use:

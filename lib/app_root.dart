@@ -12,6 +12,7 @@ import 'api/api_exception.dart';
 import 'api/duel_models.dart';
 import 'api/game_socket.dart';
 import 'api/google_auth.dart';
+import 'api/live_state.dart';
 import 'api/models.dart';
 import 'api/session.dart';
 import 'api/tournament_models.dart';
@@ -46,6 +47,7 @@ import 'screens/team_win_screen.dart';
 import 'screens/team_lose_screen.dart';
 import 'screens/team_spectate_duel_screen.dart';
 import 'screens/loading_screen.dart';
+import 'screens/session_replaced_screen.dart';
 import 'screens/tournament_invite_screen.dart';
 import 'screens/tournament_bracket_screen.dart';
 import 'screens/organize_tournament_screen.dart';
@@ -57,6 +59,7 @@ import 'widgets/favorite_words_sheet.dart';
 import 'widgets/friend_head_to_head_sheet.dart';
 import 'widgets/player_actions.dart';
 import 'widgets/primary_button.dart';
+import 'widgets/terms_consent.dart';
 import 'widgets/wb_card.dart';
 import 'widgets/wb_sheet.dart';
 import 'admin/admin_google_button.dart';
@@ -298,6 +301,19 @@ class _Notice {
   final _NoticeKind kind;
 }
 
+/// A chat message, or a reaction when there is no [text], as it was sent.
+class _Said {
+  _Said(this.text, {required this.tooSoon});
+
+  final String? text;
+
+  /// Whether it followed the last one more closely than the server allows.
+  final bool tooSoon;
+
+  /// The line of the chat it stands in.
+  Object? message;
+}
+
 class AppRoot extends StatefulWidget {
   const AppRoot({super.key, this.api, this.socket});
 
@@ -323,6 +339,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// [_searchUnderInvite], and to say goodbye to a duel being watched.
   WBScreen get screen => _currentScreen;
   set screen(WBScreen next) {
+    // Whatever was still on its way when the account was opened elsewhere is
+    // not to put this phone back into it.
+    if (_takenOver) return;
     if (_watching && _isWatch(screen) && !_isWatch(next)) _stopWatching();
     if (_isInvite(next)) {
       if (screen == WBScreen.match || screen == WBScreen.teamQueue) {
@@ -339,6 +358,17 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   WBScreen _currentScreen = WBScreen.loading;
 
+  /// The account is open on another device — see [_onReplaced]. Until the
+  /// player takes it back or signs out, nothing here connects or opens a
+  /// screen.
+  bool _takenOver = false;
+
+  /// What the player has ticked on the sign-up form.
+  bool _acceptedTerms = false;
+
+  /// Why the nickname chosen on that form will not do.
+  String? _registerNickProblem;
+
   static bool _isInvite(WBScreen screen) => screen == WBScreen.incoming || screen == WBScreen.teamIncoming;
 
   /// The search an incoming invite has come up over; null when it came up over
@@ -352,6 +382,24 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// used to, left them in the queue, and a rated duel opened on them there.
   WBScreen? _searchUnderInvite;
   _Notice? banner; // transient, shown over the current screen
+
+  /// News that came at a moment it could not be shown, or while other news was
+  /// — see [_tell].
+  final List<_Notice> _news = [];
+
+  /// The last chat message that was turned down — see [_refuseChat].
+  ChatRefusal? _chatRefusal;
+
+  /// What this player has lately said in a duel, newest last: a refusal does
+  /// not name what it refuses.
+  final List<_Said> _said = [];
+
+  /// Runs for as long as the server takes nothing more after a message or a
+  /// reaction.
+  Timer? _socialPause;
+
+  /// The one of them on show, for as long as [banner] is still that.
+  _Notice? _shownNews;
 
   // ---- account ----
   UserDto? me;
@@ -484,6 +532,36 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// was, and this is how the app knows. It has nothing to answer for a team it
   /// has dropped already, hence the time limit.
   Timer? _leavingTeamQueue;
+
+  /// Whether the server has yet to confirm this player's last
+  /// `team.queue.leave`, however long ago it was. [_leavingTeamQueue] is about
+  /// the next few seconds; this is for a connection that broke meanwhile.
+  bool _teamLeaveUnanswered = false;
+
+  /// The search asked for last, by the frame that asks for it, until the server
+  /// has taken it or refused — see [_joinQueue].
+  String? _joining;
+
+  /// The duels this player has given up, whose results are still to come.
+  String? _forfeitedDuelId;
+  String? _forfeitedTeamDuelId;
+
+  /// Whether a `team.cancel` never left the phone.
+  bool _teamCancelUnsent = false;
+
+  /// Whether the next `hello` is the first since the player signed in, opened
+  /// the app or took the account back: what the server has then is news to this
+  /// phone, rather than something it has already left.
+  bool _firstHello = true;
+
+  /// Runs for a moment after each connection — see `team.disbanded`.
+  Timer? _justConnected;
+
+  /// Runs while a board is kept only for a result the server says is on its
+  /// way — see [_takeState].
+  Timer? _resultWait;
+  static const _resultWaitLimit = Duration(seconds: 10);
+
   DateTime? _teamInviteStartedAt;
   int _teamInviteSecondsLeft = 0;
 
@@ -502,6 +580,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   // ---- tournaments ----
   TournamentInvite? tournamentInvite;
   TournamentMatchPrompt? tournamentMatchReady;
+
+  /// The matches whose walkover the player has been told of: the server says it
+  /// again on a new connection when it cannot be sure that it was heard.
+  final Set<int> _walkoversTold = {};
 
   /// The match whose "Boshlash" has just been tapped, until the server answers
   /// it — see [startReadyTournamentMatch].
@@ -570,6 +652,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     _searchDebounce?.cancel();
     _socialRefresh?.cancel();
     _leavingTeamQueue?.cancel();
+    _justConnected?.cancel();
+    _resultWait?.cancel();
+    _socialPause?.cancel();
     _socketEvents?.cancel();
     _socketStatus?.cancel();
     _linkSub?.cancel();
@@ -613,6 +698,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       unawaited(_refreshSocial());
       unawaited(_refreshActiveTournament());
     }
+    if (state == AppLifecycleState.resumed && screen == WBScreen.organizeTournamentManage) {
+      unawaited(_loadOrganizingParticipants(quiet: true));
+    }
   }
 
   /// Puts the player back in the queue they were taken out of. Safe to call
@@ -620,10 +708,19 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// rather than starting the rating window over.
   void _rejoinQueue() {
     if (screen == WBScreen.match) {
-      _socket.send('queue.join');
+      _joinQueue('queue.join');
     } else if (screen == WBScreen.teamQueue) {
-      _socket.send('team.queue.join');
+      _joinQueue('team.queue.join');
     }
+  }
+
+  /// Asks to be searched for, and remembers it: a refusal names no frame, and
+  /// without one the search screen would go on turning over nothing — see
+  /// `error`.
+  void _joinQueue(String frame) {
+    _joining = frame;
+    if (frame == 'team.queue.join') _teamLeaveUnanswered = false;
+    _socket.send(frame);
   }
 
   // -------------------------------------------------------------- bootstrap
@@ -682,6 +779,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     final token = _session.token;
     if (token == null) return;
 
+    _firstHello = true;
     _socketEvents?.cancel();
     _socketStatus?.cancel();
     // The handler has its own boundary — see [_onSocketEvent] — which covers a
@@ -691,7 +789,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     _socketEvents = _socket.events.listen(_onSocketEvent, onError: (Object _) => _onBadFrame());
     _socketStatus = _socket.status.listen((status) {
       if (!mounted) return;
-      if (status == SocketStatus.disconnected) {
+      if (status == SocketStatus.replaced) {
+        _onReplaced();
+      } else if (status == SocketStatus.disconnected) {
         setState(() => banner = const _Notice.error('Aloqa uzildi — qayta ulanmoqda…'));
         unawaited(_probeSessionAfterDropouts());
       } else if (status == SocketStatus.connected) {
@@ -704,6 +804,39 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       }
     });
     _socket.connect(token);
+  }
+
+  /// The player has opened the account on another device, and the server has let
+  /// go of this one. [GameSocket] does not dial again after that and nothing
+  /// here may either: the other phone would lose the account, take it back, and
+  /// so on.
+  ///
+  /// The duel, the team and the search are the other device's now. They are
+  /// dropped rather than kept for later: `hello` hands over whatever there is
+  /// if the player comes back.
+  void _onReplaced() {
+    // A question left open over the board could forfeit it.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() {
+      _dropLiveState();
+      banner = null;
+      screen = WBScreen.replaced;
+      _takenOver = true;
+    });
+  }
+
+  /// "Shu yerda davom etish": takes the account back from the other device.
+  void continueHere() {
+    if (!_takenOver) return;
+    setState(() {
+      _takenOver = false;
+      banner = null;
+      screen = me?.nickname == null ? WBScreen.onb2 : WBScreen.lobby;
+    });
+    _connectSocket();
+    unawaited(_refreshSocial());
+    unawaited(_refreshActiveTournament());
+    _openPendingDeepLink();
   }
 
   // ------------------------------------------------------------------- auth
@@ -723,9 +856,34 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         if (mounted) setState(() => busy = false);
         return;
       }
-      await _completeLogin(await _api.loginWithGoogle(idToken));
+      await _signInWithGoogle(idToken);
     } on ApiException catch (e) {
       _loginFailed(e);
+    }
+  }
+
+  /// Trades Google's token for a session of our own.
+  ///
+  /// Nobody can tell beforehand whether there is an account behind it, and only
+  /// a new one needs the terms agreed to. So the server is asked first, and the
+  /// player only if it says so; the token is sent again with their answer. It
+  /// lives in here and nowhere else, and is gone with the answer, whatever that
+  /// is.
+  Future<void> _signInWithGoogle(String idToken) async {
+    try {
+      await _completeLogin(await _api.loginWithGoogle(idToken, acceptedTerms: _acceptedTerms));
+    } on ApiException catch (e) {
+      if (e.code != 'terms_required' || _acceptedTerms || !mounted) rethrow;
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (_) => TermsDialog(onTerms: openTerms, onPrivacyPolicy: openPrivacyPolicy),
+      );
+      if (!mounted) return;
+      if (accepted != true) {
+        setState(() => busy = false);
+        return;
+      }
+      await _completeLogin(await _api.loginWithGoogle(idToken, acceptedTerms: true));
     }
   }
 
@@ -738,7 +896,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       banner = null;
     });
     try {
-      await _completeLogin(await _api.loginWithGoogle(idToken));
+      await _signInWithGoogle(idToken);
     } on ApiException catch (e) {
       _loginFailed(e);
     }
@@ -769,7 +927,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       banner = null;
     });
     try {
-      final result = await _api.registerWithPassword(nickname, email, password);
+      final result = await _api.registerWithPassword(nickname, email, password, acceptedTerms: true);
       await _completeLogin((
         token: result.token,
         user: result.user,
@@ -780,6 +938,15 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           ? 'Emailni tasdiqlash kodi yuborildi — profilga kirib tasdiqlang.'
           : 'Akkaunt yaratildi. Emailni Profil bo‘limidan tasdiqlashingiz mumkin.'));
     } on ApiException catch (e) {
+      // Said under the field it is about.
+      if (e.code == 'nickname_invalid' || e.code == 'nickname_taken') {
+        if (!mounted) return;
+        setState(() {
+          busy = false;
+          _registerNickProblem = e.message;
+        });
+        return;
+      }
       _loginFailed(e);
     }
   }
@@ -961,6 +1128,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     await _session.save(result.token, result.user);
     if (!mounted) return;
     me = result.user;
+    _acceptedTerms = false;
     _connectSocket();
     setState(() {
       busy = false;
@@ -1033,35 +1201,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       _resetSearchState();
       _sentRequests.clear();
       favoriteWords = const [];
-      duel = null;
-      duelChat = const [];
-      duelReaction = null;
-      duelPowerUps = const DuelPowerUps();
-      finished = null;
-      spectating = null;
-      teamSpectating = null;
-      screenBeforeSpectate = null;
-      _watching = false;
-      outgoingInvite = null;
-      incomingInvite = null;
-      _settledInviteId = null;
-      _inviteStartedAt = null;
-      queuedAt = null;
-      teamPartner = null;
-      teamDuel = null;
-      teamChat = const [];
-      teamReaction = null;
-      teamFinished = null;
-      outgoingTeamInvite = null;
-      incomingTeamInvite = null;
-      _settledTeamInviteId = null;
-      _teamInviteStartedAt = null;
-      teamQueuedAt = null;
-      _leavingTeamQueue?.cancel();
-      _leavingTeamQueue = null;
-      tournamentInvite = null;
-      tournamentMatchReady = null;
-      _startingTournamentMatch = null;
+      _dropLiveState();
+      _walkoversTold.clear();
       activeTournament = null;
       tournamentDetail = null;
       _viewingTournamentId = null;
@@ -1076,8 +1217,57 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       nickState = NickState.idle;
       busy = false;
       banner = notice;
+      _takenOver = false;
       screen = WBScreen.onb1;
     });
+  }
+
+  /// Everything the socket has told: a new connection tells it again.
+  void _dropLiveState() {
+    duel = null;
+    duelError = '';
+    duelChat = const [];
+    duelReaction = null;
+    duelPowerUps = const DuelPowerUps();
+    finished = null;
+    spectating = null;
+    teamSpectating = null;
+    screenBeforeSpectate = null;
+    _watching = false;
+    outgoingInvite = null;
+    incomingInvite = null;
+    _settledInviteId = null;
+    _inviteStartedAt = null;
+    queuedAt = null;
+    teamPartner = null;
+    teamDuel = null;
+    teamDuelError = '';
+    teamChat = const [];
+    teamReaction = null;
+    teamFinished = null;
+    outgoingTeamInvite = null;
+    incomingTeamInvite = null;
+    _settledTeamInviteId = null;
+    _teamInviteStartedAt = null;
+    teamQueuedAt = null;
+    _leavingTeamQueue?.cancel();
+    _leavingTeamQueue = null;
+    _teamLeaveUnanswered = false;
+    _teamCancelUnsent = false;
+    _joining = null;
+    _forfeitedDuelId = null;
+    _forfeitedTeamDuelId = null;
+    _justConnected?.cancel();
+    _justConnected = null;
+    _resultWait?.cancel();
+    _resultWait = null;
+    tournamentInvite = null;
+    tournamentMatchReady = null;
+    _startingTournamentMatch = null;
+    _news.clear();
+    _shownNews = null;
+    _chatRefusal = null;
+    _said.clear();
   }
 
   /// The profile screen's "Chiqish".
@@ -1089,6 +1279,11 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     }
     await _endSession(null);
   }
+
+  /// "Shu qurilmadan chiqish", on the phone the player has left for another one.
+  /// Without a word to the server: signing out there ends the account's sessions
+  /// everywhere, the one being played on the other device included.
+  Future<void> leaveThisDevice() => _endSession(null);
 
   /// The profile screen's "Akkauntni o'chirish", after its confirmation.
   Future<void> deleteAccount() async {
@@ -1182,10 +1377,33 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         busy = false;
-        // Someone claimed it between the check and the save.
-        nickState = e.code == 'nickname_taken' ? NickState.taken : NickState.bad;
+        nickState = switch (e.code) {
+          // Someone claimed it between the check and the save.
+          'nickname_taken' => NickState.taken,
+          'nickname_locked' => NickState.locked,
+          _ => NickState.bad,
+        };
         nickError = e.message;
       });
+      if (e.code == 'nickname_locked') unawaited(_takeGivenNickname(e.message));
+    }
+  }
+
+  /// An administrator has named this player while they were choosing: that is
+  /// their nickname now, so there is nothing left to ask them here.
+  Future<void> _takeGivenNickname(String reason) async {
+    try {
+      final user = await _api.me();
+      if (!mounted || user.nickname == null || screen != WBScreen.onb2) return;
+      setState(() {
+        me = user;
+        screen = WBScreen.lobby;
+        banner = _Notice.info(reason);
+      });
+      unawaited(_refreshSocial());
+      _openPendingDeepLink();
+    } catch (_) {
+      // The reason is on the screen already.
     }
   }
 
@@ -1495,7 +1713,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// A duel comes first: a bracket asked for during one, by a link or by a
   /// request that `match.found` has overtaken, waits in [_pendingDeepLink].
   void openTournamentBracket(int id) {
-    if (_inDuel) {
+    if (_inDuel || _takenOver) {
       _pendingDeepLink = Uri.parse(ApiConfig.tournamentLink(id));
       return;
     }
@@ -1687,16 +1905,12 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         busy = false;
         organizingTournament = created;
         organizingParticipants = null;
-        banner = failed == 0 ? null : _Notice.error("$failed ta taklifni yuborib bo'lmadi");
+        if (failed > 0) _news.add(_Notice.error("$failed ta taklifni yuborib bo'lmadi"));
       });
       go(WBScreen.organizeTournamentManage);
       unawaited(_loadOrganizingParticipants());
     } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        busy = false;
-        banner = _Notice.error(e.message);
-      });
+      _tournamentNotCreated(e);
     }
   }
 
@@ -1722,20 +1936,28 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         busy = false;
         organizingTournament = created;
         organizingParticipants = null;
-        banner = failed == 0 ? null : _Notice.error("$failed ta jamoani taklif qilib bo'lmadi");
+        if (failed > 0) _news.add(_Notice.error("$failed ta jamoani taklif qilib bo'lmadi"));
       });
       go(WBScreen.organizeTournamentManage);
       unawaited(_loadOrganizingParticipants());
     } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        busy = false;
-        banner = _Notice.error(e.message);
-      });
+      _tournamentNotCreated(e);
     }
   }
 
-  Future<void> _loadOrganizingParticipants() async {
+  void _tournamentNotCreated(ApiException e) {
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      // The player never typed that name, so where it comes from is said too.
+      banner = _Notice.error(e.code == 'name_offensive'
+          ? '${e.message}. Turnir taxallusingiz bilan nomlanadi.'
+          : e.message);
+    });
+  }
+
+  /// [quiet] when nobody has asked for it and what is on show will do.
+  Future<void> _loadOrganizingParticipants({bool quiet = false}) async {
     final tournament = organizingTournament;
     if (tournament == null) return;
     try {
@@ -1748,6 +1970,15 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           organizingParticipants = null;
         });
         if (screen == WBScreen.organizeTournamentManage) openTournamentBracket(tournament.id);
+        return;
+      }
+      // An admin can call it off as well, and an organizer with no seat of
+      // their own in it is not told.
+      if (detail.status == 'cancelled') {
+        setState(() {
+          _dropOrganized();
+          _tell(_Notice.info("'${tournament.name}' turniri bekor qilindi"));
+        });
         return;
       }
       setState(() {
@@ -1765,10 +1996,100 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         );
       });
     } on ApiException catch (e) {
-      _onApiError(e);
+      if (!quiet || _isSessionOver(e)) _onApiError(e);
     } catch (_) {
-      _onLoadFailure();
+      if (!quiet) _onLoadFailure();
     }
+  }
+
+  /// The manage screen's "x" beside a participant: takes their seat back, after
+  /// asking.
+  Future<void> removeParticipant(TournamentParticipantView seat) async {
+    final tournament = organizingTournament;
+    if (tournament == null || busy) return;
+    final name = seat.user?.label ?? '#${seat.userId}';
+    final partnerId = seat.partnerUserId;
+    final partner = seat.partner?.label ?? '#$partnerId';
+    final what = seat.userId == me?.id
+        ? "O'zingiz o'ynamaysiz, lekin turnirni siz boshqarishda davom etasiz."
+        : partnerId != null
+            ? "$name va $partner bitta o'rinni egallagan: ikkalasi ham ro'yxatdan chiqadi."
+            : seat.accepted
+                ? 'U turnirda qatnashmaydi.'
+                : seat.seatDeclined
+                    ? "U taklifni rad etgan, endi ro'yxatda ham ko'rinmaydi."
+                    : "Unga yuborilgan taklif bekor bo'ladi.";
+    final next = tournament.visibility == 'public'
+        ? "Bo'shagan o'ringa istalgan o'yinchi qo'shilishi mumkin."
+        : "Bo'shagan o'ringa boshqa do'stingizni taklif qila olasiz.";
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) => WBDialog(
+        title: partnerId == null ? '$name chiqarilsinmi?' : 'Jamoa chiqarilsinmi?',
+        actions: [
+          WBButton(
+            onTap: () => Navigator.of(context).pop(true),
+            tone: WBTone.red,
+            label: 'Chiqarish',
+            height: 52,
+          ),
+          WBButton.quiet(
+            onTap: () => Navigator.of(context).pop(false),
+            label: 'Bekor qilish',
+            height: 52,
+          ),
+        ],
+        child: WBDialog.message('$what $next'),
+      ),
+    );
+    if (!mounted || answer != true) return;
+    await _changeSeats(tournament.id, () => _api.removeFromTournament(tournament.id, seat.userId));
+  }
+
+  /// Offers a free seat to one friend, or to the two of a 2v2 seat.
+  Future<void> inviteToOrganizedTournament(List<UserDto> guests) async {
+    final tournament = organizingTournament;
+    if (tournament == null) return;
+    await _changeSeats(
+      tournament.id,
+      () => guests.length == 1
+          ? _api.inviteToTournament(tournament.id, guests.single.id)
+          : _api.inviteTeamToTournament(tournament.id, guests[0].id, guests[1].id),
+    );
+  }
+
+  /// Makes one [change] to the seats of the player's own tournament and reads
+  /// them again — also when it is refused, since the list it was made from was
+  /// then out of date.
+  Future<void> _changeSeats(int tournamentId, Future<void> Function() change) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      banner = null;
+    });
+    _Notice? refusal;
+    try {
+      await change();
+    } on ApiException catch (e) {
+      if (_isSessionOver(e)) {
+        _onApiError(e);
+        return;
+      }
+      refusal = _Notice.error(e.message);
+    }
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      if (refusal != null) banner = refusal;
+    });
+    if (organizingTournament?.id == tournamentId) await _loadOrganizingParticipants(quiet: refusal != null);
+  }
+
+  /// Closes the setup of a tournament that has been called off.
+  void _dropOrganized() {
+    organizingTournament = null;
+    organizingParticipants = null;
+    if (screen == WBScreen.organizeTournamentManage) screen = WBScreen.lobby;
   }
 
   /// The manage screen's "Turnirni boshlash", once everyone invited has
@@ -2105,11 +2426,11 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     }
   }
 
-  /// The profile's "Maxfiylik siyosati" and "Foydalanish shartlari": the
-  /// server's own pages, opened in the phone's browser rather than inside the
-  /// app. The external browser is also what keeps this free of manifest
-  /// entries — url_launcher needs a `<queries>` block only to *ask* whether a
-  /// link can be opened, never to open one.
+  /// "Maxfiylik siyosati" and "Foydalanish shartlari", in the profile and where
+  /// an account is opened: the server's own pages, opened in the phone's browser
+  /// rather than inside the app. The external browser is also what keeps this
+  /// free of manifest entries — url_launcher needs a `<queries>` block only to
+  /// *ask* whether a link can be opened, never to open one.
   Future<void> openLegalPage(Uri page) async {
     bool opened;
     try {
@@ -2119,6 +2440,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     }
     if (!opened && mounted) setState(() => banner = const _Notice.error("Sahifani ochib bo'lmadi"));
   }
+
+  void openTerms() => unawaited(openLegalPage(ApiConfig.termsUrl));
+  void openPrivacyPolicy() => unawaited(openLegalPage(ApiConfig.privacyPolicyUrl));
 
   // --------------------------------------------------------------- realtime
 
@@ -2158,16 +2482,20 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     switch (event.type) {
       case 'hello':
         final user = event.payload['user'];
+        final state = LiveState.fromHello(event.payload);
         setState(() {
           if (user is Map<String, dynamic>) me = UserDto.fromJson(user);
           onlineCount = (event.payload['onlineCount'] as num?)?.toInt() ?? onlineCount;
+          if (state != null) _takeState(state);
         });
         // A socket that dropped while the app was in the background took the
         // player's place in the queue with it, and the rejoin on resume was
         // written to a socket that was already gone. This is the one frame
-        // that proves the new socket is live, so the queue is claimed here.
-        _rejoinQueue();
+        // that proves the new socket is live, so the queue is claimed here —
+        // unless the server has just said that it is still theirs.
+        if (state == null) _rejoinQueue();
       case 'queue.joined':
+        if (_joining == 'queue.join') _joining = null;
         // The server reports when the wait actually started, which is not now
         // for anyone rejoining — using the local clock instead would reset the
         // displayed timer on every reconnect.
@@ -2207,6 +2535,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         // A challenge taken up in the middle of a 2v2 search. The server drops
         // the team from its queue by itself, but only this tells the partner.
         if (teamQueuedAt != null) _sendExit('team.queue.leave');
+        _keepNews();
         setState(() {
           duel = found;
           duelError = '';
@@ -2215,6 +2544,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           teamQueuedAt = null;
           outgoingInvite = null;
           incomingInvite = null;
+          _chatRefusal = null;
+          _said.clear();
           duelChat = const [];
           duelReaction = null;
           duelPowerUps = const DuelPowerUps();
@@ -2273,6 +2604,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           fallbackWords: duel?.chain ?? const [],
         );
         if (!duelFrameApplies(duel?.duelId, result.duelId)) return;
+        _resultWait?.cancel();
+        _forfeitedDuelId = null;
         setState(() {
           finished = result;
           duel = null;
@@ -2348,15 +2681,21 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         });
       case 'team.disbanded':
         final reason = event.payload['reason'] as String?;
+        // Both of them are told, in the same words, that a connection was lost.
+        // It was this player's if theirs has only just been made: a phone can be
+        // back before the server has dealt with the one it lost. It may still
+        // have been the partner's, so nobody is named.
+        final eitherLost = reason == 'disconnected' && _justConnected != null;
+        // The `hello` of this connection has said it already.
+        if (eitherLost && teamPartner == null) return;
         setState(() {
-          final partner = teamPartner;
-          teamPartner = null;
-          teamQueuedAt = null;
-          if (_searchUnderInvite == WBScreen.teamQueue) _searchUnderInvite = null;
-          if (screen == WBScreen.teamQueue) screen = WBScreen.lobby;
-          banner = _Notice.info(reason == 'disconnected'
-              ? "${partner?.label ?? 'Sherigingiz'} aloqadan uzildi — jamoa tarqadi"
-              : "${partner?.label ?? 'Sherigingiz'} jamoani bekor qildi");
+          final partner = teamPartner?.label ?? 'Sherigingiz';
+          _dropTeam();
+          banner = _Notice.info(eitherLost
+              ? _teamLost
+              : reason == 'disconnected'
+                  ? "$partner aloqadan uzildi — jamoa tarqadi"
+                  : "$partner jamoani bekor qildi");
         });
       case 'team_invite.sent':
         final sentId = event.payload['inviteId'] as String;
@@ -2403,6 +2742,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         // drop the team from its queue. Nor is one who has left the search, or
         // the team, while this was on its way.
         if (!searching && (_inDuel || teamPartner == null || _leavingTeamQueue != null)) return;
+        if (_joining == 'team.queue.join') _joining = null;
+        _teamLeaveUnanswered = false;
         setState(() {
           teamQueuedAt = DateTime.tryParse(event.payload['since'] as String? ?? '')?.toLocal()
               ?? teamQueuedAt
@@ -2413,6 +2754,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         final byPartner = _leavingTeamQueue == null && teamQueuedAt != null;
         _leavingTeamQueue?.cancel();
         _leavingTeamQueue = null;
+        _teamLeaveUnanswered = false;
         setState(() {
           teamQueuedAt = null;
           // The player's own leave has them where they want to be, and the
@@ -2437,6 +2779,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           return;
         }
         _startingTournamentMatch = null;
+        _keepNews();
         setState(() {
           teamDuel = found;
           teamDuelError = '';
@@ -2444,6 +2787,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           teamQueuedAt = null;
           outgoingTeamInvite = null;
           incomingTeamInvite = null;
+          _chatRefusal = null;
+          _said.clear();
           teamChat = const [];
           teamReaction = null;
           banner = null;
@@ -2494,6 +2839,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       case 'team_duel.finished':
         final result = TeamFinishedDuel.fromJson(event.payload);
         if (!duelFrameApplies(teamDuel?.duelId, result.duelId)) return;
+        _resultWait?.cancel();
+        _forfeitedTeamDuelId = null;
         setState(() {
           teamFinished = result;
           teamDuel = null;
@@ -2526,20 +2873,44 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         if (id != null && id == _viewingTournamentId) unawaited(_loadTournamentDetail(id));
         if (id != null && id == organizingTournament?.id) unawaited(_loadOrganizingParticipants());
         if (id != null && id == tournamentMatchReady?.tournamentId) unawaited(_checkReadyMatch());
+      case 'tournament.match_walkover':
+        final match = event.payload['match'];
+        final id = match is Map ? (match['tournamentMatchId'] as num?)?.toInt() : null;
+        if (id == null) return;
+        final advanced = event.payload['advanced'] == true;
+        final message = event.payload['message'] as String? ?? 'Turnir jangi o\'yinsiz hal bo\'ldi';
+        setState(() {
+          if (tournamentMatchReady?.tournamentMatchId == id) tournamentMatchReady = null;
+          if (_startingTournamentMatch?.tournamentMatchId == id) _startingTournamentMatch = null;
+          if (_walkoversTold.add(id)) _tell(advanced ? _Notice.success(message) : _Notice.info(message));
+        });
+        final tournamentId = ((match as Map)['tournamentId'] as num?)?.toInt();
+        if (tournamentId != null && tournamentId == _viewingTournamentId) {
+          unawaited(_loadTournamentDetail(tournamentId));
+        }
+      case 'tournament.removed':
+        final id = (event.payload['tournamentId'] as num?)?.toInt();
+        setState(() {
+          if (tournamentInvite?.tournamentId == id) {
+            tournamentInvite = null;
+            if (screen == WBScreen.tournamentInvite) screen = WBScreen.lobby;
+          }
+          if (tournamentMatchReady?.tournamentId == id) tournamentMatchReady = null;
+          if (_startingTournamentMatch?.tournamentId == id) _startingTournamentMatch = null;
+          _tell(_Notice.info(event.payload['message'] as String? ?? 'Siz turnir qatnashchilari orasida emassiz'));
+        });
+        if (id != null && id == _viewingTournamentId) unawaited(_loadTournamentDetail(id));
       case 'tournament.cancelled':
         final id = (event.payload['tournamentId'] as num?)?.toInt();
         final name = event.payload['name'] as String? ?? 'Turnir';
         setState(() {
           banner = _Notice.info("'$name' turniri bekor qilindi");
+          if (organizingTournament?.id == id) _dropOrganized();
           if (tournamentInvite?.tournamentId == id) tournamentInvite = null;
           if (tournamentMatchReady?.tournamentId == id) tournamentMatchReady = null;
           if (_startingTournamentMatch?.tournamentId == id) _startingTournamentMatch = null;
           if (activeTournament?.id == id) activeTournament = null;
           if (tournamentDetail?.id == id) tournamentDetail = null;
-          // Nothing left to come back to — see [_openWhatWaits].
-          if (organizingTournament?.id == id && screen != WBScreen.organizeTournamentManage) {
-            organizingTournament = null;
-          }
         });
       case 'duel.aborted':
         // The server is going away mid-duel. Nobody won; say so plainly rather
@@ -2599,6 +2970,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           if (reason == 'aborted') banner = const _Notice.info('Kuzatilayotgan jang bekor qilindi');
         });
       case 'error':
+        if (_refuseSearch(event.payload) || _refuseChat(event.payload)) return;
         final refused = _startingTournamentMatch;
         _startingTournamentMatch = null;
         setState(() {
@@ -2606,6 +2978,226 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           if (!_matchGone.contains(event.payload['code'])) tournamentMatchReady ??= refused;
         });
     }
+  }
+
+  static const _teamLost = 'Aloqa uzilgani uchun jamoa tarqadi';
+
+  /// Drops the team, and the search and the invite that went with it.
+  void _dropTeam() {
+    teamPartner = null;
+    teamQueuedAt = null;
+    if (_searchUnderInvite == WBScreen.teamQueue) _searchUnderInvite = null;
+    if (screen == WBScreen.teamQueue) screen = WBScreen.lobby;
+  }
+
+  /// Leaves the search screen when the server will not search, and says why.
+  ///
+  /// An error names only what is wrong and never what was asked, so the one
+  /// that comes before the server has taken the last search is taken to be the
+  /// answer to that.
+  bool _refuseSearch(Map<String, dynamic> payload) {
+    final asked = _joining;
+    if (asked == null) return false;
+    _joining = null;
+    final team = asked == 'team.queue.join';
+    if (screen != (team ? WBScreen.teamQueue : WBScreen.match)) return false;
+    final code = payload['code'];
+    setState(() {
+      if (code == 'no_team') {
+        _dropTeam();
+      } else {
+        // Any other code may be about something else altogether, and then the
+        // search has to be called off.
+        if (code != 'already_in_duel') _sendExit(team ? 'team.queue.leave' : 'queue.leave');
+        team ? teamQueuedAt = null : queuedAt = null;
+        screen = WBScreen.lobby;
+      }
+      banner = _Notice.error(payload['message'] as String? ?? 'Xatolik');
+    });
+    return true;
+  }
+
+  /// Puts what the app shows right by what the server has. Duels, teams and
+  /// searches live in the server's memory: they can end while nobody is there
+  /// to be told, and go on without this phone knowing of them.
+  ///
+  /// What there is comes in frames of its own right after `hello`, so only what
+  /// there is not has to be dealt with here — and what this player has left
+  /// without the server hearing of it, which is said again.
+  void _takeState(LiveState state) {
+    _justConnected?.cancel();
+    _justConnected = Timer(const Duration(seconds: 5), () => _justConnected = null);
+    _resultWait?.cancel();
+    _resultWait = null;
+    final first = _firstHello;
+    _firstHello = false;
+
+    _takeDuels(state);
+    _takeTeam(state);
+    _takeSearch(state, first: first);
+  }
+
+  void _takeDuels(LiveState state) {
+    final board = duel?.duelId;
+    final teamBoard = teamDuel?.duelId;
+    final stale = board != null && board != state.duelId;
+    final teamStale = teamBoard != null && teamBoard != state.teamDuelId;
+
+    if ((stale || teamStale) && !state.inDuel && state.missedResult) {
+      // The result is about to come and will close the board itself. If it does
+      // not, the board has to go all the same.
+      _resultWait = Timer(_resultWaitLimit, () {
+        _resultWait = null;
+        if (!mounted) return;
+        setState(() => _endBoards(
+              solo: stale && duel?.duelId == board,
+              team: teamStale && teamDuel?.duelId == teamBoard,
+            ));
+      });
+    } else {
+      _endBoards(solo: stale, team: teamStale, gone: !state.inDuel);
+    }
+
+    // Given up, and the server has it going on: the word never reached it. Said
+    // again, now that it is certain which duel it will be taken for.
+    if (state.duelId != null && state.duelId == _forfeitedDuelId) _socket.send('duel.forfeit');
+    if (state.teamDuelId != null && state.teamDuelId == _forfeitedTeamDuelId) {
+      _socket.send('team_duel.forfeit');
+    }
+  }
+
+  /// Closes boards of duels the server no longer has. When there is nothing in
+  /// their place either — [gone] — the player is told, and what the duel may
+  /// have changed is read again.
+  void _endBoards({required bool solo, required bool team, bool gone = true}) {
+    if (!solo && !team) return;
+    final watched = (solo && screen == WBScreen.duel) || (team && screen == WBScreen.teamDuel);
+    if (solo) {
+      duel = null;
+      duelError = '';
+      duelChat = const [];
+      duelReaction = null;
+      duelPowerUps = const DuelPowerUps();
+      _forfeitedDuelId = null;
+    }
+    if (team) {
+      teamDuel = null;
+      teamDuelError = '';
+      teamChat = const [];
+      teamReaction = null;
+      _forfeitedTeamDuelId = null;
+    }
+    if (watched) screen = WBScreen.lobby;
+    if (!gone) return;
+    if (watched) _tell(const _Notice.info("Aloqa yo'qligida jang tugadi"));
+    unawaited(_refreshRecord());
+    unawaited(_refreshSocial());
+    unawaited(_checkReadyMatch());
+  }
+
+  void _takeTeam(LiveState state) {
+    final partner = state.team?.partnerOf(me?.id);
+    if (partner != null && _teamCancelUnsent) {
+      _teamCancelUnsent = false;
+      _socket.send('team.cancel');
+      return;
+    }
+    _teamCancelUnsent = false;
+
+    if (partner == null) {
+      final had = teamPartner != null;
+      if (had && outgoingTeamInvite != null) {
+        outgoingTeamInvite = null;
+        _teamInviteStartedAt = null;
+        if (screen == WBScreen.teamInvite) screen = WBScreen.lobby;
+      }
+      _dropTeam();
+      if (had) _tell(const _Notice.info(_teamLost));
+      return;
+    }
+
+    teamPartner = partner;
+    final since = state.team?.queuedSince;
+    final searching = (_searchUnderInvite ?? screen) == WBScreen.teamQueue;
+    if (since == null) {
+      // Called off by the partner, or taken by a duel. On the search screen the
+      // player still asks for it — see [_takeSearch].
+      if (!searching) teamQueuedAt = null;
+    } else if (searching) {
+      teamQueuedAt = since;
+    } else if (_teamLeaveUnanswered) {
+      _sendExit('team.queue.leave');
+    } else if (!state.inDuel && !_inDuel) {
+      teamQueuedAt = since;
+      _followPartner();
+    }
+  }
+
+  /// [first] tells a search this phone has never heard of, which is shown, from
+  /// one it has left without the server hearing of it, which is left again.
+  void _takeSearch(LiveState state, {required bool first}) {
+    final lifecycle = WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+    final away = queueActionFor(lifecycle, WBScreen.match) == QueueAction.leave;
+    final searching = (_searchUnderInvite ?? screen) == WBScreen.match;
+    final since = state.queuedSince;
+
+    if (since != null) {
+      final show = first && screen == WBScreen.lobby && teamQueuedAt == null;
+      if (away || !(searching || show)) {
+        _socket.send('queue.leave');
+      } else {
+        queuedAt = since;
+        if (show) screen = WBScreen.match;
+      }
+    } else if (searching && !state.inDuel && !away) {
+      _rejoinQueue();
+    }
+    if (screen == WBScreen.teamQueue && state.team?.queuedSince == null && !state.inDuel && !away) {
+      _rejoinQueue();
+    }
+  }
+
+  /// Reads again what a duel that ended unseen may have changed. Silent like
+  /// [_refreshSocial]: the profile and the history load for themselves when
+  /// they are opened.
+  Future<void> _refreshRecord() async {
+    try {
+      final data = await _api.profile();
+      final matches = await _api.matchHistory();
+      if (!mounted) return;
+      setState(() {
+        profile = data;
+        me = data.user;
+        history = matches;
+      });
+    } on ApiException catch (e) {
+      if (_isSessionOver(e)) _onApiError(e);
+    } catch (_) {
+      // Silent, as above.
+    }
+  }
+
+  /// Shows news the player must not miss: once it can be read, and one at a
+  /// time. A duel is not interrupted for it, nor an invite covered by it, and a
+  /// notice only waits for the next screen to be gone.
+  void _tell(_Notice notice) {
+    _news.add(notice);
+    _showNews();
+  }
+
+  void _showNews() {
+    if (_news.isEmpty || _inDuel || _isInvite(screen)) return;
+    if (_shownNews != null && identical(banner, _shownNews)) return;
+    banner = _shownNews = _news.removeAt(0);
+  }
+
+  /// Puts news on show away for later, before a duel begins under it.
+  void _keepNews() {
+    final shown = _shownNews;
+    if (shown == null || !identical(banner, shown)) return;
+    _news.insert(0, shown);
+    banner = null;
+    _shownNews = null;
   }
 
   /// Applies an `invite.declined` or `invite.expired` to whichever of the two
@@ -2711,6 +3303,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       return;
     }
     _startingTournamentMatch = null;
+    _keepNews();
     setState(() {
       duel = resumed;
       duelError = '';
@@ -2733,6 +3326,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       return;
     }
     _startingTournamentMatch = null;
+    _keepNews();
     setState(() {
       teamDuel = resumed;
       teamDuelError = '';
@@ -2947,7 +3541,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       finished = null;
       screen = WBScreen.match;
     });
-    _socket.send('queue.join');
+    _joinQueue('queue.join');
   }
 
   void cancelMatchmaking() {
@@ -2995,13 +3589,73 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   void sendDuelChat(String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    _socket.send('duel.chat', {'text': trimmed});
-    setState(() => duelChat = [...duelChat, DuelChatMessage(text: trimmed, mine: true)]);
+    setState(() {
+      if (!_say('duel.chat', {'text': trimmed}, trimmed)) return;
+      final message = DuelChatMessage(text: trimmed, mine: true);
+      duelChat = [...duelChat, message];
+      _said.last.message = message;
+    });
+  }
+
+  /// Sends a chat message or a reaction, and returns whether it left the phone.
+  /// One that did not is given back to the player.
+  bool _say(String frame, Map<String, Object> payload, [String? text]) {
+    if (!_socket.send(frame, payload)) {
+      if (text != null) _giveBack(text, "Aloqa yo'q — xabar yuborilmadi");
+      return false;
+    }
+    if (text != null) _chatRefusal = null;
+    final tooSoon = _socialPause?.isActive ?? false;
+    // One that is refused for that does not start the pause over.
+    if (!tooSoon) _socialPause = Timer(const Duration(milliseconds: 400), () {});
+    _said.add(_Said(text, tooSoon: tooSoon));
+    if (_said.length > 5) _said.removeAt(0);
+    return true;
+  }
+
+  void _giveBack(String text, String reason) {
+    _chatRefusal = ChatRefusal(id: _reactionSeq++, text: text, reason: reason);
+    if (!_chatHasRoom) banner = _Notice.error(reason);
+  }
+
+  /// Whether the chat can say why a message was refused. What the keyboard
+  /// leaves of a short phone, or of any with large type, is the field alone.
+  bool get _chatHasRoom {
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    final height = media.size.height - media.padding.top - keyboard;
+    return keyboard == 0 || height >= 300 + 180 * (media.textScaler.scale(1) - 1);
+  }
+
+  /// Takes a message the server has refused out of the chat, where it already
+  /// stands as sent, and gives its text back to be changed.
+  ///
+  /// The refusal says only what was wrong. Of what has just been said it is
+  /// about the newest that fits: "too fast" can only be one that followed
+  /// another closely, and what a message says is only looked at when it did
+  /// not.
+  bool _refuseChat(Map<String, dynamic> payload) {
+    const codes = {'message_offensive', 'message_too_long', 'too_fast'};
+    final code = payload['code'];
+    if (!_inDuel || !codes.contains(code)) return false;
+    final tooFast = code == 'too_fast';
+    final could = _said.reversed.where((said) => tooFast || said.text != null);
+    final refused = could.where((said) => said.tooSoon == tooFast).firstOrNull ?? could.firstOrNull;
+    _said.remove(refused);
+    final text = refused?.text;
+    // A reaction leaves nothing behind that would have to be taken back.
+    if (refused == null || text == null) return false;
+    setState(() {
+      duelChat = [for (final line in duelChat) if (!identical(line, refused.message)) line];
+      teamChat = [for (final line in teamChat) if (!identical(line, refused.message)) line];
+      _giveBack(text, payload['message'] as String? ?? 'Xabar yuborilmadi');
+    });
+    return true;
   }
 
   /// Sends immediately — no confirmation, no local echo. The tap itself is
   /// the only feedback the sender needs.
-  void sendDuelReaction(String emoji) => _socket.send('duel.reaction', {'emoji': emoji});
+  void sendDuelReaction(String emoji) => _say('duel.reaction', {'emoji': emoji});
 
   /// Asks for one of the bot practice's four power-ups. Nothing is marked spent
   /// here: the server answers with `duel.power_up` when it has actually given
@@ -3123,7 +3777,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   /// Disbands the currently-formed team — the lobby banner's "×".
   void cancelTeam() {
-    _socket.send('team.cancel');
+    _teamCancelUnsent = !_socket.send('team.cancel');
     setState(() => teamPartner = null);
   }
 
@@ -3134,7 +3788,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       banner = null; // the partner may have ended the last search a moment ago
       screen = WBScreen.teamQueue;
     });
-    _socket.send('team.queue.join');
+    _joinQueue('team.queue.join');
   }
 
   /// The partner has started a search. It is for both of them and the server
@@ -3187,12 +3841,16 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   void sendTeamChat(String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    _socket.send('team_duel.chat', {'text': trimmed});
-    setState(() => teamChat = [...teamChat, TeamChatMessage(text: trimmed, sender: null)]);
+    setState(() {
+      if (!_say('team_duel.chat', {'text': trimmed}, trimmed)) return;
+      final message = TeamChatMessage(text: trimmed, sender: null);
+      teamChat = [...teamChat, message];
+      _said.last.message = message;
+    });
   }
 
   /// Mirrors [sendDuelReaction]: sent immediately, with no local echo.
-  void sendTeamReaction(String emoji) => _socket.send('team_duel.reaction', {'emoji': emoji});
+  void sendTeamReaction(String emoji) => _say('team_duel.reaction', {'emoji': emoji});
 
   /// The team result screens' "Yana o'ynash". Nothing disbands a team when its
   /// duel ends, so the same two players simply queue again — there is no
@@ -3225,6 +3883,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// out.
   bool _sendExit(String frame) {
     final delivered = _socket.send(frame);
+    _joining = null;
+    if (frame == 'team.queue.leave') _teamLeaveUnanswered = true;
     if (delivered && frame == 'team.queue.leave') {
       _leavingTeamQueue?.cancel();
       _leavingTeamQueue = Timer(const Duration(seconds: 5), () => _leavingTeamQueue = null);
@@ -3265,6 +3925,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       // this far down is about to be counted as gone, and the duel ends there.
       // So the app says what happened and lets that run.
       banner = delivered ? null : const _Notice.error("Aloqa yo'q — server bundan xabarsiz");
+      if (delivered) _showNews();
       duelError = '';
       teamDuelError = '';
       // The chat and reactions belong to the duel just left, not whatever
@@ -3273,11 +3934,13 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       // forfeit only when it is leaving the duel screen, which is exactly
       // when there is a chat log to drop.
       if (exit == 'duel.forfeit') {
+        _forfeitedDuelId = duel?.duelId;
         duelChat = const [];
         duelReaction = null;
         duelPowerUps = const DuelPowerUps();
       }
       if (exit == 'team_duel.forfeit') {
+        _forfeitedTeamDuelId = teamDuel?.duelId;
         teamChat = const [];
         teamReaction = null;
       }
@@ -3372,6 +4035,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       case WBScreen.lobby:
       case WBScreen.loading:
       case WBScreen.offline:
+      case WBScreen.replaced:
         SystemNavigator.pop();
       case WBScreen.onb2:
         go(WBScreen.onb1);
@@ -3421,7 +4085,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
               Positioned.fill(child: _screen()),
               if (banner != null)
                 Positioned.fill(
-                  child: _Banner(notice: banner!, onDismiss: () => setState(() => banner = null)),
+                  child: _Banner(notice: banner!, onDismiss: _dismissBanner),
                 ),
             ],
           ),
@@ -3429,6 +4093,11 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       ),
     );
   }
+
+  void _dismissBanner() => setState(() {
+        banner = null;
+        _showNews();
+      });
 
   Widget _screen() {
     final user = me;
@@ -3442,6 +4111,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       WBScreen.offline => LoadingScreen(
           message: banner?.text ?? "Serverga ulanib bo'lmadi",
           onRetry: _bootstrap,
+        ),
+      WBScreen.replaced => SessionReplacedScreen(
+          onContinue: continueHere,
+          onSignOut: leaveThisDevice,
         ),
       WBScreen.onb1 => Onboarding1Screen(
           onGoogle: loginWithGoogle,
@@ -3460,6 +4133,13 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
               : null,
           googleUnavailableMessage: ApiConfig.googleUnavailableMessage,
           busy: busy,
+          onTerms: openTerms,
+          onPrivacyPolicy: openPrivacyPolicy,
+          onConsent: (accepted) => _acceptedTerms = accepted,
+          nicknameProblem: _registerNickProblem,
+          onNicknameChanged: () {
+            if (_registerNickProblem != null) setState(() => _registerNickProblem = null);
+          },
         ),
       WBScreen.onb2 => Onboarding2Screen(
           nickname: nickname,
@@ -3520,6 +4200,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           scrollController: chainScrollController,
           onSubmit: submitWord,
           chatLog: duelChat,
+          chatRefusal: _chatRefusal,
           onSendChat: sendDuelChat,
           onSendReaction: sendDuelReaction,
           reaction: duelReaction,
@@ -3570,6 +4251,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           scrollController: teamChainScrollController,
           onSubmit: submitTeamWord,
           chatLog: teamChat,
+          chatRefusal: _chatRefusal,
           onSendChat: sendTeamChat,
           onSendReaction: sendTeamReaction,
           reaction: teamReaction,
@@ -3646,8 +4328,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
               onRemove: _removeFavoriteWord,
             );
           },
-          onPrivacyPolicy: () => unawaited(openLegalPage(ApiConfig.privacyPolicyUrl)),
-          onTerms: () => unawaited(openLegalPage(ApiConfig.termsUrl)),
+          onPrivacyPolicy: openPrivacyPolicy,
+          onTerms: openTerms,
           passwordResetAvailable: passwordResetAvailable,
           recoveryEmailVerified: recoveryEmailVerified,
           recoveryEmailMasked: recoveryEmailMasked,
@@ -3762,6 +4444,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           onRefresh: () => unawaited(_loadOrganizingParticipants()),
           onStart: startOrganizedTournament,
           onCancel: cancelOrganizedTournament,
+          friends: friends,
+          onRemove: removeParticipant,
+          onInvite: inviteToOrganizedTournament,
         ),
       WBScreen.tournamentsBrowse => TournamentsBrowseScreen(
           tournaments: tournamentBrowseList,

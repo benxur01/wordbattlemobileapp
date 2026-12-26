@@ -100,9 +100,9 @@ class HistoryScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              // A duel against the bot never moves the rating; printing "+0"
-              // would read as a bug, so the slot says why it is empty — the
-              // same call the win screen makes.
+              // Printing "+0" for a duel that does not move the rating would
+              // read as a bug, so the slot says why it is empty — the same call
+              // the win screen makes.
               if (match.rated)
                 Text(
                   '${match.delta >= 0 ? '+' : ''}${match.delta}',
@@ -114,7 +114,7 @@ class HistoryScreen extends StatelessWidget {
                   // beside it needs room as well.
                   constraints: const BoxConstraints(maxWidth: 190),
                   child: Text(
-                    'Mashq jangi · reytingsiz',
+                    match.botOpponent ? 'Mashq jangi · reytingsiz' : 'Reytingsiz jang',
                     textAlign: TextAlign.end,
                     style: WBText.grotesk(size: 11.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
                   ),

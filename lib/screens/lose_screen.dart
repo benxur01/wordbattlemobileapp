@@ -45,6 +45,7 @@ class LoseScreen extends StatelessWidget {
           ratingBefore: result.ratingBefore,
           ratingAfter: result.ratingAfter,
           rated: result.rated,
+          practice: result.opponentIsBot,
         ),
         ResultLessons(
           streakDays: result.streakDays,

@@ -15,7 +15,17 @@ class SocketEvent {
   T? get<T>(String key) => payload[key] as T?;
 }
 
-enum SocketStatus { idle, connecting, connected, disconnected }
+enum SocketStatus {
+  idle,
+  connecting,
+  connected,
+  disconnected,
+
+  /// The account has been opened on another device, which has the connection
+  /// now. Nothing dials again by itself after this one — see
+  /// [GameSocket.connect].
+  replaced,
+}
 
 /// The realtime link to the duel server.
 ///
@@ -33,6 +43,10 @@ class GameSocket {
   final WebSocketChannel Function(String token) _dial;
 
   static const _backoff = [1, 2, 4, 8, 15];
+
+  /// What the server closes a connection with when a newer one has taken its
+  /// place.
+  static const _replacedCode = 4001;
 
   final _events = StreamController<SocketEvent>.broadcast();
   final _status = StreamController<SocketStatus>.broadcast();
@@ -126,7 +140,11 @@ class GameSocket {
       final json = jsonDecode(raw) as Map<String, dynamic>;
       final type = json['type'] as String? ?? '';
       final payload = (json['payload'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
-      if (type.isNotEmpty) _events.add(SocketEvent(type, payload));
+      if (type == 'session.replaced') {
+        _onReplaced();
+      } else if (type.isNotEmpty) {
+        _events.add(SocketEvent(type, payload));
+      }
     } catch (_) {
       // A frame we cannot parse is not worth tearing the socket down for.
     }
@@ -136,12 +154,36 @@ class GameSocket {
     // The socket that died has already been replaced; the fields this would
     // clear belong to the live one now. See [_generation].
     if (generation != _generation) return;
+    if (_channel?.closeCode == _replacedCode) {
+      _onReplaced();
+      return;
+    }
     _heartbeat?.cancel();
     _subscription?.cancel();
     _subscription = null;
     _channel = null;
     _status.add(SocketStatus.disconnected);
     if (!_closedByUs) _scheduleReconnect();
+  }
+
+  /// The player has gone on to another device. Dialling again would take the
+  /// account back from it, it would do the same, and the two would go on like
+  /// that for ever. So this is the one drop nothing is done about: the app says
+  /// what has happened, and only the player's own [connect] ends it.
+  ///
+  /// Said by a frame and by the close after it. The frame may not make it, and
+  /// once either has been heard the other is about a socket that is no longer
+  /// ours — see [_generation], which is also why a socket the app has replaced
+  /// itself never gets here.
+  void _onReplaced() {
+    _generation++;
+    _heartbeat?.cancel();
+    final channel = _channel;
+    _subscription?.cancel();
+    _subscription = null;
+    _channel = null;
+    unawaited(channel?.sink.close());
+    _status.add(SocketStatus.replaced);
   }
 
   void _scheduleReconnect() {

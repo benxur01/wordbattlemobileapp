@@ -7,6 +7,7 @@ import '../widgets/google_logo.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/spinner_ring.dart';
 import '../widgets/synced_text_field.dart';
+import '../widgets/terms_consent.dart';
 import '../widgets/wb_card.dart';
 import '../widgets/wb_controls.dart';
 import '../widgets/wb_tiles.dart';
@@ -33,6 +34,11 @@ class Onboarding1Screen extends StatefulWidget {
     this.googleUnavailableMessage =
         "Google kirish bu build'da sozlanmagan. Taxallus va parol bilan davom eting.",
     this.busy = false,
+    this.onTerms,
+    this.onPrivacyPolicy,
+    this.onConsent,
+    this.nicknameProblem,
+    this.onNicknameChanged,
   });
 
   final VoidCallback onGoogle;
@@ -42,6 +48,7 @@ class Onboarding1Screen extends StatefulWidget {
   final VoidCallback? onDevLogin;
 
   /// The nickname+password form's submit while it is in "Ro'yxatdan o'tish" mode.
+  /// Only ever called by a player who has ticked the box for the terms.
   final void Function(String nickname, String email, String password) onRegister;
 
   /// The nickname+password form's submit while it is in "Kirish" mode.
@@ -62,6 +69,19 @@ class Onboarding1Screen extends StatefulWidget {
   /// True while a login request is in flight — every button here must not fire twice.
   final bool busy;
 
+  /// Open the two documents a new account agrees to.
+  final VoidCallback? onTerms;
+  final VoidCallback? onPrivacyPolicy;
+
+  /// Told each time the box is ticked or cleared: signing up with Google does
+  /// not go through this form, but says what was ticked on it.
+  final ValueChanged<bool>? onConsent;
+
+  /// Why the server would not open an account under the nickname in the field,
+  /// until [onNicknameChanged] says that it is another one.
+  final String? nicknameProblem;
+  final VoidCallback? onNicknameChanged;
+
   @override
   State<Onboarding1Screen> createState() => _Onboarding1ScreenState();
 }
@@ -70,6 +90,7 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
   bool _registering = false;
   bool _resetting = false;
   bool _resetCodeSent = false;
+  bool _acceptedTerms = false;
   String _nickname = '';
   String _email = '';
   String _password = '';
@@ -100,10 +121,9 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
 
   bool get _validEmail => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(_email.trim());
   bool get _validResetEmail => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(_resetEmail.trim());
-  bool get _canSubmit => !widget.busy &&
-      _nickname.trim().isNotEmpty &&
-      _password.isNotEmpty &&
-      (!_registering || _validEmail);
+  bool get _filledIn =>
+      _nickname.trim().isNotEmpty && _password.isNotEmpty && (!_registering || _validEmail);
+  bool get _canSubmit => !widget.busy && _filledIn && (!_registering || _acceptedTerms);
 
   void _submit() {
     if (!_canSubmit) return;
@@ -272,16 +292,22 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
     if (_resetting) return _passwordResetForm();
 
     final enabled = _canSubmit;
+    final nicknameProblem = _registering ? widget.nicknameProblem : null;
     return Column(
       children: [
         _field(
           label: 'TAXALLUS',
           hint: 'masalan, jasur_07',
           value: _nickname,
-          onChanged: (v) => setState(() => _nickname = v),
+          onChanged: (v) {
+            setState(() => _nickname = v);
+            widget.onNicknameChanged?.call();
+          },
           textInputAction: TextInputAction.next,
           onSubmitted: (_) => (_registering ? _emailFocus : _passwordFocus).requestFocus(),
+          tone: nicknameProblem == null ? null : WBTone.red,
         ),
+        if (nicknameProblem != null) _problem(nicknameProblem),
         if (_registering) ...[
           const SizedBox(height: 10),
           _field(
@@ -335,11 +361,36 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
           )
         else
           const SizedBox(height: 14),
+        if (_registering) ...[
+          TermsConsent(
+            accepted: _acceptedTerms,
+            onChanged: widget.busy
+                ? null
+                : (accepted) {
+                    setState(() => _acceptedTerms = accepted);
+                    widget.onConsent?.call(accepted);
+                  },
+            onTerms: () => widget.onTerms?.call(),
+            onPrivacyPolicy: () => widget.onPrivacyPolicy?.call(),
+          ),
+          const SizedBox(height: 10),
+        ],
         WBButton(
           label: _registering ? "Ro'yxatdan o'tish" : 'Kirish',
           onTap: enabled ? _submit : null,
           tone: WBTone.green,
         ),
+        // Said once it is all that is missing: before that the empty fields
+        // speak for themselves.
+        if (_registering && _filledIn && !_acceptedTerms)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              "Ro'yxatdan o'tish uchun yuqoridagi rozilik belgisini qo'ying",
+              textAlign: TextAlign.center,
+              style: WBText.grotesk(size: 13, height: 1.35, color: WBTone.orange.text),
+            ),
+          ),
         const SizedBox(height: 4),
         WBTextLink(
           label: _registering ? 'Akkountingiz bormi? Kirish' : "Akkountingiz yo'qmi? Ro'yxatdan o'tish",
@@ -499,7 +550,7 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
     }
   }
 
-  /// What is wrong with the password in the field above it.
+  /// What is wrong with what is in the field above it.
   Widget _problem(String reason) => Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(

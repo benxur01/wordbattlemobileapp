@@ -47,13 +47,26 @@ class _AdminTournamentsScreenState extends State<AdminTournamentsScreen> with Ad
       });
 
   Future<void> _create() async {
-    final result = await _askCreate(context);
-    if (result == null) return;
-    await guard(() async {
-      final created = await widget.api.createTournament(result.name, result.size, result.format);
-      await _load(0);
-      if (mounted) widget.onOpenTournament(created.id);
-    });
+    _Draft? draft;
+    String? problem;
+    do {
+      draft = await _askCreate(context, draft: draft, problem: problem);
+      problem = null;
+      if (draft == null) return;
+      final (:name, :size, :format) = draft;
+      await guard(() async {
+        try {
+          final created = await widget.api.createTournament(name, size, format);
+          await _load(0);
+          if (mounted) widget.onOpenTournament(created.id);
+        } on ApiException catch (e) {
+          // A name that will not do goes back to its field with the reason.
+          if (e.code != 'name_offensive') rethrow;
+          problem = e.message;
+        }
+      });
+      if (!mounted) return;
+    } while (problem != null);
   }
 
   @override
@@ -137,26 +150,35 @@ class _AdminTournamentsScreenState extends State<AdminTournamentsScreen> with Ad
 /// `OrganizeTournamentScreen` step a player picks between 1v1 and 2v2 in, and
 /// decides what the size below it counts: players in a solo bracket, pairs in a
 /// team one.
-Future<({String name, int size, String format})?> _askCreate(BuildContext context) {
-  return showDialog<({String name, int size, String format})>(
+///
+/// Asked again when the server will not have the name: [draft] is then what was
+/// answered, and [problem] what is wrong with it.
+Future<_Draft?> _askCreate(BuildContext context, {_Draft? draft, String? problem}) {
+  return showDialog<_Draft>(
     context: context,
-    builder: (context) => const _CreateDialog(),
+    builder: (context) => _CreateDialog(draft: draft, problem: problem),
   );
 }
+
+typedef _Draft = ({String name, int size, String format});
 
 /// The body of [_askCreate]. A widget rather than a `StatefulBuilder` so the
 /// name field's controller belongs to the dialog and is disposed with it.
 class _CreateDialog extends StatefulWidget {
-  const _CreateDialog();
+  const _CreateDialog({this.draft, this.problem});
+
+  final _Draft? draft;
+  final String? problem;
 
   @override
   State<_CreateDialog> createState() => _CreateDialogState();
 }
 
 class _CreateDialogState extends State<_CreateDialog> {
-  final _controller = TextEditingController();
-  int _size = 8;
-  String _format = 'solo';
+  late final _controller = TextEditingController(text: widget.draft?.name);
+  late int _size = widget.draft?.size ?? 8;
+  late String _format = widget.draft?.format ?? 'solo';
+  late String? _problem = widget.problem;
 
   @override
   void dispose() {
@@ -179,8 +201,8 @@ class _CreateDialogState extends State<_CreateDialog> {
             controller: _controller,
             autofocus: true,
             style: WBText.grotesk(size: 14),
-            decoration: adminInput('Turnir nomi'),
-            onChanged: (_) => setState(() {}),
+            decoration: adminInput('Turnir nomi').copyWith(errorText: _problem, errorMaxLines: 3),
+            onChanged: (_) => setState(() => _problem = null),
           ),
           const SizedBox(height: 14),
           Text('Format', style: WBText.grotesk(size: 12.5, color: WBColors.textA(.6))),

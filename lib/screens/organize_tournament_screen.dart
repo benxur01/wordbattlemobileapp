@@ -513,9 +513,9 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
     final waiting = _pending;
     final isPending = waiting?.id == friend.user.id;
     final full = waiting == null && _teams.length >= size;
-    return _pickerRow(
+    return FriendPickRow(
       friend: friend,
-      selected: isPending,
+      tone: isPending ? WBTone.indigo : null,
       disabled: teamIndex != null || full,
       onTap: () => setState(() {
         if (isPending) {
@@ -534,7 +534,7 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
                   'juftini tanlang',
                   style: WBText.grotesk(size: 13.5, weight: FontWeight.w700, color: WBTone.indigo.text),
                 )
-              : _checkBox(false),
+              : WBCheckBox(checked: false),
     );
   }
 
@@ -560,9 +560,9 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
 
   Widget _friendRow(FriendDto friend, int size) {
     final selected = _selected.contains(friend.user.id);
-    return _pickerRow(
+    return FriendPickRow(
       friend: friend,
-      selected: selected,
+      tone: selected ? WBTone.green : null,
       disabled: !selected && _selected.length >= size,
       onTap: () => setState(() {
         if (selected) {
@@ -571,71 +571,7 @@ class _OrganizeTournamentScreenState extends State<OrganizeTournamentScreen> {
           _selected.add(friend.user.id);
         }
       }),
-      trailing: _checkBox(selected),
-    );
-  }
-
-  /// One tappable friend, shared by both pickers — only what its trailing
-  /// mark says about the tap differs between them.
-  Widget _pickerRow({
-    required FriendDto friend,
-    required bool selected,
-    required bool disabled,
-    required VoidCallback onTap,
-    required Widget trailing,
-  }) {
-    final row = WBCard(
-      onTap: disabled ? null : onTap,
-      tone: selected ? (_isTeam == true ? WBTone.indigo : WBTone.green) : null,
-      padding: const EdgeInsets.fromLTRB(12, 10, 13, 10),
-      child: Row(
-        children: [
-          WBAvatar.of(friend.user, size: 44),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  friend.user.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(size: 16.5, weight: FontWeight.w700),
-                ),
-                Text(
-                  friend.status,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: WBText.grotesk(
-                    size: 13,
-                    weight: FontWeight.w600,
-                    color: friend.online ? WBTone.green.text : WBColors.textA(.7),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          trailing,
-        ],
-      ),
-    );
-    if (!disabled) return row;
-    return Semantics(button: true, enabled: false, child: Opacity(opacity: .5, child: row));
-  }
-
-  Widget _checkBox(bool selected) {
-    final tone = WBTone.green;
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(
-        color: selected ? tone.fill : Colors.transparent,
-        border: Border.all(color: selected ? tone.lip : WBColors.borderStrong, width: 2),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      alignment: Alignment.center,
-      child: selected ? Icon(Icons.check_rounded, size: 20, color: tone.ink) : null,
+      trailing: WBCheckBox(checked: selected),
     );
   }
 }

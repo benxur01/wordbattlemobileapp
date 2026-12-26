@@ -8,6 +8,7 @@ import 'package:word_battle/screens/lobby_screen.dart';
 import 'package:word_battle/screens/onboarding1_screen.dart';
 import 'package:word_battle/theme.dart';
 import 'package:word_battle/widgets/wb_card.dart';
+import 'package:word_battle/widgets/wb_controls.dart';
 
 import 'app_driver.dart';
 
@@ -128,6 +129,9 @@ void main() {
 
       await _tap(app, "Akkountingiz yo'qmi? Ro'yxatdan o'tish");
       await _fill(app, ['jasur_07', 'jasur@example.com', 'parol1']);
+      await tester.ensureVisible(find.byType(WBCheckBox));
+      await tester.tap(find.byType(WBCheckBox));
+      await tester.pump();
       await _tap(app, "Ro'yxatdan o'tish");
       for (var i = 0; i < 10 && find.byType(LobbyScreen).evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 100));

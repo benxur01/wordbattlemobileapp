@@ -15,7 +15,7 @@ const _me = UserDto(
 );
 
 const _botOpponent = UserDto(
-  id: 0,
+  id: -1,
   nickname: 'wordbot',
   displayName: 'Word Bot',
   initial: 'B',

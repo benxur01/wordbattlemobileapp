@@ -99,6 +99,7 @@ void main() {
           canvas(buildScreens()[key]!, size: size, keyboardInset: keyboardInset, textScale: textScale),
         );
         await tester.pump(const Duration(milliseconds: 400));
+        await reach(tester, key);
         expect(tester.takeException(), isNull);
         expect(_cutThrough(tester), isEmpty);
         expect(_brokenWords(tester), isEmpty);
@@ -112,17 +113,25 @@ void main() {
       for (final key in [
         'onb1',
         'onb1-dev',
+        'onb1-sign-up',
+        'onb1-sign-up-refused',
+        'onb2-locked',
         'onb2-idle',
         'onb2-taken',
         'duel',
         'duel-error',
         'duel-substituted',
         'duel-bot',
+        'duel-unrated',
+        'duel-chat-refused',
         'practice',
+        'practice-no-hints',
         'friends',
         'team-duel',
         'team-duel-error',
         'team-duel-substituted',
+        'team-duel-unrated',
+        'team-duel-chat-refused',
       ]) {
         testWidgets('$key lays out $where with the keyboard open',
             (tester) => layOut(tester, key, keyboardInset: keyboard));

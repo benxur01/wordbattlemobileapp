@@ -222,8 +222,8 @@ class AdminColumn {
 /// never parts company with its rows, and down through the rows alone, so the
 /// header stays put while a hundred accounts go by.
 ///
-/// Expects to be given a bounded height — inside an [Expanded], as every screen
-/// here places it.
+/// Given a bounded height, that is — inside an [Expanded], as most screens here
+/// place it. On a page that scrolls as a whole it is as tall as its rows.
 class AdminTable extends StatelessWidget {
   const AdminTable({
     super.key,
@@ -247,6 +247,14 @@ class AdminTable extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = math.max(natural, constraints.maxWidth);
+        final bounded = constraints.hasBoundedHeight;
+        final list = ListView.builder(
+          shrinkWrap: !bounded,
+          physics: bounded ? null : const NeverScrollableScrollPhysics(),
+          itemCount: rows.length,
+          itemExtent: rowHeight,
+          itemBuilder: (context, index) => _row(index),
+        );
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: SizedBox(
@@ -254,13 +262,7 @@ class AdminTable extends StatelessWidget {
             child: Column(
               children: [
                 _header(),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: rows.length,
-                    itemExtent: rowHeight,
-                    itemBuilder: (context, index) => _row(index),
-                  ),
-                ),
+                if (bounded) Expanded(child: list) else list,
               ],
             ),
           ),

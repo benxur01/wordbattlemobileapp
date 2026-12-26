@@ -31,6 +31,7 @@ class TeamDuelScreen extends StatefulWidget {
     required this.scrollController,
     required this.onSubmit,
     required this.chatLog,
+    this.chatRefusal,
     required this.onSendChat,
     required this.onSendReaction,
     required this.reaction,
@@ -55,6 +56,10 @@ class TeamDuelScreen extends StatefulWidget {
   /// [DuelScreen.chatLog] is not.
   final List<TeamChatMessage> chatLog;
   final ValueChanged<String> onSendChat;
+
+  /// The player's last message, if it was turned down: a new one puts its text
+  /// back into the field.
+  final ChatRefusal? chatRefusal;
   final ValueChanged<String> onSendReaction;
 
   /// The latest reaction any of the other three sent, or null once none is
@@ -120,7 +125,19 @@ class _TeamDuelScreenState extends State<TeamDuelScreen> {
       });
     }
 
-    if (_chatOpen && widget.chatLog.length != oldWidget.chatLog.length) {
+    final refusal = widget.chatRefusal;
+    if (refusal != null && refusal.id != oldWidget.chatRefusal?.id) {
+      // Whatever has been written since is kept as well.
+      final draft = _chatController.text.trim();
+      final text = draft.isEmpty ? refusal.text : '${refusal.text} $draft';
+      _chatController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      _chatOpen = true;
+    }
+
+    if (_chatOpen && (widget.chatLog.length != oldWidget.chatLog.length || refusal != oldWidget.chatRefusal)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_chatScroll.hasClients) return;
         _chatScroll.jumpTo(_chatScroll.position.maxScrollExtent);
@@ -254,6 +271,7 @@ class _TeamDuelScreenState extends State<TeamDuelScreen> {
                     focusNode: _chatFocus,
                     onSend: _sendChat,
                     onQuickSend: widget.onSendChat,
+                    refusal: widget.chatRefusal?.reason,
                     onReportLine: (message) {
                       final senderId = message.senderId;
                       final sender = senderId == null ? null : duel.playerOf(senderId);
@@ -268,6 +286,8 @@ class _TeamDuelScreenState extends State<TeamDuelScreen> {
                   physics: const DuelChainPhysics(),
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   children: [
+                    if (!duel.rated)
+                      UnratedNote('Reytingsiz jang: bugun bu jamoa bilan reytingli janglar tugadi'),
                     if (duel.seedWord.isNotEmpty) ...[
                       SeedWordChip(word: duel.seedWord),
                       const SizedBox(height: 9),
@@ -363,6 +383,7 @@ class _ChatPanel extends StatelessWidget {
     required this.focusNode,
     required this.onSend,
     required this.onQuickSend,
+    required this.refusal,
     required this.onReportLine,
   });
 
@@ -372,6 +393,7 @@ class _ChatPanel extends StatelessWidget {
   final FocusNode focusNode;
   final VoidCallback onSend;
   final ValueChanged<String> onQuickSend;
+  final String? refusal;
 
   /// A long press on a line somebody else wrote.
   final ValueChanged<TeamChatMessage> onReportLine;
@@ -386,6 +408,7 @@ class _ChatPanel extends StatelessWidget {
       focusNode: focusNode,
       onSend: onSend,
       onQuickSend: onQuickSend,
+      refusal: refusal,
       messageWidgets: [
         for (final message in messages) ...[
           DuelChatLine(

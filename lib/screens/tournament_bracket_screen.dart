@@ -7,10 +7,13 @@ import '../api/api_config.dart';
 import '../api/models.dart';
 import '../api/tournament_models.dart';
 import '../theme.dart';
+import '../utils/match_format.dart';
 import '../widgets/tournament_parts.dart';
+import '../widgets/wb_card.dart';
 import '../widgets/wb_empty_state.dart';
 import '../widgets/wb_header.dart';
 import '../widgets/wb_tiles.dart';
+import '../widgets/whole_words.dart';
 
 /// The live bracket: every round, every match, decided/live/pending/champion —
 /// drawn as two mirrored halves that each play down to a finalist, meeting in
@@ -52,18 +55,24 @@ class TournamentBracketScreen extends StatefulWidget {
 }
 
 class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
-  static const _matchWidth = 158.0;
+  /// How much larger than drawn the player has set their type. The draw is laid
+  /// out in fixed boxes, so they grow with what is written in them — across by
+  /// no more than half, or a single match would fill the screen.
+  double get _type => MediaQuery.textScalerOf(context).scale(10) / 10;
+  double get _across => math.min(_type, 1.5);
+
+  double get _matchWidth => 158 * _across;
   // Tall enough for two player rows (avatar + name, each 24dp with its own
   // padding) inside the card's border and padding: short of that a real
   // two-line card is clipped by a few pixels, invisible until real match
   // content is rendered. A 2v2 bracket stacks a second name under each side,
   // so both its card and the gap below it grow by that extra line.
-  double get _matchHeight => _isTeam ? 100 : 76;
-  double get _rowPitch => _isTeam ? 118 : 94;
+  double get _matchHeight => (_isTeam ? 100 : 76) * _type;
+  double get _rowPitch => (_isTeam ? 118 : 94) * _type;
   static const _connectorWidth = 30.0;
-  static const _colLabelHeight = 38.0;
-  static const _centerWidth = 176.0;
-  static const _championHeight = 134.0;
+  double get _colLabelHeight => 38 * _type;
+  double get _centerWidth => 176 * _across;
+  double get _championHeight => 134 * _type;
   static const _championGap = 22.0;
 
   final ScrollController _hScroll = ScrollController();
@@ -385,7 +394,15 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
         ],
       ),
     );
-    if (!match.isLive) return card;
+    final deadline = match.deadline;
+    final note = match.isLive
+        ? const _LivePill(size: 10.5)
+        : match.isDone && match.walkover
+            ? _MatchNote("o'yinsiz", tone: WBTone.orange)
+            : match.status == 'ready' && deadline != null
+                ? _MatchNote(MatchFormat.deadline(deadline), tone: WBTone.yellow)
+                : null;
+    if (note == null) return card;
 
     // Over the card's own top edge, where it takes no room from the match
     // above or below.
@@ -393,7 +410,15 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(child: card),
-        const Positioned(top: -10, right: 12, child: _LivePill(size: 10.5)),
+        Positioned(
+          top: -10 * _type,
+          left: 12,
+          right: 12,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: FittedBox(fit: BoxFit.scaleDown, child: note),
+          ),
+        ),
       ],
     );
   }
@@ -414,8 +439,10 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
                 border: Border.all(color: WBColors.border, width: 2),
               ),
               alignment: Alignment.center,
+              // In place of a letter of an avatar, which does not grow either.
               child: Text(
                 '?',
+                textScaler: TextScaler.noScaling,
                 style: WBText.grotesk(size: 12.5, weight: FontWeight.w700, height: 1, color: WBColors.textA(.6)),
               ),
             ),
@@ -477,7 +504,7 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
       width: _connectorWidth,
       height: _colLabelHeight + bodyHeight,
       child: Padding(
-        padding: const EdgeInsets.only(top: _colLabelHeight),
+        padding: EdgeInsets.only(top: _colLabelHeight),
         child: CustomPaint(
           size: Size(_connectorWidth, bodyHeight),
           painter: _BracketConnectorPainter(
@@ -525,7 +552,7 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
                   left: 0,
                   width: _centerWidth,
                   height: _championHeight,
-                  child: _championBox(d.champion, d.championPartner),
+                  child: _championBox(d.champion, d.championPartner, nobody: d.endedWithoutWinner),
                 ),
               ],
             ),
@@ -535,9 +562,11 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
     );
   }
 
-  Widget _championBox(UserDto? champion, UserDto? championPartner) {
+  /// [nobody] tells a final that has been left without a winner from one still
+  /// to be played.
+  Widget _championBox(UserDto? champion, UserDto? championPartner, {required bool nobody}) {
     final label = champion == null
-        ? 'ANIQLANMAGAN'
+        ? (nobody ? "G'olib aniqlanmadi" : 'ANIQLANMAGAN')
         : championPartner == null
             ? champion.label.toUpperCase()
             : '${champion.label.toUpperCase()} + ${championPartner.label.toUpperCase()}';
@@ -545,6 +574,13 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
     // Only an outline of the place until there is somebody to stand on it.
     final known = champion != null;
     final ink = known ? tone.ink : tone.text;
+    final name = Text(
+      label,
+      maxLines: championPartner == null && !nobody ? 1 : 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: WBText.grotesk(size: 14.5, weight: FontWeight.w700, height: 1.2, color: ink),
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
@@ -560,19 +596,14 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
         children: [
           Icon(Icons.emoji_events_rounded, size: 46, color: ink),
           const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: championPartner == null ? 1 : 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: WBText.grotesk(size: 14.5, weight: FontWeight.w700, height: 1.2, color: ink),
-          ),
+          if (known) name else WholeWords(child: name),
           Text(
             champion == null
-                ? 'final tugagach'
+                ? (nobody ? 'turnir yakunlandi' : 'final tugagach')
                 : championPartner == null
                     ? "turnir g'olibi"
                     : "g'olib jamoa",
+            textAlign: TextAlign.center,
             style: WBText.grotesk(size: 12.5, weight: FontWeight.w600, height: 1.3, color: ink),
           ),
         ],
@@ -608,6 +639,23 @@ class _LivePill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What there is to know of a match besides who plays it: until when it waits,
+/// or that nobody had to.
+class _MatchNote extends StatelessWidget {
+  const _MatchNote(this.label, {required this.tone});
+
+  final String label;
+  final WBTone tone;
+
+  @override
+  Widget build(BuildContext context) => WBPill(
+        label: label,
+        tone: tone,
+        size: 10.5,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      );
 }
 
 /// Draws the elbow connectors between one round's match centres and the next

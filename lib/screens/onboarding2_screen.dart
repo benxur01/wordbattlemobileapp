@@ -110,6 +110,7 @@ class Onboarding2Screen extends StatelessWidget {
             ),
           if (free) _line("Bo'sh — bu nom senga biriktiriladi", WBTone.green.text),
           if (bad) _line(nickError, WBTone.red.text),
+          if (nickState == NickState.locked) _line(nickError, WBTone.orange.text),
           const SizedBox(height: 18),
           WBCard(
             padding: const EdgeInsets.fromLTRB(13, 13, 15, 13),

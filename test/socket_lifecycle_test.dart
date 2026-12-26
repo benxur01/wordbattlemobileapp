@@ -228,8 +228,15 @@ class FakeChannel implements WebSocketChannel {
   final List<String> sent = [];
   bool closed = false;
 
-  /// The connection going away, as the stream sees it.
-  void die() => incoming.close();
+  @override
+  int? closeCode;
+
+  /// The connection going away, as the stream sees it, closed by the server
+  /// with [code] if it was the server.
+  void die([int? code]) {
+    closeCode = code;
+    incoming.close();
+  }
 
   @override
   Stream<dynamic> get stream => incoming.stream;

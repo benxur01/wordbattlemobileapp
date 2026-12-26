@@ -79,6 +79,7 @@ class ResultHero extends StatelessWidget {
     required this.ratingBefore,
     required this.ratingAfter,
     this.rated = true,
+    this.practice = false,
   });
 
   final WBTone tone;
@@ -90,9 +91,11 @@ class ResultHero extends StatelessWidget {
   final int ratingBefore;
   final int ratingAfter;
 
-  /// A duel against the bot is unrated: showing "+0" would look like a bug, so
-  /// the plate says so instead.
+  /// An unrated duel says so on the plate: "+0" there would look like a bug.
   final bool rated;
+
+  /// Whether it was unrated because it was played against the bot.
+  final bool practice;
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +143,9 @@ class ResultHero extends StatelessWidget {
                     : Text('—', style: number),
                 const SizedBox(height: 2),
                 Text(
-                  rated ? '$ratingBefore → $ratingAfter' : 'Mashq jangi · reyting o\'zgarmadi',
+                  rated
+                      ? '$ratingBefore → $ratingAfter'
+                      : "${practice ? 'Mashq jangi' : 'Reytingsiz jang'} · reyting o'zgarmadi",
                   textAlign: TextAlign.center,
                   // On the plate's own white, whichever palette is behind it.
                   style: (rated ? WBText.mono : WBText.grotesk)(
