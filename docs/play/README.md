@@ -71,6 +71,9 @@ Natija: `build/app/outputs/bundle/release/app-release.aab`.
 
 ### 4. Play Console: ilova va ichki sinov
 
+Ilovaning paket nomi (application id) — `uz.wordbattle.app`. **Birinchi
+yuklashdan keyin uni o'zgartirib bo'lmaydi**: boshqa nom Play uchun boshqa ilova.
+
 1. **Create app**: nom va til `listing.md` dan, Game, Free.
 2. **Testing → Internal testing → Create new release**: `.aab` ni yuklang. Play
    App Signing'ga rozi bo'ling (Google o'z imzo kalitini yaratadi).
@@ -87,9 +90,11 @@ Play'dan o'rnatganlarda ishlamaydi.
 1. Play Console → **App signing** sahifasidan «App signing key certificate» ning
    SHA-1 ini oling.
 2. Google Cloud Console → Credentials → **Create credentials → OAuth client ID →
-   Android**: package `com.wordbattle.word_battle`, shu SHA-1. Bitta client'ga
-   bitta SHA-1 yoziladi, shuning uchun bu **alohida yangi client**. Upload
-   kalitining SHA-1 i uchun ham alohida client oching.
+   Android**: package `uz.wordbattle.app`, shu SHA-1. Bitta client'ga
+   bitta SHA-1 yoziladi, shuning uchun bu **alohida yangi client**. Debug
+   kalitning SHA-1 i uchun (kompyuterdan o'rnatib sinashga) va upload kaliti
+   uchun ham `uz.wordbattle.app` bilan alohida client oching: client paket
+   nomiga bog'langan, eski nom bilan ochilgani ishlamaydi.
 3. OAuth ilovasi «Testing» holatida bo'lsa, sinovchilarni **Audience → Test
    users** ga qo'shing yoki uni e'lon qiling.
 4. Domen bo'lsa, o'sha sahifadagi SHA-256 ni serverning `ASSETLINKS_SHA256` iga

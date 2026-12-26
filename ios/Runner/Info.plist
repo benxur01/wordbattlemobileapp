@@ -49,7 +49,7 @@
 	<!-- TODO: the iOS OAuth client — Cloud Console → APIs & Services →
 	     Credentials → Create credentials → OAuth client ID → iOS, registered
 	     against bundle id com.wordbattle.wordBattle (note: not the Android
-	     package, which is com.wordbattle.word_battle). Unlike the Android
+	     package, which is uz.wordbattle.app). Unlike the Android
 	     client this one is used directly, so keep the scheme above in sync. -->
 	<key>GIDClientID</key>
 	<string>TODO-PASTE-IOS-CLIENT-ID.apps.googleusercontent.com</string>

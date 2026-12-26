@@ -148,9 +148,10 @@ Apple Sign-In'dan keyin uni ham qo'shsangiz iOS client uchinchi bo'ladi:
    `GOOGLE_WEB_CLIENT_ID`. Aynan shu ID `idToken` ning `aud` iga yoziladi,
    server esa shuni tekshiradi. Boshqa Google loyihasiga o'tish kerak bo'lsa —
    `--dart-define=WB_GOOGLE_CLIENT_ID=...` kodni bosib o'tadi.
-2. **Android** — package `com.wordbattle.word_battle`, va SHA-1 barmoq izlari:
-   debug keystore, release keystore hamda Play App Signing (Play Console →
-   Setup → App signing). Bu client kodda ishlatilmaydi, lekin usiz Google
+2. **Android** — package `uz.wordbattle.app`, va SHA-1 barmoq izi.
+   Bitta client'ga bitta SHA-1 yoziladi, shuning uchun debug keystore, release
+   keystore va Play App Signing (Play Console → Setup → App signing) uchun
+   alohida client oching. Bu client kodda ishlatilmaydi, lekin usiz Google
    oynasi ochilmaydi.
 3. **iOS** — faqat keyin iOS Google login integratsiyasi qo'shilsa kerak bo'ladi.
    Bundle ID `com.wordbattle.wordBattle`; tafsilotlar pastda.
@@ -199,8 +200,7 @@ Qadamlar:
 
 1. Cloud Console → Credentials → Create credentials → OAuth client ID → **iOS**,
    Bundle ID: **`com.wordbattle.wordBattle`**. E'tibor bering, bu Android
-   package (`com.wordbattle.word_battle`) bilan bir xil **emas** — iOS'da
-   camelCase, Android'da pastki chiziq. Client aynan shu satr bo'yicha
+   package (`uz.wordbattle.app`) bilan bir xil **emas**. Client aynan shu satr bo'yicha
    ro'yxatdan o'tadi, bir harf farq qilsa kirish ishlamaydi.
 2. `Info.plist` dagi `GIDClientID` va URL scheme qiymatlarini to'ldiring.
    `GIDServerClientID` Web client ID bilan aynan bir xil qolishi kerak.

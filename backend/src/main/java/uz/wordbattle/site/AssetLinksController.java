@@ -28,7 +28,7 @@ import uz.wordbattle.config.AppProperties;
 public class AssetLinksController {
 
     /** The Android {@code applicationId} — see android/app/build.gradle.kts. */
-    static final String PACKAGE_NAME = "com.wordbattle.word_battle";
+    static final String PACKAGE_NAME = "uz.wordbattle.app";
 
     public record Statement(List<String> relation, Target target) {}
 

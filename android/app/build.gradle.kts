@@ -24,7 +24,7 @@ val hasReleaseKeystore = keystoreProperties.getProperty("storeFile") != null
 val linkHost = (findProperty("wbLinkHost") as String?) ?: "wordbattle.example.uz"
 
 android {
-    namespace = "com.wordbattle.word_battle"
+    namespace = "uz.wordbattle.app"
     // flutter_secure_storage 11.0.0 requires API 37; flutter.compileSdkVersion
     // is still 36 for this Flutter SDK.
     compileSdk = 37
@@ -36,9 +36,10 @@ android {
     }
 
     defaultConfig {
-        // Also registered as the package of the Android OAuth client in Google
-        // Cloud Console — changing it means re-registering there.
-        applicationId = "com.wordbattle.word_battle"
+        // Google Play keeps this for good from the first upload on. It is also
+        // the package of the Android OAuth clients in Google Cloud Console and
+        // of AssetLinksController on the server — they have to agree.
+        applicationId = "uz.wordbattle.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

@@ -112,7 +112,7 @@ class TournamentLinkControllerTest {
 
         assertThat(page(get("https://play.example.uz/t/" + id).header("User-Agent", ANDROID)))
                 .contains("href=\"intent://play.example.uz/t/" + id
-                        + "#Intent;scheme=https;package=com.wordbattle.word_battle"
+                        + "#Intent;scheme=https;package=uz.wordbattle.app"
                         + ";S.browser_fallback_url=https%3A%2F%2Fplay.example.uz%2Ft%2F" + id + ";end\"");
         for (MockHttpServletRequestBuilder elsewhere : List.of(
                 get("https://play.example.uz/t/" + id).header("User-Agent", IPHONE),

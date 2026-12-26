@@ -58,7 +58,7 @@ class AssetLinksControllerTest {
         assertThat(statement.get("relation").get(0).asText()).isEqualTo("delegate_permission/common.handle_all_urls");
         JsonNode target = statement.get("target");
         assertThat(target.get("namespace").asText()).isEqualTo("android_app");
-        assertThat(target.get("package_name").asText()).isEqualTo("com.wordbattle.word_battle");
+        assertThat(target.get("package_name").asText()).isEqualTo("uz.wordbattle.app");
         // Trimmed and upper-cased, the form keytool prints and Google documents.
         assertThat(target.get("sha256_cert_fingerprints"))
                 .extracting(JsonNode::asText)

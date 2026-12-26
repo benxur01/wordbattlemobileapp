@@ -1,4 +1,4 @@
-package com.wordbattle.word_battle
+package uz.wordbattle.app
 
 import io.flutter.embedding.android.FlutterActivity
 
