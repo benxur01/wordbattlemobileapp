@@ -21,6 +21,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.transaction.PlatformTransactionManager;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserRepository;
@@ -34,6 +35,7 @@ class AuthRecoveryServiceTest {
     @Mock private UserService userService;
     @Mock private ObjectProvider<JavaMailSender> mailSenders;
     @Mock private JavaMailSender mailSender;
+    @Mock private PlatformTransactionManager transactionManager;
 
     private AuthRecoveryService service;
 
@@ -48,7 +50,8 @@ class AuthRecoveryServiceTest {
                 mailSenders,
                 "test-signing-secret-with-more-than-32-characters",
                 "noreply@example.test",
-                "smtp.example.test");
+                "smtp.example.test",
+                transactionManager);
     }
 
     @Test
@@ -56,7 +59,7 @@ class AuthRecoveryServiceTest {
         User user = passwordUser(7L);
         given(userService.require(7L)).willReturn(user);
         given(users.recoveryEmailUsedByAnother("player@example.test", 7L)).willReturn(false);
-        given(codes.findByUserIdAndPurpose(7L, "verify_email")).willReturn(Optional.empty());
+        given(codes.lockByUserAndPurpose(7L, "verify_email")).willReturn(Optional.empty());
 
         assertThat(service.requestEmailVerification(7L, " Player@Example.Test ")).isTrue();
 
@@ -86,13 +89,13 @@ class AuthRecoveryServiceTest {
         User user = passwordUser(8L);
         given(userService.require(8L)).willReturn(user);
         given(users.recoveryEmailUsedByAnother("player@example.test", 8L)).willReturn(false);
-        given(codes.findByUserIdAndPurpose(8L, "verify_email")).willReturn(Optional.empty());
+        given(codes.lockByUserAndPurpose(8L, "verify_email")).willReturn(Optional.empty());
 
         assertThat(service.requestEmailVerification(8L, "player@example.test")).isTrue();
 
         ArgumentCaptor<AuthRecoveryCode> codeCaptor = ArgumentCaptor.forClass(AuthRecoveryCode.class);
         verify(codes).saveAndFlush(codeCaptor.capture());
-        given(codes.findByUserIdAndPurpose(8L, "verify_email")).willReturn(Optional.of(codeCaptor.getValue()));
+        given(codes.lockByUserAndPurpose(8L, "verify_email")).willReturn(Optional.of(codeCaptor.getValue()));
 
         assertThatThrownBy(() -> service.requestEmailVerification(8L, "player@example.test"))
                 .isInstanceOf(ApiException.class)
@@ -139,7 +142,7 @@ class AuthRecoveryServiceTest {
         user.setRecoveryEmail("player@example.test", Instant.now());
         given(users.findByRecoveryEmailIgnoreCaseAndRecoveryEmailVerifiedAtIsNotNull("player@example.test"))
                 .willReturn(Optional.of(user));
-        given(codes.findByUserIdAndPurpose(10L, "reset_password")).willReturn(Optional.empty());
+        given(codes.lockByUserAndPurpose(10L, "reset_password")).willReturn(Optional.empty());
 
         assertThat(service.requestPasswordReset("Player@Example.Test")).isTrue();
 
@@ -161,7 +164,8 @@ class AuthRecoveryServiceTest {
     @Test
     void anonymousResetRequestStillSendsNothingWhenMailIsNotConfigured() {
         AuthRecoveryService mailUnavailable = new AuthRecoveryService(
-                codes, users, userService, mailSenders, "test-signing-secret-with-more-than-32-characters", "", "");
+                codes, users, userService, mailSenders, "test-signing-secret-with-more-than-32-characters", "", "",
+                transactionManager);
 
         assertThat(mailUnavailable.requestPasswordReset("player@example.test")).isFalse();
 

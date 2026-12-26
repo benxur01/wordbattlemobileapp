@@ -27,6 +27,9 @@ public class HandshakeAuthInterceptor implements HandshakeInterceptor {
 
     public static final String USER_ID = "userId";
 
+    /** The token itself, for the one more look {@link GameSocketHandler} takes at it once the socket is up. */
+    static final String TOKEN = "token";
+
     private final JwtService jwt;
 
     public HandshakeAuthInterceptor(JwtService jwt) {
@@ -55,12 +58,11 @@ public class HandshakeAuthInterceptor implements HandshakeInterceptor {
             }
         }
 
-        return jwt.userIdFrom(token)
-                .map(userId -> {
-                    attributes.put(USER_ID, userId);
-                    return true;
-                })
-                .orElse(false);
+        Long userId = jwt.userIdFrom(token).orElse(null);
+        if (userId == null) return false;
+        attributes.put(USER_ID, userId);
+        attributes.put(TOKEN, token);
+        return true;
     }
 
     private String bearerToken(ServerHttpRequest request) {

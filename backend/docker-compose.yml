@@ -53,6 +53,8 @@ services:
       WS_FRAME_BURST: ${WS_FRAME_BURST:-40}
       # `native` only with a reverse proxy in front and this service's port
       # reachable through nothing else — see application.yml and the README.
+      # Behind a proxy and left at `none`, every player shares one sign-in
+      # limit; a `prod` server says so when it starts — see DeploymentWarnings.
       FORWARD_HEADERS_STRATEGY: ${FORWARD_HEADERS_STRATEGY:-none}
       # The Android release certificate's SHA-256 fingerprints, comma-separated,
       # served at /.well-known/assetlinks.json. Empty serves an empty list.
@@ -67,9 +69,10 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
       MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
-      # Empty by default so the quickstart above works as written. Set it to
-      # `prod` in .env for a real deployment — see DatabasePasswordGuard and
-      # DevLoginGuard.
+      # Empty by default so the quickstart above works as written, with a
+      # warning about it on every start. Set it to `prod` in .env for a real
+      # deployment — see DatabasePasswordGuard and DevLoginGuard — or to `dev`
+      # to say that it is not one.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
     ports:
       # Keep the plain HTTP port on loopback. A host-level HTTPS proxy can

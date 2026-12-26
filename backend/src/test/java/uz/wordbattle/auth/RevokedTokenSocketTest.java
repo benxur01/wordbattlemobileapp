@@ -2,12 +2,19 @@ package uz.wordbattle.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -23,13 +30,19 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.lang.NonNull;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+import uz.wordbattle.friend.PresenceService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserRepository;
+import uz.wordbattle.ws.GameSocketHandler;
+import uz.wordbattle.ws.HandshakeAuthInterceptor;
 
 /**
  * The other door the same token opens. Everything that matters while the app is
@@ -57,12 +70,22 @@ class RevokedTokenSocketTest {
     @Autowired
     private JwtService jwt;
 
+    @Autowired
+    private PresenceService presence;
+
+    @Autowired
+    private HandshakeAuthInterceptor handshake;
+
+    @Autowired
+    private GameSocketHandler handler;
+
     private final TestRestTemplate rest = new TestRestTemplate();
     private final List<Client> clients = new ArrayList<>();
 
     /** A connected player, cut down to what these tests ask of one. */
     private class Client extends TextWebSocketHandler {
         private final BlockingQueue<JsonNode> frames = new LinkedBlockingQueue<>();
+        private final CountDownLatch closed = new CountDownLatch(1);
         private final WebSocketSession session;
 
         Client(String token) throws Exception {
@@ -76,6 +99,11 @@ class RevokedTokenSocketTest {
         protected void handleTextMessage(@NonNull WebSocketSession session, @NonNull TextMessage message)
                 throws Exception {
             frames.add(mapper.readTree(message.getPayload()));
+        }
+
+        @Override
+        public void afterConnectionClosed(@NonNull WebSocketSession session, @NonNull CloseStatus status) {
+            closed.countDown();
         }
 
         JsonNode await(String type, int seconds) throws Exception {
@@ -118,6 +146,55 @@ class RevokedTokenSocketTest {
         // And the player is not shut out of their own game: the token their
         // next sign-in hands them opens a socket exactly as before.
         new Client(issueFor(id)).await("hello", 5);
+    }
+
+    /**
+     * The refusal above stops the next socket. This is the one that is already
+     * up: its token was read once, when it was opened, and never again, so it
+     * went on speaking for the account after the sign-out had killed every token
+     * the account had — for whoever was holding it, for as long as they cared to
+     * keep it alive.
+     */
+    @Test
+    void signingOutClosesTheSocketThatIsAlreadyOpen() throws Exception {
+        String token = login("Socket Left Open");
+        long id = userId(token);
+        Client open = new Client(token);
+        open.await("hello", 5);
+
+        assertThat(call(HttpMethod.POST, "/api/auth/logout", token).getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+
+        assertThat(open.closed.await(5, TimeUnit.SECONDS)).as("closed by the server").isTrue();
+        assertThat(presence.isOnline(id)).isFalse();
+    }
+
+    /**
+     * And the one in between: a handshake that read the token while it was still
+     * good and got its socket registered after the sign-out had looked for one
+     * to close. Moments apart on a real connection, so the two halves are run by
+     * hand here with the sign-out put between them.
+     */
+    @Test
+    void aSocketStillBeingOpenedDuringTheSignOutIsClosedToo() throws Exception {
+        String token = login("Socket Halfway");
+        long id = userId(token);
+        MockHttpServletRequest upgrade = new MockHttpServletRequest("GET", "/ws");
+        upgrade.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        Map<String, Object> attributes = new HashMap<>();
+        assertThat(handshake.beforeHandshake(new ServletServerHttpRequest(upgrade), null, handler, attributes))
+                .isTrue();
+
+        call(HttpMethod.POST, "/api/auth/logout", token);
+
+        WebSocketSession late = mock(WebSocketSession.class);
+        given(late.getAttributes()).willReturn(attributes);
+        given(late.getId()).willReturn("late");
+        given(late.isOpen()).willReturn(true);
+        handler.afterConnectionEstablished(late);
+
+        verify(late).close(any(CloseStatus.class));
+        assertThat(presence.isOnline(id)).isFalse();
     }
 
     /**

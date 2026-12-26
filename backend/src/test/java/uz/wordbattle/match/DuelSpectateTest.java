@@ -1,6 +1,7 @@
 package uz.wordbattle.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -25,6 +26,9 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+import uz.wordbattle.auth.JwtService;
+import uz.wordbattle.user.User;
+import uz.wordbattle.user.UserRepository;
 
 /**
  * A friend watching a live duel: read-only, pushed the same frame every
@@ -41,6 +45,12 @@ class DuelSpectateTest {
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private JwtService jwt;
 
     private final TestRestTemplate rest = new TestRestTemplate();
     private Client host;
@@ -275,6 +285,48 @@ class DuelSpectateTest {
 
         JsonNode ended = watcher.await("duel.spectate_ended", 5);
         assertThat(ended.path("reason").asText()).isEqualTo("finished");
+    }
+
+    /**
+     * Signing out closes the socket from the server's side, and the close
+     * callback that usually gives up the seat takes that for a socket already
+     * replaced and does nothing. The seat was kept, so the next sign-in had
+     * somebody else's board pushed at it from the first word on.
+     */
+    @Test
+    void aWatcherWhoSignsOutIsNotStillWatchingWhenTheyComeBack() throws Exception {
+        String hostToken = login("Left host");
+        String guestToken = login("Left guest");
+        String watcherToken = login("Left watcher");
+        long hostId = userId(hostToken);
+        long watcherId = userId(watcherToken);
+        befriend(hostToken, watcherToken);
+
+        host = new Client(hostToken);
+        guest = new Client(guestToken);
+        watcher = new Client(watcherToken);
+        host.await("hello", 5);
+        guest.await("hello", 5);
+        watcher.await("hello", 5);
+        host.send("queue.join", Map.of());
+        guest.send("queue.join", Map.of());
+        JsonNode hostMatch = host.await("match.found", 10);
+        guest.await("match.found", 10);
+        watcher.send("duel.spectate", Map.of("userId", hostId));
+        watcher.await("duel.spectate_state", 5);
+
+        call("POST", "/api/auth/logout", watcherToken, null, String.class);
+        User row = users.findById(watcherId).orElseThrow();
+        watcher = new Client(jwt.issue(row.getId(), row.getTokenGeneration()));
+        watcher.await("hello", 5);
+
+        Client mover = hostMatch.path("yourTurn").asBoolean() ? host : guest;
+        mover.send("duel.submit", Map.of("word", wordFor(hostMatch.path("needLetter").asText().charAt(0))));
+        host.await("duel.update", 5);
+
+        // Spectators are pushed the board right after the players are.
+        Client back = watcher;
+        assertThatThrownBy(() -> back.await("duel.spectate_state", 1)).isInstanceOf(AssertionError.class);
     }
 
     /** A word that certainly exists for every starting letter. */

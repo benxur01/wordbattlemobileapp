@@ -4,11 +4,14 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.function.BooleanSupplier;
 import org.springframework.http.HttpStatus;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.user.AccountDeletionService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
 import uz.wordbattle.user.UserService;
@@ -21,19 +24,25 @@ public class AuthController {
     private final JwtService jwt;
     private final UserService users;
     private final AuthRecoveryService recovery;
+    private final AccountDeletionService.SessionEnder sessionEnder;
     private final AppProperties props;
+    private final TransactionTemplate transactions;
 
     public AuthController(
             GoogleAuthService google,
             JwtService jwt,
             UserService users,
             AuthRecoveryService recovery,
-            AppProperties props) {
+            AccountDeletionService.SessionEnder sessionEnder,
+            AppProperties props,
+            PlatformTransactionManager transactionManager) {
         this.google = google;
         this.jwt = jwt;
         this.users = users;
         this.recovery = recovery;
+        this.sessionEnder = sessionEnder;
         this.props = props;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     public record GoogleLoginRequest(@NotBlank String idToken) {}
@@ -94,17 +103,27 @@ public class AuthController {
         return response(users.createDevUser(name));
     }
 
+    /** What {@link #register} has once the account is committed: the sign-in, and the letter still to send. */
+    private record Registration(LoginResponse login, BooleanSupplier letter) {}
+
     /**
      * Instagram-style sign-up: the player picks the nickname and password
      * themselves, rather than the two-step Google flow that hands the app a
      * displayName first and asks for a nickname after.
+     *
+     * <p>The account and its first verification code are one transaction, so an
+     * address that belongs to somebody else takes the new account back with it.
+     * The letter is sent after that transaction and not in it — see {@link
+     * AuthRecoveryService#prepareEmailVerification}.
      */
     @PostMapping("/register")
-    @Transactional
     public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
-        User user = users.registerWithPassword(request.nickname(), request.password());
-        LoginResponse login = response(user);
-        boolean sent = recovery.requestEmailVerification(user.getId(), request.email());
+        Registration registration = transactions.execute(status -> {
+            User user = users.registerWithPassword(request.nickname(), request.password());
+            return new Registration(response(user), recovery.prepareEmailVerification(user.getId(), request.email()));
+        });
+        LoginResponse login = registration.login();
+        boolean sent = registration.letter().getAsBoolean();
         return new RegisterResponse(login.token(), login.user(), login.needsNickname(), sent);
     }
 
@@ -146,10 +165,17 @@ public class AuthController {
 
     public record PasswordResetRequestResult(boolean deliveryAvailable) {}
 
+    /**
+     * The new password kills every token the account had, and with them every
+     * way back in. The socket that is already in has to be closed as well: its
+     * token was read once, when it opened, and somebody the player is taking the
+     * account back from would otherwise go on playing on it.
+     */
     @PostMapping("/password-reset/complete")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void completePasswordReset(@Valid @RequestBody PasswordResetCompleteRequest request) {
-        recovery.resetPassword(request.email(), request.code(), request.newPassword());
+        sessionEnder.endSessionOf(
+                recovery.resetPassword(request.email(), request.code(), request.newPassword()));
     }
 
     /**
@@ -170,12 +196,18 @@ public class AuthController {
      * locally whatever comes back; a 401 would only put an error in front of
      * somebody who is already leaving, and a token the server would not have
      * honoured has nothing to revoke.
+     *
+     * <p>The account's socket goes with its tokens, and after them, so that
+     * nothing which finds itself disconnected can come back on the old one. A
+     * duel in progress is given up there and then: signing out is leaving, and
+     * the grace a dropped connection gets is for somebody who means to return.
      */
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(@CurrentUser AuthPrincipal principal) {
         if (principal != null) {
             users.revokeTokens(principal.userId());
+            sessionEnder.endSessionOf(principal.userId());
         }
     }
 

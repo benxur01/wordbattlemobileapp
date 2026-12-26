@@ -1,6 +1,7 @@
 package uz.wordbattle.ws;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -11,6 +12,7 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+import uz.wordbattle.auth.JwtService;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.friend.FriendService;
@@ -36,6 +38,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(GameSocketHandler.class);
 
     private final ObjectMapper mapper;
+    private final JwtService jwt;
     private final SocketRegistry sockets;
     private final FrameRateLimiter rateLimiter;
     private final MatchmakingService matchmaking;
@@ -53,6 +56,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
     public GameSocketHandler(
             ObjectMapper mapper,
+            JwtService jwt,
             SocketRegistry sockets,
             FrameRateLimiter rateLimiter,
             MatchmakingService matchmaking,
@@ -68,6 +72,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
             TeamDuelService teamDuels,
             TeamService teams) {
         this.mapper = mapper;
+        this.jwt = jwt;
         this.sockets = sockets;
         this.rateLimiter = rateLimiter;
         this.matchmaking = matchmaking;
@@ -90,13 +95,25 @@ public class GameSocketHandler extends TextWebSocketHandler {
     }
 
     @Override
-    public void afterConnectionEstablished(@NonNull WebSocketSession session) {
+    public void afterConnectionEstablished(@NonNull WebSocketSession session) throws IOException {
         Long userId = userIdOf(session);
         if (userId == null) return;
 
         // Registering is also what puts them online — presence reads the live
         // sockets rather than being told about them separately.
         sockets.register(userId, session);
+        // The token is asked about a second time, now that there is a socket to
+        // close. A sign-out, a password reset or a ban that committed after the
+        // handshake had read the token looked for one before the line above and
+        // found nothing, and nothing would ever have looked at this socket again.
+        // Registering first is what makes the two meet: whichever of them comes
+        // second sees the other.
+        if (jwt.userIdFrom((String) session.getAttributes().remove(HandshakeAuthInterceptor.TOKEN)).isEmpty()) {
+            log.info("Socket refused: user={} was signed out while it was being opened", userId);
+            sockets.unregister(userId, session);
+            session.close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
         // Back inside the grace window: the drop must not cost them the duel.
         duels.connectionRestored(userId);
         teamDuels.connectionRestored(userId);
@@ -227,9 +244,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
         //
         // It cannot always tell, and that is worth knowing before adding
         // anything here: taking the entry out of the registry directly, as
-        // SocketRegistry.disconnect does for account deletion, makes an
+        // SocketRegistry.disconnect does for SocketSessionEnder, makes an
         // ordinary close look like a replaced socket when there is no new one
-        // at all. Whoever does that owns this teardown. Presence used to be
+        // at all. Whoever does that owns this teardown, so a line added below
+        // belongs there too. Presence used to be
         // part of it and was the one thing nobody thought to hand over — a
         // deleted player stayed in the online count until the server was
         // restarted — so it is now read from the registry instead of tracked.
@@ -266,8 +284,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
      * <p>The app asks to watch a person, not a duel, and cannot tell which mode
      * that person is playing: {@code PresenceService} flags them as fighting
      * either way. The choice therefore has to be made here, because neither
-     * service can make it — {@link DuelService} is kept ignorant of 2v2
-     * entirely, and asking it about a player it has never heard of came back
+     * service can make it — {@link DuelService} knows of its own boards and no
+     * others, and asking it about a player it has never heard of came back
      * {@code not_in_duel} for a friend who was very much mid-battle.
      *
      * <p>Whichever service is chosen answers the whole request, refusals

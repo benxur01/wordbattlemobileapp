@@ -15,6 +15,8 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import uz.wordbattle.config.AppProperties;
@@ -128,6 +130,43 @@ class AuthRateLimiterTest {
         assertThat(attempt(limiter, "/api/auth/google").getStatus()).isEqualTo(200);
         assertThat(attempt(limiter, "/api/auth/logout").getStatus()).isEqualTo(200);
         assertThat(attempt(limiter, "/api/auth/dev").getStatus()).isEqualTo(200);
+    }
+
+    /**
+     * The four guarded routes as a caller may also spell them. Spring decodes
+     * every segment before it looks for a handler, so each of these reaches the
+     * controller method the plain spelling does; comparing the request line as
+     * it was written let all of them past without being counted.
+     * {@link EncodedAuthPathTest} says the same thing to a real port.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/api/auth/log%69n",
+                "/%61pi/auth/%6C%6F%67%69%6E",
+                "/api/%61uth/regist%65r",
+                "/api/auth/password%2Dreset/request",
+                "/api/auth/password-reset/r%65quest",
+                "/api/auth/passw%6Frd-reset/complete",
+                "/api/auth/password-reset/%63omplete"
+            })
+    void anEncodedSpellingSpendsTheSameAllowance(String path) throws Exception {
+        AuthRateLimiter limiter = limiter(1, 1);
+        attempt(limiter, LOGIN);
+
+        assertThat(attempt(limiter, path).getStatus()).isEqualTo(429);
+        assertThat(chain.passed).as("attempts that reached the controller").isEqualTo(1);
+    }
+
+    /** Reading the path the way Spring does must not widen what is guarded. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/auth/log%6Fut", "/api/auth/g%6Fogle", "/api/auth/login/", "/api/auth/login/extra"})
+    void decodingGuardsNothingElse(String path) throws Exception {
+        AuthRateLimiter limiter = limiter(1, 1);
+        attempt(limiter, LOGIN);
+        assertThat(attempt(limiter, LOGIN).getStatus()).isEqualTo(429);
+
+        assertThat(attempt(limiter, path).getStatus()).isEqualTo(200);
     }
 
     /** Otherwise one player guessing their own password locks out everybody else. */

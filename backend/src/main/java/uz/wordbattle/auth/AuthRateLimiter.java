@@ -6,16 +6,22 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
 import org.springframework.lang.NonNull;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.ServletRequestPathUtils;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import uz.wordbattle.common.ApiError;
 import uz.wordbattle.config.AppProperties;
 
@@ -43,13 +49,13 @@ public class AuthRateLimiter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(AuthRateLimiter.class);
 
     /** Anonymous credential and code routes guarded, spelled exactly as mapped. */
-    private static final String LOGIN_PATH = "/api/auth/login";
-
-    private static final String REGISTER_PATH = "/api/auth/register";
-
-    private static final String RESET_REQUEST_PATH = "/api/auth/password-reset/request";
-
-    private static final String RESET_COMPLETE_PATH = "/api/auth/password-reset/complete";
+    private static final List<PathPattern> GUARDED = Stream.of(
+                    "/api/auth/login",
+                    "/api/auth/register",
+                    "/api/auth/password-reset/request",
+                    "/api/auth/password-reset/complete")
+            .map(PathPatternParser.defaultInstance::parse)
+            .toList();
 
     private static final class Bucket {
         double tokens;
@@ -88,7 +94,7 @@ public class AuthRateLimiter extends OncePerRequestFilter {
             @NonNull FilterChain chain)
             throws ServletException, IOException {
 
-        if (!isGuarded(request.getRequestURI()) || allow(clientAddress(request))) {
+        if (!isGuarded(request) || allow(clientAddress(request))) {
             chain.doFilter(request, response);
             return;
         }
@@ -152,15 +158,19 @@ public class AuthRateLimiter extends OncePerRequestFilter {
     }
 
     /**
-     * Exactly the mapped paths and nothing around them. Equality rather
+     * Exactly the mapped paths and nothing around them. Whole paths rather
      * than a prefix, because the prefix here is {@code /api/auth} and the rest
      * of what lives under it is deliberately not throttled here.
+     *
+     * <p>Matched with the parser and the patterns the dispatcher itself routes
+     * by, and never against the raw request line. The two differ in every
+     * character a caller chooses to escape: {@code /api/auth/log%69n} is decoded
+     * on its way to the login method, so comparing it as it was written left the
+     * route open under another spelling, with no limit on it at all.
      */
-    private static boolean isGuarded(String uri) {
-        return LOGIN_PATH.equals(uri)
-                || REGISTER_PATH.equals(uri)
-                || RESET_REQUEST_PATH.equals(uri)
-                || RESET_COMPLETE_PATH.equals(uri);
+    private static boolean isGuarded(HttpServletRequest request) {
+        PathContainer path = ServletRequestPathUtils.parse(request).pathWithinApplication();
+        return GUARDED.stream().anyMatch(route -> route.matches(path));
     }
 
     /**

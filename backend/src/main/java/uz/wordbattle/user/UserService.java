@@ -9,7 +9,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.config.AppProperties;
 
@@ -23,18 +25,36 @@ public class UserService {
     private final UserRepository users;
     private final AppProperties props;
     private final PasswordEncoder passwordEncoder;
+    private final TransactionTemplate transactions;
 
-    public UserService(UserRepository users, AppProperties props, PasswordEncoder passwordEncoder) {
+    public UserService(
+            UserRepository users,
+            AppProperties props,
+            PasswordEncoder passwordEncoder,
+            PlatformTransactionManager transactionManager) {
         this.users = users;
         this.props = props;
         this.passwordEncoder = passwordEncoder;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    @Transactional
+    /**
+     * Signs a Google account in, opening it on the first visit.
+     *
+     * <p>Two first sign-ins of one account can arrive together — a double tap,
+     * a retry over a slow connection — and both find nobody. The unique index
+     * lets one of them open it. The other's insert is refused, which finishes
+     * its transaction along with it, so it is looked up again outside: by then
+     * the account is there, and it is the one this player asked for.
+     */
     public User findOrCreateByGoogleSubject(String googleSubject, String displayName) {
-        return users.findByGoogleSubject(googleSubject)
-                .map(this::seen)
-                .orElseGet(() -> users.save(User.withGoogle(googleSubject, displayName)));
+        try {
+            return transactions.execute(status -> users.findByGoogleSubject(googleSubject)
+                    .map(this::seen)
+                    .orElseGet(() -> users.save(User.withGoogle(googleSubject, displayName))));
+        } catch (DataIntegrityViolationException e) {
+            return users.findByGoogleSubject(googleSubject).orElseThrow(() -> e);
+        }
     }
 
     private User seen(User user) {
@@ -145,7 +165,12 @@ public class UserService {
         users.revokeTokensOf(userId);
     }
 
-    private void validatePassword(String rawPassword) {
+    /**
+     * Whether a password may be used at all, as the {@code 400} the app shows
+     * when it may not. Open to a caller that has to know before it does anything
+     * else — see {@code AuthRecoveryService.resetPassword}.
+     */
+    public void validatePassword(String rawPassword) {
         if (rawPassword == null || rawPassword.trim().length() < MIN_PASSWORD_LENGTH) {
             throw ApiException.badRequest("password_too_short", "Parol kamida 6 ta belgidan iborat bo'lishi kerak");
         }
