@@ -59,8 +59,15 @@ yiqilardi va asl sababni hech narsa ko'rsatmasdi.
 ### Release imzosi
 
 Play debug kalit bilan imzolangan paketni qabul qilmaydi, Google Sign-In esa
-sertifikat SHA-1 iga bog'langan. Bir marta upload keystore yarating va
-`android/key.properties` ni to'ldiring:
+sertifikat SHA-1 iga bog'langan. Upload kalitini va `android/key.properties` ni
+bir marta skript yaratib beradi (parolni o'zingiz o'ylab topasiz):
+
+```bash
+tool/make_upload_key.sh
+```
+
+Play'ga birinchi yuklashning to'liq tartibi, do'kon matnlari va rasmlari —
+[`docs/play/`](docs/play/README.md). Kalitni qo'lda yaratish yo'li:
 
 ```bash
 cp android/key.properties.example android/key.properties   # keyin to'ldiring
@@ -102,9 +109,11 @@ qarashi kerak — eng soddasi `WB_API` bilan bitta domen.
 
 ### Maxfiylik siyosati va shartlar
 
-Server ikkita ochiq sahifa beradi: `https://<domen>/privacy` va
-`https://<domen>/terms`. Play Console va App Store Connect aynan shu
-havolalarni so'raydi, ilovada esa ular Profil ekranida turadi. Matn
+Server uchta ochiq sahifa beradi: `https://<domen>/privacy`,
+`https://<domen>/terms` va `https://<domen>/delete-account`. Play Console va
+App Store Connect birinchi ikkitasini so'raydi, ilovada esa ular Profil ekranida
+turadi; uchinchisini — akkauntni ilovasiz o'chirish yo'lini — Play Console'ning
+Data safety shakli so'raydi. Matn
 [`backend/src/main/resources/legal/`](backend/src/main/resources/legal/) da,
 aloqa manzili va operator nomi server `.env` idan qo'yiladi:
 `LEGAL_CONTACT_EMAIL`, `LEGAL_OPERATOR_NAME` (bermasangiz `support@example.uz`

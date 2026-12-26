@@ -58,10 +58,7 @@ class GoogleAuth {
       debugPrint('GoogleAuth.signIn error: $e');
       if (e.code == GoogleSignInExceptionCode.canceled) {
         if (!_refusedByGoogle(e.description)) return null;
-        throw ApiException(
-          'google_refused',
-          "Google orqali kirib bo'lmadi. Taxallus va parol bilan davom eting.",
-        );
+        throw ApiException('google_refused', _refusedMessage);
       }
       throw ApiException('google_${e.code.name}', _messageFor(e.code));
     } on ApiException {
@@ -96,12 +93,15 @@ class GoogleAuth {
   static bool _refusedByGoogle(String? description) =>
       description != null && description.toLowerCase().contains('account reauth failed');
 
+  static const _refusedMessage = "Google orqali kirib bo'lmadi. Taxallus va parol bilan davom eting.";
+
   static String _messageFor(GoogleSignInExceptionCode code) => switch (code) {
-        // Android reports a bad SHA-1 or client id this way — worth naming,
-        // because the fix is in the console rather than in the app.
+        // Android reports a bad SHA-1 or client id this way. The fix is in the
+        // console, where the player cannot go, so to them it is one more
+        // refusal.
         GoogleSignInExceptionCode.clientConfigurationError ||
         GoogleSignInExceptionCode.providerConfigurationError =>
-          "Google sozlamalari noto'g'ri — client ID va SHA-1 ni tekshiring",
+          _refusedMessage,
         GoogleSignInExceptionCode.uiUnavailable => "Google oynasini ochib bo'lmadi",
         _ => "Google orqali kirib bo'lmadi",
       };

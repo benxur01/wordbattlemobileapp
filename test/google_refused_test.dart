@@ -12,16 +12,20 @@ import 'app_driver.dart';
 ///
 /// Both come out of the plugin as `canceled`. A build signed with a key the
 /// console does not know went back to the sign-in screen without a word.
+///
+/// What Google calls a configuration error is the same refusal under another
+/// name, and the player was told to check a client ID and a SHA-1 for it.
 
 const _button = 'Google orqali kirish';
 const _told = "Google orqali kirib bo'lmadi. Taxallus va parol bilan davom eting.";
 
 /// Google's own sheet, ending each time in the next of [endings]: the text of a
-/// `canceled`, or a token when there are none left.
+/// failure with [code], or a token when there are none left.
 class _Google extends GoogleSignInPlatform {
-  _Google(this.endings);
+  _Google(this.endings, this.code);
 
   final List<String?> endings;
+  final GoogleSignInExceptionCode code;
   int asked = 0;
 
   @override
@@ -35,7 +39,7 @@ class _Google extends GoogleSignInPlatform {
     asked++;
     if (endings.isNotEmpty) {
       throw GoogleSignInException(
-        code: GoogleSignInExceptionCode.canceled,
+        code: code,
         description: endings.removeAt(0),
       );
     }
@@ -49,8 +53,12 @@ class _Google extends GoogleSignInPlatform {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<(AppDriver, _Google)> _atTheDoor(WidgetTester tester, List<String?> endings) async {
-  final google = _Google(endings);
+Future<(AppDriver, _Google)> _atTheDoor(
+  WidgetTester tester,
+  List<String?> endings, {
+  GoogleSignInExceptionCode code = GoogleSignInExceptionCode.canceled,
+}) async {
+  final google = _Google(endings, code);
   final before = GoogleSignInPlatform.instance;
   GoogleSignInPlatform.instance = google;
   addTearDown(() => GoogleSignInPlatform.instance = before);
@@ -84,6 +92,22 @@ void main() {
     expect(find.byType(LobbyScreen), findsOneWidget);
     await app.close();
   });
+
+  for (final code in [
+    GoogleSignInExceptionCode.clientConfigurationError,
+    GoogleSignInExceptionCode.providerConfigurationError,
+  ]) {
+    testWidgets('a ${code.name} is told as a refusal, not as something to fix', (tester) async {
+      final (app, _) = await _atTheDoor(tester, ['No credential available: SHA-1'], code: code);
+
+      await _signIn(app);
+      expect(find.byType(Onboarding1Screen), findsOneWidget);
+      expect(find.text(_told), findsOneWidget);
+      expect(find.textContaining('SHA-1'), findsNothing);
+      expect(find.textContaining('client ID'), findsNothing);
+      await app.close();
+    });
+  }
 
   for (final text in ['[16] Cancelled by user.', 'activity is cancelled by the user.', 'something new', '', null]) {
     testWidgets('a cancel that says "$text" stays silent', (tester) async {
