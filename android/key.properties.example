@@ -1,7 +1,8 @@
 # Copy to android/key.properties and fill in. Never commit the real file or the
 # keystore itself: whoever holds them can publish updates as you.
 #
-# Create an upload keystore once:
+# tool/make_upload_key.sh does all of this: it creates the keystore, asks you
+# for its password and writes android/key.properties. By hand it is once:
 #
 #   keytool -genkey -v -keystore ~/wordbattle-upload.jks \
 #           -keyalg RSA -keysize 2048 -validity 10000 -alias upload

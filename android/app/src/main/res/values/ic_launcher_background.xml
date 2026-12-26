@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Behind the launcher icon. The same as in tool/icon/icon.svg, which the
+         pictures beside it are drawn from. -->
+    <color name="ic_launcher_background">#131F24</color>
+</resources>
