@@ -89,7 +89,13 @@ part "Caddyfile"
 compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile </dev/null
 
 part "the first start"
-compose up -d --build
+# The runner itself has been seen to hold port 443 for a moment. That says
+# nothing about the stack, so it is asked who does, and tried once more.
+if ! compose up -d --build; then
+  sudo ss -ltnp '( sport = :80 or sport = :443 )'
+  sleep 20
+  compose up -d
+fi
 for _ in {1..60}; do
   compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt </dev/null >"$ca" 2>/dev/null && [[ -s $ca ]] && break
   sleep 2
