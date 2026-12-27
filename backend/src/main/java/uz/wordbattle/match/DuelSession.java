@@ -57,6 +57,9 @@ public class DuelSession {
      */
     private boolean rated;
 
+    /** Whether one of the two asked the other for it — see {@link RatedDuels}. */
+    private boolean invited;
+
     private final Instant startedAt = Instant.now();
     private final List<ChainWord> chain = new ArrayList<>();
     private final Set<String> used = new HashSet<>();
@@ -153,6 +156,7 @@ public class DuelSession {
     public double botRating() { return botRating; }
     public WordTheme theme() { return theme; }
     public boolean rated() { return rated; }
+    public boolean invited() { return invited; }
     public Instant startedAt() { return startedAt; }
     public List<ChainWord> chain() { return List.copyOf(chain); }
     public Set<String> used() { return Set.copyOf(used); }
@@ -165,6 +169,11 @@ public class DuelSession {
     /** These two have had their rated duels for today — see {@link RatedDuels}. Only while the duel is being let in. */
     void playUnrated() {
         rated = false;
+    }
+
+    /** Only before anybody was told of the duel, like the one above. */
+    void markInvited() {
+        invited = true;
     }
 
     public long opponentOf(long playerId) {

@@ -33,6 +33,7 @@ import uz.wordbattle.match.TeamDuelMessages.TeamChainEntry;
 import uz.wordbattle.match.TeamDuelMessages.TeamSpectateChainEntry;
 import uz.wordbattle.moderation.BlockService;
 import uz.wordbattle.moderation.OffensiveLanguage;
+import uz.wordbattle.protection.CleanText;
 import uz.wordbattle.tournament.TournamentService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
@@ -448,7 +449,7 @@ public class TeamDuelService {
             return;
         }
 
-        String trimmed = rawText == null ? "" : rawText.trim();
+        String trimmed = rawText == null ? "" : CleanText.of(rawText);
         if (trimmed.isEmpty()) {
             sockets.sendError(playerId, "empty_message", "Bo'sh xabar yuborib bo'lmaydi");
             return;
@@ -473,7 +474,7 @@ public class TeamDuelService {
             sockets.sendError(playerId, "no_duel", "Faol jang topilmadi");
             return;
         }
-        if (!ALLOWED_REACTIONS.contains(emoji)) {
+        if (emoji == null || !ALLOWED_REACTIONS.contains(emoji)) {
             sockets.sendError(playerId, "invalid_reaction", "Noma'lum reaksiya");
             return;
         }

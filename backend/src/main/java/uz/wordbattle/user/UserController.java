@@ -47,7 +47,7 @@ public class UserController {
 
     @GetMapping("/me")
     public UserDto me(@CurrentUser AuthPrincipal principal) {
-        return UserDto.of(users.require(principal.userId()));
+        return UserDto.own(users.require(principal.userId()));
     }
 
     /** Drives the live "band / bo'sh" state under the onboarding input. */
@@ -65,12 +65,12 @@ public class UserController {
 
     @PutMapping("/me/nickname")
     public UserDto setNickname(@CurrentUser AuthPrincipal principal, @Valid @RequestBody NicknameRequest request) {
-        return UserDto.of(users.claimNickname(principal.userId(), request.nickname()));
+        return UserDto.own(users.claimNickname(principal.userId(), request.nickname()));
     }
 
     @PutMapping("/me/city")
     public UserDto setCity(@CurrentUser AuthPrincipal principal, @Valid @RequestBody CityRequest request) {
-        return UserDto.of(users.updateCity(principal.userId(), request.city()));
+        return UserDto.own(users.updateCity(principal.userId(), request.city()));
     }
 
     /**
@@ -85,12 +85,14 @@ public class UserController {
 
     @GetMapping("/me/profile")
     public ProfileDto profile(@CurrentUser AuthPrincipal principal) {
-        return profileOf(users.require(principal.userId()));
+        User me = users.require(principal.userId());
+        return profileOf(me, UserDto.own(me));
     }
 
     @GetMapping("/{id}/profile")
     public ProfileDto profileOf(@PathVariable("id") Long id) {
-        return profileOf(users.require(id));
+        User player = users.require(id);
+        return profileOf(player, UserDto.of(player));
     }
 
     @GetMapping("/search")
@@ -126,7 +128,7 @@ public class UserController {
         favorites.remove(principal.userId(), word);
     }
 
-    private ProfileDto profileOf(User user) {
+    private ProfileDto profileOf(User user, UserDto shown) {
         Instant monthAgo = Instant.now().minus(30, ChronoUnit.DAYS);
         List<RatingHistory> history =
                 ratingHistory.findByUserIdAndRecordedAtAfterOrderByRecordedAtAsc(user.getId(), monthAgo);
@@ -139,7 +141,7 @@ public class UserController {
                 .orElse((int) Math.round(history.isEmpty() ? user.getRating() : history.get(0).getRating()));
 
         return new ProfileDto(
-                UserDto.of(user),
+                shown,
                 users.rankOf(user),
                 user.getBattles(),
                 user.getWins(),

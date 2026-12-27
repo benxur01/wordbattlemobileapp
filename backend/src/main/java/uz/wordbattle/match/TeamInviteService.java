@@ -29,6 +29,7 @@ public class TeamInviteService {
     public record TeamInvite(String id, long fromUserId, long toUserId, Instant createdAt) {}
 
     private final Map<String, TeamInvite> invites = new ConcurrentHashMap<>();
+    private final RecentRefusals refusals;
 
     private final AppProperties props;
     private final SocketRegistry sockets;
@@ -53,6 +54,7 @@ public class TeamInviteService {
         this.live = live;
         this.teams = teams;
         this.blocks = blocks;
+        this.refusals = new RecentRefusals(props.protection().play().pauseAfterRefusal());
     }
 
     public void send(long fromUserId, long toUserId) {
@@ -91,8 +93,16 @@ public class TeamInviteService {
             return;
         }
 
+        if (refusals.tooSoon(fromUserId, toUserId)) {
+            sockets.sendError(fromUserId, "invite_refused", "Do'stingiz hozirgina rad etdi — birozdan keyin taklif qiling");
+            return;
+        }
+
         TeamInvite invite = new TeamInvite(UUID.randomUUID().toString(), fromUserId, toUserId, Instant.now());
-        invites.put(invite.id(), invite);
+        if (!addUnlessWaiting(invite)) {
+            sockets.sendError(fromUserId, "invite_pending", "Taklif allaqachon yuborilgan — javobini kuting");
+            return;
+        }
 
         UserDto from = UserDto.of(users.require(fromUserId));
         UserDto to = UserDto.of(users.require(toUserId));
@@ -113,14 +123,29 @@ public class TeamInviteService {
     }
 
     /**
+     * One at a time from the same player to the same friend: an invite is a
+     * screen over whatever they were doing, and a script could put up twenty of
+     * them a second. Looked for and added in one step, or the twenty would all
+     * find nothing there. Two who ask each other at once may.
+     */
+    private synchronized boolean addUnlessWaiting(TeamInvite invite) {
+        for (TeamInvite waiting : invites.values()) {
+            if (waiting.fromUserId() == invite.fromUserId() && waiting.toUserId() == invite.toUserId()) return false;
+        }
+        invites.put(invite.id(), invite);
+        return true;
+    }
+
+    /**
      * Both sides are re-checked here, not just at {@link #send} — see {@code
      * InviteService.accept} for why an invite sitting out its whole timeout
      * cannot trust what was true when it was sent.
      */
     public void accept(long userId, String inviteId) {
-        TeamInvite invite = invites.get(inviteId);
+        // A frame need not say which: this map takes no null, and threw.
+        TeamInvite invite = inviteId == null ? null : invites.get(inviteId);
         if (invite == null || invite.toUserId() != userId) {
-            invites.remove(inviteId);
+            if (invite != null) invites.remove(inviteId);
             sockets.sendError(userId, "invite_gone", "Chaqiruv topilmadi yoki eskirgan");
             return;
         }
@@ -161,9 +186,11 @@ public class TeamInviteService {
     }
 
     public void decline(long userId, String inviteId) {
-        TeamInvite invite = invites.get(inviteId);
+        TeamInvite invite = inviteId == null ? null : invites.get(inviteId);
         if (invite == null || (invite.fromUserId() != userId && invite.toUserId() != userId)) return;
         invites.remove(inviteId);
+        // Taking back an invite of one's own refuses nobody.
+        if (invite.toUserId() == userId) refusals.turnedDown(invite.fromUserId(), userId);
         long other = invite.fromUserId() == userId ? invite.toUserId() : invite.fromUserId();
         sockets.send(other, "team_invite.declined", Map.of("inviteId", inviteId));
     }
@@ -180,6 +207,7 @@ public class TeamInviteService {
 
     @Scheduled(fixedDelay = 1000)
     public void expireOldInvites() {
+        refusals.forgetOld();
         Instant deadline = Instant.now().minusSeconds(props.duel().inviteTimeoutSeconds());
         invites.values().removeIf(invite -> {
             if (invite.createdAt().isAfter(deadline)) return false;

@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.util.unit.DataSize;
 
 /**
  * Every tunable the game has, bound from the {@code wordbattle.*} block of
@@ -49,6 +50,7 @@ public record AppProperties(
         @DefaultValue AppLinks appLinks,
         @DefaultValue Legal legal,
         @DefaultValue Recovery recovery,
+        @DefaultValue Protection protection,
         /**
          * The zone every "which day is it" decision is made in — daily streaks
          * and the practice word of the day. UTC would roll those over at 05:00
@@ -87,7 +89,14 @@ public record AppProperties(
      * variable exported is harmless, since a second grant to an account that
      * holds the role writes nothing.
      */
-    public record Admin(@DefaultValue("") String bootstrapUserId) {
+    public record Admin(
+            @DefaultValue("") String bootstrapUserId,
+            /**
+             * Whether the panel's API answers the machine the server runs on and
+             * nobody else — see {@code uz.wordbattle.admin.LocalRequests} for
+             * how the two are told apart.
+             */
+            @DefaultValue("false") boolean localOnly) {
         public boolean configured() {
             return bootstrapUserId != null && !bootstrapUserId.isBlank();
         }
@@ -254,7 +263,92 @@ public record AppProperties(
              * Whatever they play after that is an ordinary duel in every other
              * way — see {@link uz.wordbattle.match.RatedDuels}.
              */
-            @DefaultValue("3") int ratedDuelsPerPairPerDay) {}
+            @DefaultValue("3") int ratedDuelsPerPairPerDay,
+            /**
+             * How many duels a player was invited to, or invited somebody to,
+             * count for rating in one local day, whoever they were with. The
+             * limit above is one per pair, and a second account is easily made:
+             * with ten of them it was thirty duels a day arranged to be won. The
+             * queue chooses the opponent itself and is not counted here.
+             */
+            @DefaultValue("3") int ratedFriendDuelsPerDay) {}
+
+    /**
+     * What stands between the server and somebody who means it harm: how much,
+     * how often and how many. None of it is met by anybody playing the game, and
+     * a zero switches the limit it is given to off.
+     *
+     * <p>All of it is kept in memory, for a bounded number of accounts and
+     * addresses, and begins again with a restart — except the limits on
+     * tournaments, which are counted in the database.
+     */
+    public record Protection(
+            @DefaultValue Requests requests,
+            @DefaultValue Handshakes handshakes,
+            @DefaultValue SignIn signIn,
+            @DefaultValue Mail mail,
+            @DefaultValue Play play) {
+
+        /** The REST API. */
+        public record Requests(
+                /** No request the app makes comes near this. Anything longer is refused unread. */
+                @DefaultValue("32KB") DataSize maxBody,
+                /** How long a request may take to send its body, however steadily it trickles. */
+                @DefaultValue("PT15S") Duration bodyTimeout,
+                @DefaultValue("20") int perAccountPerSecond,
+                @DefaultValue("100") int perAccountBurst,
+                /**
+                 * Wider than an account's, because an address is not a person: a
+                 * school, or a mobile operator, is hundreds of players behind one.
+                 */
+                @DefaultValue("100") int perAddressPerSecond,
+                @DefaultValue("500") int perAddressBurst) {}
+
+        /** Opening the WebSocket. The app tries again after 1, 2, 4, 8 and 15 seconds. */
+        public record Handshakes(
+                @DefaultValue("20") int perAccountPerMinute,
+                @DefaultValue("20") int perAccountBurst,
+                /** Everybody behind one address comes back at once when the server restarts. */
+                @DefaultValue("600") int perAddressPerMinute,
+                @DefaultValue("400") int perAddressBurst,
+                /**
+                 * Whether the token may be in the address, as {@code ?token=}. A
+                 * browser has no other way, and addresses end up in logs: with no
+                 * web build of the game this can be switched off.
+                 */
+                @DefaultValue("true") boolean tokenInQuery) {}
+
+        /** Beside {@link Auth}, which is one limit per address on all of the password routes. */
+        public record SignIn(
+                /** Wrong passwords for one account, and wrong codes for one email, in {@link #failureWindow}. */
+                @DefaultValue("10") int failuresPerAccount,
+                @DefaultValue("PT15M") Duration failureWindow,
+                /** Accounts opened with a password from one address. */
+                @DefaultValue("200") int registrationsPerAddressPerHour,
+                /** Google sign-ins from one address: a whole class may be doing it in the same minute. */
+                @DefaultValue("120") int googlePerMinute,
+                @DefaultValue("300") int googleBurst) {}
+
+        /** The codes sent to an address, whoever asks for them and for whichever account. */
+        public record Mail(
+                @DefaultValue("3") int codesPerAddressPerHour,
+                @DefaultValue("5") int codesPerAddressPerDay,
+                /** To everybody together. Below what the mail provider allows, or it is the one that stops. */
+                @DefaultValue("500") int codesPerDay) {}
+
+        /** What players can do to each other, or to the database, by doing it too often. */
+        public record Play(
+                @DefaultValue("3") int unfinishedTournaments,
+                @DefaultValue("10") int tournamentsPerDay,
+                /** How many times one player may be invited to one tournament, whatever they answer. */
+                @DefaultValue("3") int tournamentInvitesPerPlayerPerDay,
+                @DefaultValue("50") int friendRequestsPerDay,
+                /** After a challenge or a team invite was turned down, before the same friend can be asked again. */
+                @DefaultValue("PT15S") Duration pauseAfterRefusal,
+                /** Searches, bot duels and challenges begun by one player: each of them can end in a row written. */
+                @DefaultValue("20") int gamesPerMinute,
+                @DefaultValue("40") int gameBurst) {}
+    }
 
     /**
      * How long a bracket waits for its players, and the two weekly Global

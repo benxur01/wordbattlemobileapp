@@ -19,6 +19,14 @@
 
   <properties>
     <java.version>21</java.version>
+    <!--
+      Newer than what Spring Boot 3.5.16 manages, whose Tomcat has published
+      vulnerabilities, CVE-2026-77791 among them. Remove the line once the
+      parent brings this version or a later one.
+    -->
+    <tomcat.version>10.1.63</tomcat.version>
+    <!-- Likewise: the driver the parent manages has published vulnerabilities. -->
+    <postgresql.version>42.7.15</postgresql.version>
   </properties>
 
   <dependencies>

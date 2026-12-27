@@ -4,6 +4,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
@@ -11,6 +12,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 import uz.wordbattle.auth.JwtService;
+import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.protection.ClientAddress;
+import uz.wordbattle.protection.HandshakeLimiter;
 
 /**
  * Authenticates the socket during the handshake.
@@ -20,7 +24,13 @@ import uz.wordbattle.auth.JwtService;
  * the session. Native clients can set headers on an upgrade, and ours does.
  *
  * <p>The {@code ?token=} form stays supported because a browser cannot set
- * headers on a WebSocket upgrade at all — a web build has no other option.
+ * headers on a WebSocket upgrade at all — a web build has no other option. Where
+ * there is no web build it can be switched off, and nothing here ever writes the
+ * address of a socket down: see {@link GameSocketHandler} for who else would.
+ *
+ * <p>How often a connection may be opened is asked twice: of the address before
+ * the token is looked at, which costs a question to the database, and of the
+ * account once it is known.
  */
 @Component
 public class HandshakeAuthInterceptor implements HandshakeInterceptor {
@@ -31,9 +41,13 @@ public class HandshakeAuthInterceptor implements HandshakeInterceptor {
     static final String TOKEN = "token";
 
     private final JwtService jwt;
+    private final HandshakeLimiter limiter;
+    private final boolean tokenInQuery;
 
-    public HandshakeAuthInterceptor(JwtService jwt) {
+    public HandshakeAuthInterceptor(JwtService jwt, HandshakeLimiter limiter, AppProperties props) {
         this.jwt = jwt;
+        this.limiter = limiter;
+        this.tokenInQuery = props.protection().handshakes().tokenInQuery();
     }
 
     @Override
@@ -43,11 +57,17 @@ public class HandshakeAuthInterceptor implements HandshakeInterceptor {
             WebSocketHandler wsHandler,
             Map<String, Object> attributes) {
 
+        if (request instanceof ServletServerHttpRequest servletRequest
+                && !limiter.allowAddress(ClientAddress.of(servletRequest.getServletRequest()))) {
+            response.setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
+            return false;
+        }
+
         String token = bearerToken(request);
-        if (token == null && request instanceof ServletServerHttpRequest servletRequest) {
+        if (tokenInQuery && token == null && request instanceof ServletServerHttpRequest servletRequest) {
             token = servletRequest.getServletRequest().getParameter("token");
         }
-        if (token == null) {
+        if (tokenInQuery && token == null) {
             String query = request.getURI().getQuery();
             if (query != null) {
                 for (String pair : query.split("&")) {
@@ -60,6 +80,10 @@ public class HandshakeAuthInterceptor implements HandshakeInterceptor {
 
         Long userId = jwt.userIdFrom(token).orElse(null);
         if (userId == null) return false;
+        if (!limiter.allowAccount(userId)) {
+            response.setStatusCode(HttpStatus.TOO_MANY_REQUESTS);
+            return false;
+        }
         attributes.put(USER_ID, userId);
         attributes.put(TOKEN, token);
         return true;

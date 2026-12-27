@@ -143,7 +143,7 @@ class PasswordRecoveryFlowTest {
         String email = accountWithVerifiedEmail("tiklash_a");
         String code = requestResetCode(email);
 
-        ResponseEntity<String> refused = completeReset(email, code, "aaaaaa");
+        ResponseEntity<String> refused = completeReset(email, code, "aaaaaaaa");
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(codeOf(refused)).isEqualTo("password_too_simple");
 
@@ -162,7 +162,7 @@ class PasswordRecoveryFlowTest {
         String known = accountWithVerifiedEmail("tiklash_b");
         requestResetCode(known);
 
-        for (String weak : List.of("ab12", "aaaaaa", "я".repeat(36) + "1")) {
+        for (String weak : List.of("ab12", "aaaaaaaa", "я".repeat(36) + "1")) {
             ResponseEntity<String> forKnown = completeReset(known, "00000000", weak);
             ResponseEntity<String> forUnknown = completeReset("hech-kim@example.test", "00000000", weak);
 
@@ -192,6 +192,7 @@ class PasswordRecoveryFlowTest {
         // Answered as ever, and nothing sent.
         ResponseEntity<String> again = post("/api/auth/password-reset/request", Map.of("email", email), null);
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Thread.sleep(300);
         assertThat(letters).hasSize(delivered);
 
         // The code itself is spent all the same, right as it is.
@@ -212,7 +213,8 @@ class PasswordRecoveryFlowTest {
         }
 
         ResponseEntity<String> again =
-                post("/api/auth/recovery-email/request", Map.of("email", "tiklash_e@example.test"), token);
+                post("/api/auth/recovery-email/request",
+                        Map.of("email", "tiklash_e@example.test", "currentPassword", PASSWORD), token);
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         assertThat(codeOf(again)).isEqualTo("recovery_code_wait");
         assertThat(letters).hasSize(delivered);
@@ -251,7 +253,8 @@ class PasswordRecoveryFlowTest {
         String email = accountWithVerifiedEmail("tiklash_f");
         requestResetCode(email);
         String token = mapper.readTree(login("tiklash_f", PASSWORD).getBody()).get("token").asText();
-        assertThat(post("/api/auth/recovery-email/request", Map.of("email", "boshqa_f@example.test"), token)
+        assertThat(post("/api/auth/recovery-email/request",
+                                Map.of("email", "boshqa_f@example.test", "currentPassword", PASSWORD), token)
                         .getBody())
                 .contains("true");
 
@@ -286,7 +289,8 @@ class PasswordRecoveryFlowTest {
 
         deliverEverything();
         ResponseEntity<String> again =
-                post("/api/auth/recovery-email/request", Map.of("email", email), body.path("token").asText());
+                post("/api/auth/recovery-email/request",
+                        Map.of("email", email, "currentPassword", PASSWORD), body.path("token").asText());
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(mapper.readTree(again.getBody()).path("sent").asBoolean()).isTrue();
         assertThat(letters).hasSize(1);
@@ -367,6 +371,10 @@ class PasswordRecoveryFlowTest {
         assertThat(post("/api/auth/password-reset/request", Map.of("email", email), null)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.OK);
+        // Written and sent after the answer, which must not tell by the time it
+        // takes whether there was anything to write.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (letters.size() == before && System.nanoTime() < deadline) Thread.onSpinWait();
         assertThat(letters).hasSize(before + 1);
         return codeIn(letters.getLast());
     }

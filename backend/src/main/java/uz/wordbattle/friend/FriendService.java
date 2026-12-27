@@ -15,6 +15,7 @@ import uz.wordbattle.common.ApiException;
 import uz.wordbattle.common.RetriedTransactions;
 import uz.wordbattle.friend.FriendRequestEntity.Status;
 import uz.wordbattle.moderation.BlockService;
+import uz.wordbattle.protection.PlayLimits;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
 import uz.wordbattle.user.UserService;
@@ -36,6 +37,7 @@ public class FriendService {
     private final PresenceService presence;
     private final BlockService blocks;
     private final RetriedTransactions transactions;
+    private final PlayLimits limits;
 
     public FriendService(
             FriendshipRepository friendships,
@@ -43,13 +45,15 @@ public class FriendService {
             UserService users,
             PresenceService presence,
             BlockService blocks,
-            RetriedTransactions transactions) {
+            RetriedTransactions transactions,
+            PlayLimits limits) {
         this.friendships = friendships;
         this.requests = requests;
         this.users = users;
         this.presence = presence;
         this.blocks = blocks;
         this.transactions = transactions;
+        this.limits = limits;
     }
 
     /** One query for every friend, not one query per friend. */
@@ -145,6 +149,12 @@ public class FriendService {
         var existing = requests.findByFromUserIdAndToUserIdAndStatus(fromUserId, toUserId, Status.PENDING);
         if (existing.isPresent()) {
             return existing.get();
+        }
+        // Only what becomes a request counts, so that asking twice, or being
+        // told no by one of the checks above, costs nothing of it.
+        if (!limits.allowFriendRequest(fromUserId)) {
+            throw ApiException.tooMany(
+                    "friend_request_limit", "Bugun juda ko'p do'stlik so'rovi yubordingiz — ertaga urinib ko'ring");
         }
         // The partial index over pending pairs is the real arbiter — a player
         // tapping "add" twice sends two calls that both find nothing pending

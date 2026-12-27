@@ -60,7 +60,9 @@ public class PracticeController {
             @RequestParam(value = "limit", defaultValue = "3") int limit,
             @RequestParam(value = "minLength", required = false) Integer minLength,
             @RequestParam(value = "maxLength", required = false) Integer maxLength) {
-        if (letter == null || letter.isBlank()) {
+        // Trimmed and then looked at: a control character is not blank, and
+        // nothing is left of it all the same.
+        if (letter == null || letter.trim().isEmpty()) {
             throw ApiException.badRequest("letter_required", "Harf ko'rsatilmagan");
         }
         char first = letter.trim().toLowerCase().charAt(0);
@@ -106,7 +108,7 @@ public class PracticeController {
         if (word.length() < minLength) {
             return new WordCheckResult(word, false, "Kamida " + minLength + " ta harf");
         }
-        if (requiredLetter != null && !requiredLetter.isBlank()) {
+        if (requiredLetter != null && !requiredLetter.trim().isEmpty()) {
             char expected = Character.toLowerCase(requiredLetter.trim().charAt(0));
             if (word.charAt(0) != expected) {
                 return new WordCheckResult(

@@ -71,6 +71,15 @@ public class MatchEntity {
     @Column(name = "rated", nullable = false)
     private boolean rated = true;
 
+    /**
+     * Whether one of the two had invited the other to it, rather than the queue
+     * or a tournament bringing them together. False for every row from before
+     * this was kept, which can say nothing about it.
+     */
+    @ColumnDefault("false")
+    @Column(name = "invited", nullable = false)
+    private boolean invited;
+
     /** The id it had while it was played. Null for a duel from before this was kept. */
     @Column(name = "duel_id", length = 64)
     private String duelId;
@@ -107,6 +116,8 @@ public class MatchEntity {
     public void setFinishedAt(Instant finishedAt) { this.finishedAt = finishedAt; }
     public boolean isRated() { return rated; }
     public void setRated(boolean rated) { this.rated = rated; }
+    public boolean isInvited() { return invited; }
+    public void setInvited(boolean invited) { this.invited = invited; }
     public String getDuelId() { return duelId; }
     public void setDuelId(String duelId) { this.duelId = duelId; }
 }

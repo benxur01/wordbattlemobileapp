@@ -15,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
 import uz.wordbattle.auth.AuthPrincipal;
 import uz.wordbattle.auth.CurrentUser;
+import uz.wordbattle.common.Pages;
 import uz.wordbattle.tournament.TournamentDetailDto;
 import uz.wordbattle.tournament.TournamentEntity;
 import uz.wordbattle.tournament.TournamentParticipant;
@@ -184,7 +185,6 @@ public class AdminTournamentController {
     }
 
     private static PageRequest pageOf(int page, int size) {
-        return PageRequest.of(
-                Math.max(0, page), Math.max(1, Math.min(size, MAX_PAGE_SIZE)), Sort.by(Sort.Direction.DESC, "id"));
+        return Pages.of(page, size, MAX_PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id"));
     }
 }

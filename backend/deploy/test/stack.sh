@@ -112,6 +112,7 @@ is "dev login is refused" 401 "$(status -X POST "https://$DOMAIN/api/auth/dev" -
 is "the panel answers under /admin/ and is not built" 404 "$(status "https://$DOMAIN/admin/")"
 echo '<p>panel</p>' | sudo tee "$DEPLOY/admin/index.html" >/dev/null
 is "and is served once it is" '<p>panel</p>' "$(web "https://$DOMAIN/admin/")"
+is "with a policy of its own" 1 "$(web -o /dev/null -D - "https://$DOMAIN/admin/" | grep -ci '^content-security-policy:')"
 sudo rm "$DEPLOY/admin/index.html"
 
 headers=$(web -o /dev/null -D - "https://$DOMAIN/privacy" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
@@ -125,6 +126,14 @@ is "the tournament page keeps its own policy, alone" 1 \
 grep -q "$DOMAIN" <<<"$(web -A 'Android' "https://$DOMAIN/t/1")" || die "Host does not reach the server"
 ok "Host reaches the server"
 
+# Too long for the server, and then for Caddy in front of it as well.
+for length in 40000 200000; do
+  is "a body of $length bytes is refused" 413 \
+    "$(head -c "$length" /dev/zero | tr '\0' ' ' |
+      status -X POST "https://$DOMAIN/api/auth/google" -H 'Content-Type: application/json' --data-binary @-)"
+done
+is "a zero byte is refused" 400 "$(status "https://$DOMAIN/api/users/search?q=%00")"
+
 for port in 5432 8080 2019; do
   if timeout 3 bash -c "</dev/tcp/127.0.0.1/$port" 2>/dev/null; then die "port $port is open on the host"; fi
   ok "port $port is closed on the host"
@@ -136,14 +145,15 @@ token=$(register ci_first)
 python3 "$(dirname "$0")/hold_socket.py" "$DOMAIN" "$ca" "$token" 75
 
 part "whose sign-in limit it is"
+# A new name each time: one account has a limit of its own, whoever is asking.
 attempt() {
   status -X POST "https://$DOMAIN/api/auth/login" -H 'Content-Type: application/json' \
     -H "X-Forwarded-For: $1" -H "X-Real-IP: $1" -H "Forwarded: for=$1" \
-    -d '{"nickname":"ci_nobody","password":"yoq-bunday"}'
+    -d "{\"nickname\":\"ci_nobody$2\",\"password\":\"yoq-bunday\"}"
 }
 last=
 for i in {1..40}; do
-  last=$(attempt "203.0.113.$i")
+  last=$(attempt "203.0.113.$i" "$i")
   [[ $last != 429 ]] || break
 done
 is "a new made-up address each time buys nothing" 429 "$last"

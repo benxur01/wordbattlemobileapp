@@ -44,6 +44,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    private final RepeatedFailures failures;
+
+    public GlobalExceptionHandler(RepeatedFailures failures) {
+        this.failures = failures;
+    }
+
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApi(ApiException ex) {
         return ResponseEntity.status(ex.status()).body(ApiError.of(ex.code(), ex.getMessage()));
@@ -82,7 +88,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         if (status.is5xxServerError()) {
-            log.error("Unhandled exception", ex);
+            failures.log(log, "Unhandled exception", ex);
         } else if (log.isDebugEnabled()) {
             log.debug("{} -> {}: {}", describe(request), status.value(), ex.getMessage());
         }
@@ -94,10 +100,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      * Anything that reaches here is a bug rather than a bad request, so it stays
      * a 500 with the whole trace — that is how a real failure gets noticed, and
      * narrowing the family above was only ever about not being mistaken for one.
+     * The whole trace once, that is, and a count from then on: see {@link
+     * RepeatedFailures}.
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleOther(Exception ex) {
-        log.error("Unhandled exception", ex);
+        failures.log(log, "Unhandled exception", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiError.of("internal_error", "Kutilmagan xatolik"));
     }

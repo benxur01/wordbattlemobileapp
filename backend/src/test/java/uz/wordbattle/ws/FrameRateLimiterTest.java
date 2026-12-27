@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.config.BuiltInDefaults;
 
 /**
  * The token bucket, and how much of the log a client hammering the socket is
@@ -56,12 +57,12 @@ class FrameRateLimiterTest {
                 new AppProperties.Google(""),
                 new AppProperties.Duel(15, 3, 9, 12, Set.of('x', 'z')),
                 new AppProperties.Matchmaking(75, 40, 500, 3, 35, 75),
-                new AppProperties.Rating(Duration.ofHours(24), 3),
+                new AppProperties.Rating(Duration.ofHours(24), 3, 3),
                 new AppProperties.Cors(List.of()),
                 new AppProperties.Limits(framesPerSecond, burst, 64),
                 new AppProperties.Presence(Duration.ofSeconds(65), Duration.ofSeconds(10)),
                 new AppProperties.Auth(10, 20),
-                new AppProperties.Admin(""),
+                new AppProperties.Admin("", false),
                 new AppProperties.Tournament(
                         Duration.ofHours(24),
                         new AppProperties.Tournament.Global(
@@ -70,6 +71,7 @@ class FrameRateLimiterTest {
                 new AppProperties.AppLinks(List.of(), ""),
                 new AppProperties.Legal("support@example.uz", "Word Battle"),
                 new AppProperties.Recovery(""),
+                BuiltInDefaults.protection(),
                 ZoneId.of("Asia/Tashkent"),
                 false);
         return new FrameRateLimiter(props);
@@ -92,16 +94,16 @@ class FrameRateLimiterTest {
         }
     }
 
-    /** The allowance belongs to the connection, so a new one starts full. */
+    /** The allowance is the player's and not the connection's, or dialling again would buy another. */
     @Test
-    void aClosedSocketTakesItsAllowanceWithIt() {
+    void aNewConnectionStartsWithWhatTheLastOneLeft() {
         FrameRateLimiter limiter = limiter(1, 1);
         limiter.allow(PLAYER);
         assertThat(limiter.allow(PLAYER)).isFalse();
 
-        limiter.forget(PLAYER);
+        limiter.disconnected(PLAYER);
 
-        assertThat(limiter.allow(PLAYER)).isTrue();
+        assertThat(limiter.allow(PLAYER)).isFalse();
     }
 
     /**
@@ -146,7 +148,7 @@ class FrameRateLimiterTest {
             limiter.allow(PLAYER);
         }
 
-        limiter.forget(PLAYER);
+        limiter.disconnected(PLAYER);
 
         assertThat(warnings()).hasSize(2);
         assertThat(warnings().get(1)).contains("disconnect").contains("99 frames");

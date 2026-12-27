@@ -36,6 +36,7 @@ class AuthRecoveryServiceTest {
     @Mock private ObjectProvider<JavaMailSender> mailSenders;
     @Mock private JavaMailSender mailSender;
     @Mock private PlatformTransactionManager transactionManager;
+    @Mock private MailAllowance allowance;
 
     private AuthRecoveryService service;
 
@@ -43,6 +44,8 @@ class AuthRecoveryServiceTest {
     void setUp() {
         lenient().when(mailSenders.getIfAvailable()).thenReturn(mailSender);
         lenient().when(mailSenders.getObject()).thenReturn(mailSender);
+        lenient().when(allowance.hasRoom(any())).thenReturn(true);
+        lenient().when(allowance.tryTake(any())).thenReturn(true);
         service = new AuthRecoveryService(
                 codes,
                 users,
@@ -51,7 +54,10 @@ class AuthRecoveryServiceTest {
                 "test-signing-secret-with-more-than-32-characters",
                 "noreply@example.test",
                 "smtp.example.test",
-                transactionManager);
+                transactionManager,
+                allowance,
+                "support@example.test",
+                Runnable::run);
     }
 
     @Test
@@ -165,7 +171,7 @@ class AuthRecoveryServiceTest {
     void anonymousResetRequestStillSendsNothingWhenMailIsNotConfigured() {
         AuthRecoveryService mailUnavailable = new AuthRecoveryService(
                 codes, users, userService, mailSenders, "test-signing-secret-with-more-than-32-characters", "", "",
-                transactionManager);
+                transactionManager, allowance, "support@example.test", Runnable::run);
 
         assertThat(mailUnavailable.requestPasswordReset("player@example.test")).isFalse();
 

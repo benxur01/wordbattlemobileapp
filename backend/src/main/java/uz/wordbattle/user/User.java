@@ -11,6 +11,9 @@ public class User {
 
     private static final int MAX_DISPLAY_NAME = 64;
 
+    /** What an account is called until it has a nickname, when the name it came with cannot be shown. */
+    public static final String NEUTRAL_NAME = "player";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -239,7 +242,10 @@ public class User {
     /** The single letter the client draws in the avatar tile. */
     public String initial() {
         String source = nickname != null && !nickname.isBlank() ? nickname : displayName;
-        return source == null || source.isBlank() ? "?" : source.substring(0, 1).toUpperCase();
+        if (source == null || source.isBlank()) return "?";
+        // A whole character, which can be two of Java's: half an emoji cannot
+        // be written into an answer at all.
+        return source.substring(0, source.offsetByCodePoints(0, 1)).toUpperCase();
     }
 
     public double winRate() {

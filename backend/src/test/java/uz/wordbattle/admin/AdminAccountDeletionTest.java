@@ -309,7 +309,7 @@ class AdminAccountDeletionTest {
         return tokenFrom(
                 "/api/auth/register",
                 "{\"nickname\":\"" + nickname + "\",\"email\":\"" + email
-                        + "\",\"password\":\"jasur07\",\"acceptedTerms\":true}");
+                        + "\",\"password\":\"jasur07x\",\"acceptedTerms\":true}");
     }
 
     private String tokenFrom(String path, String request) throws Exception {

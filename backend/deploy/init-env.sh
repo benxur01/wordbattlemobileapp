@@ -117,6 +117,12 @@ ASSETLINKS_SHA256=''
 # Ilovaning Google Play'dagi sahifasi.
 APP_STORE_URL=''
 
+# Himoya cheklovlari kerak bo'lsagina: backend/README.md, «Himoya cheklovlari».
+# Masalan, bitta maktab yoki mobil operatordan ko'p o'yinchi kelsa:
+#REQUESTS_PER_ADDRESS_BURST='1000'
+# O'yinning brauzer versiyasi bo'lmasa, token manzilda qabul qilinmasin:
+#WS_TOKEN_IN_QUERY='false'
+
 # Nusxalarni serverdan tashqariga chiqarish uchun age ochiq kaliti (age1...).
 BACKUP_AGE_RECIPIENT=''
 # Zaxira olinmasa, shu manzilga {"text": "..."} yuboriladi.

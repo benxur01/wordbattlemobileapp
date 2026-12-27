@@ -94,7 +94,7 @@ class OffensiveNamesTest {
             mvc.perform(post("/api/auth/register")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"nickname\":\"" + nickname + "\",\"email\":\"yangi@example.test\","
-                                    + "\"password\":\"jasur07\",\"acceptedTerms\":true}"))
+                                    + "\"password\":\"jasur07x\",\"acceptedTerms\":true}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("nickname_invalid"));
 

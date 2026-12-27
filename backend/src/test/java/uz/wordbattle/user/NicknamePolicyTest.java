@@ -35,6 +35,18 @@ class NicknamePolicyTest {
         assertThat(NicknamePolicy.suggestions("jalab", taken -> false)).isEmpty();
     }
 
+    /** Next to nobody sees the difference, and it is why somebody would want one. */
+    @Test
+    void aReservedNameIsReservedHoweverItIsPadded() {
+        for (String name : List.of("admin_", "_admin_", "support1", "a.d.m.i.n", "word.battle", "word_battle_1",
+                "Moderator7", "bot_2026", "r_o_o_t", "system.01")) {
+            assertThat(NicknamePolicy.validate(name)).as(name).isEqualTo(Result.RESERVED);
+        }
+        for (String name : List.of("robot_1", "adminbek", "botir_07", "supporter", "rooter", "_1_")) {
+            assertThat(NicknamePolicy.validate(name)).as(name).isEqualTo(Result.OK);
+        }
+    }
+
     /** A free name can turn into one by what is hung on it, so what is offered is asked about as well. */
     @Test
     void suggestsNothingItWouldRefuse() {

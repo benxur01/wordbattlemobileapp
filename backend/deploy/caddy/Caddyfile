@@ -6,7 +6,8 @@
 	}
 
 	# A request that fails is logged with who sent it and what it carried. The
-	# privacy policy says neither is kept, and the token is in the headers.
+	# privacy policy says neither is kept, and the token is in the headers — or,
+	# from a browser opening the game's socket, in the address.
 	log default {
 		# The healthcheck asks it something twice a minute, for ever.
 		exclude admin.api
@@ -17,6 +18,9 @@
 				request>remote_port delete
 				request>client_ip delete
 				request>headers delete
+				request>uri query {
+					delete token
+				}
 			}
 		}
 	}
@@ -57,12 +61,19 @@
 		encode zstd gzip
 		header Cache-Control "no-cache"
 		header Referrer-Policy "strict-origin-when-cross-origin"
+		# The panel itself, and besides that only what it cannot do without: the
+		# Google sign-in button, and the engine and spare fonts a Flutter build
+		# loads from Google unless it was made with --no-web-resources-cdn. The
+		# styles are written by the engine as it goes, hence 'unsafe-inline'.
+		header Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client https://www.gstatic.com/flutter-canvaskit/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; connect-src 'self' https://accounts.google.com/gsi/ https://www.gstatic.com/flutter-canvaskit/ https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; worker-src 'self' blob:; manifest-src 'self'; frame-src https://accounts.google.com/gsi/; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
 		file_server
 	}
 
 	handle {
+		# The server takes half of this and says so in words the app can show;
+		# whatever is longer does not get as far as the server.
 		request_body {
-			max_size 1MB
+			max_size 64KB
 		}
 		# Host goes through as it came, and X-Forwarded-For is written anew: what
 		# a client says about its own address is dropped, because no proxy in

@@ -55,7 +55,8 @@ class EncodedAuthPathTest {
     @BeforeEach
     @AfterEach
     void forgetEveryAddress() {
-        ((Map<?, ?>) ReflectionTestUtils.getField(limiter, "buckets")).clear();
+        Object guesses = ReflectionTestUtils.getField(limiter, "guesses");
+        ((Map<?, ?>) ReflectionTestUtils.getField(guesses, "buckets")).clear();
     }
 
     @ParameterizedTest

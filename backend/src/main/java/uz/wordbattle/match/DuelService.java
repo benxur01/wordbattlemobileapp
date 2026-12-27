@@ -34,6 +34,7 @@ import uz.wordbattle.match.DuelMessages.ChainEntry;
 import uz.wordbattle.match.MatchEntity.EndReason;
 import uz.wordbattle.moderation.BlockService;
 import uz.wordbattle.moderation.OffensiveLanguage;
+import uz.wordbattle.protection.CleanText;
 import uz.wordbattle.tournament.TournamentService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
@@ -250,7 +251,16 @@ public class DuelService {
 
     /** Starts a human-vs-human duel and tells both sides. Null if either is busy. */
     public DuelSession start(long playerOne, long playerTwo) {
-        return start(playerOne, playerTwo, false, null, null, null);
+        return start(playerOne, playerTwo, false, null, null, null, false);
+    }
+
+    /**
+     * The same between two friends, one of whom asked the other. It counts for
+     * rating only so many times a day for either of them, whoever they play —
+     * see {@link RatedDuels}.
+     */
+    public DuelSession startInvited(long playerOne, long playerTwo) {
+        return start(playerOne, playerTwo, false, null, null, null, true);
     }
 
     /**
@@ -258,7 +268,7 @@ public class DuelService {
      * themselves — see {@code wordbattle.matchmaking.bot-rating-offset}.
      */
     public DuelSession startAgainstBot(long player) {
-        return start(player, DuelSession.BOT_ID, true, null, null, null);
+        return start(player, DuelSession.BOT_ID, true, null, null, null, false);
     }
 
     /**
@@ -272,8 +282,10 @@ public class DuelService {
      * picker starts on and what every other route into a duel plays with.
      */
     public DuelSession startAgainstChosenBot(long player, double botRating, WordTheme theme) {
-        double clamped = Math.max(MIN_BOT_RATING, Math.min(MAX_BOT_RATING, botRating));
-        return start(player, DuelSession.BOT_ID, true, clamped, theme, null);
+        // Not a number is what a frame can say too, and no clamp takes hold of it.
+        double clamped =
+                Double.isNaN(botRating) ? MIN_BOT_RATING : Math.clamp(botRating, MIN_BOT_RATING, MAX_BOT_RATING);
+        return start(player, DuelSession.BOT_ID, true, clamped, theme, null, false);
     }
 
     /**
@@ -283,7 +295,7 @@ public class DuelService {
      * player already playing, or banned.
      */
     public DuelSession startTournamentMatch(long playerOne, long playerTwo, long tournamentMatchId) {
-        return start(playerOne, playerTwo, false, null, null, tournamentMatchId);
+        return start(playerOne, playerTwo, false, null, null, tournamentMatchId, false);
     }
 
     /**
@@ -319,7 +331,8 @@ public class DuelService {
             boolean bot,
             Double chosenBotRating,
             WordTheme theme,
-            Long tournamentMatchId) {
+            Long tournamentMatchId,
+            boolean invited) {
         // The database calls on this path — this and the tally below — are made
         // before the lock: that one is shared by every duel start on the server,
         // and a slow query underneath it would stall all of them. Registering the
@@ -362,7 +375,8 @@ public class DuelService {
 
         Players players = new Players(UserDto.of(userOne), bot ? botProfile(botRating) : UserDto.of(userTwo));
         RatedDuels.Tally today =
-                bot ? null : ratedDuels.tally(List.of(playerOne), List.of(playerTwo), session.startedAt());
+                bot ? null : ratedDuels.tally(List.of(playerOne), List.of(playerTwo), session.startedAt(), invited);
+        if (invited) session.markInvited();
 
         boolean registered = live.register(bot ? List.of(playerOne) : List.of(playerOne, playerTwo), () -> {
             // First of all, because from the next line on it can be asked about.
@@ -710,7 +724,7 @@ public class DuelService {
             return;
         }
 
-        String trimmed = rawText == null ? "" : rawText.trim();
+        String trimmed = rawText == null ? "" : CleanText.of(rawText);
         if (trimmed.isEmpty()) {
             sockets.sendError(playerId, "empty_message", "Bo'sh xabar yuborib bo'lmaydi");
             return;
@@ -737,7 +751,7 @@ public class DuelService {
             sockets.sendError(playerId, "no_duel", "Faol jang topilmadi");
             return;
         }
-        if (!ALLOWED_REACTIONS.contains(emoji)) {
+        if (emoji == null || !ALLOWED_REACTIONS.contains(emoji)) {
             sockets.sendError(playerId, "invalid_reaction", "Noma'lum reaksiya");
             return;
         }

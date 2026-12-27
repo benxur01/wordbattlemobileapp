@@ -86,7 +86,7 @@ public class RareLetterDrillService {
 
     /** Returns the drill payload for a specific rare letter (`x` or `q`). */
     public RareLetterDrillDto getDrill(String rawLetter, int offset) {
-        if (rawLetter == null || rawLetter.isBlank()) {
+        if (rawLetter == null || rawLetter.trim().isEmpty()) {
             throw ApiException.badRequest("drill_letter_required", "Harf ko'rsatilmagan");
         }
         char normalized = Character.toLowerCase(rawLetter.trim().charAt(0));

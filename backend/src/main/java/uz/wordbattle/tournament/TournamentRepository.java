@@ -1,6 +1,7 @@
 package uz.wordbattle.tournament;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -84,7 +85,26 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, Lo
             """)
     List<Long> findOpenOrganizedBy(@Param("organizerId") Long organizerId);
 
-    /** The same, for every organizer whose account has been deleted or banned. */
+    /** How many brackets among friends this player has that are neither over nor called off. */
+    @Query("""
+            select count(t) from TournamentEntity t
+            where t.kind = uz.wordbattle.tournament.TournamentEntity.Kind.FRIEND
+              and t.createdByAdminId = :organizerId
+              and t.status in (uz.wordbattle.tournament.TournamentEntity.Status.OPEN,
+                               uz.wordbattle.tournament.TournamentEntity.Status.IN_PROGRESS)
+            """)
+    long countUnfinishedOrganizedBy(@Param("organizerId") Long organizerId);
+
+    /** How many they have opened since then, whatever became of them. */
+    @Query("""
+            select count(t) from TournamentEntity t
+            where t.kind = uz.wordbattle.tournament.TournamentEntity.Kind.FRIEND
+              and t.createdByAdminId = :organizerId
+              and t.createdAt > :since
+            """)
+    long countOrganizedSince(@Param("organizerId") Long organizerId, @Param("since") Instant since);
+
+    /** The same as {@link #findOpenOrganizedBy}, for every organizer whose account has been deleted or banned. */
     @Query("""
             select t.id from TournamentEntity t, User u
             where t.status = uz.wordbattle.tournament.TournamentEntity.Status.OPEN

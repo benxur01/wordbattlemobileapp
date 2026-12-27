@@ -19,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import uz.wordbattle.auth.AuthPrincipal;
 import uz.wordbattle.auth.CurrentUser;
+import uz.wordbattle.common.Pages;
 import uz.wordbattle.match.MatchEntity;
 import uz.wordbattle.match.MatchRepository;
 import uz.wordbattle.moderation.ReportService;
@@ -377,6 +378,6 @@ public class AdminController {
 
     /** Clamped like every other page size in this API: a zero would be a 500. */
     private static PageRequest pageOf(int page, int size, Sort sort) {
-        return PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, MAX_PAGE_SIZE)), sort);
+        return Pages.of(page, size, MAX_PAGE_SIZE, sort);
     }
 }

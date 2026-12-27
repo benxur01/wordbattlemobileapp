@@ -56,7 +56,9 @@ bo'lsa Testcontainers, bo'lmasa ichki (embedded) server. Pastdagi
 | `CORS_ALLOWED_ORIGINS` | Brauzer origin'lari (vergul bilan). Bo'sh bo'lsa CORS umuman yo'q — telefon ilovasiga kerak emas | bo'sh |
 | `TIME_ZONE` | Streak, kunlik so'z va bir juftlikning kunlik reytingli janglari qaysi kun bo'yicha almashadi | `Asia/Tashkent` |
 | `WS_FRAMES_PER_SECOND` / `WS_FRAME_BURST` | Soketdagi freym cheklovi (bitta o'yinchiga) | `20` / `40` |
-| `AUTH_ATTEMPTS_PER_MINUTE` / `AUTH_ATTEMPT_BURST` | login, ro'yxatdan o'tish va parol tiklash endpointlariga urinishlar cheklovi (bitta manzilga): daqiqasiga / birdaniga | `10` / `20` |
+| `AUTH_ATTEMPTS_PER_MINUTE` / `AUTH_ATTEMPT_BURST` | login, ro'yxatdan o'tish va parol tiklash endpointlariga urinishlar cheklovi (bitta manzilga): daqiqasiga / birdaniga. Qolgan cheklovlar — [pastda](#himoya-cheklovlari) | `10` / `20` |
+| `ADMIN_LOCAL_ONLY` | `true` bo'lsa `/api/admin/**` faqat server turgan mashinaning o'zidan ochiladi — [Admin panel](#admin-panel)ga qarang | `false` |
+| `LOG_FILE`, `LOG_CONSOLE` | Jurnal fayli (10 MB dan bo'linadi, jami 100 MB dan oshmaydi) va ekranga chiqadigan jurnal darajasi. Docker jurnalni o'zi aylantiradi — unda kerak emas. Chiqishi faylga yo'naltirilgan serverda (`java -jar … > server.log`) fayl cheksiz o'sadi: o'rniga `LOG_FILE=/yo'l/server.log LOG_CONSOLE=OFF` bering | bo'sh / `TRACE` |
 | `FORWARD_HEADERS_STRATEGY` | Mijoz manzili qayerdan olinadi — yuqoridagi cheklov shu manzil bo'yicha. `native` ni **faqat** server oldida reverse proxy turganda qiling — pastga qarang | `none` |
 | `JWT_TTL` | Token amal qilish muddati (ISO-8601) | `P30D` |
 | `GOOGLE_WEB_CLIENT_ID` | Google **Web** OAuth client ID — ilovadagi `ApiConfig.googleServerClientId` bilan bir xil bo'lishi shart. Ataylab bo'sh qiymat berilsa Google login o'chadi | loyihaning o'z Web client ID si (`application.yml` dagi `238943789457-…`) |
@@ -113,11 +115,59 @@ O'yin qoidalari `application.yml` dagi `wordbattle.duel` va
   kerak;
 - `wordbattle.rating.rated-duels-per-pair-per-day` (`3`) — bir juftlikning bir
   kunda nechta jangi reytingga ta'sir qilishi;
+- `wordbattle.rating.rated-friend-duels-per-day` (`3`) — bitta o'yinchining
+  chaqiruv orqali o'ynagan janglaridan bir kunda nechtasi reytingga ta'sir
+  qilishi, kim bilan bo'lishidan qat'i nazar;
 - `wordbattle.presence.silence-limit` (`PT65S`) — ulanishi ochiq, lekin shuncha
   vaqt jim turgan o'yinchi onlayn hisoblanmaydi (ilova har 25 soniyada `ping`
   yuboradi, shuning uchun 50 soniyadan kam qilmang). Ulanish yopilmaydi;
 - `wordbattle.presence.away-grace` (`PT10S`) — ilova ekrandan shuncha vaqtgacha
   ketgan bo'lsa ham turnir jangi boshlanaveradi.
+
+### Himoya cheklovlari
+
+Hammasi `application.yml` dagi `wordbattle.protection` da. Oddiy o'yinda hech
+biriga duch kelinmaydi. `0` — cheklov o'chirilgan. Xotirada, cheklangan sondagi
+akkaunt va manzil uchun saqlanadi: joy tugasa, eng kam «qarzdor»i birinchi
+unutiladi, shuning uchun yangi manzil yoki taxallus o'ylab topib o'z cheklovini
+unuttirib bo'lmaydi. Server qayta ishga tushsa, sanoq boshidan boshlanadi
+(turnirlar soni bundan mustasno — u bazadan sanaladi). IPv6 manzilning faqat
+birinchi 64 biti hisobga olinadi. Hisob **manzil** bo'yicha yuritiladigan joyda
+`FORWARD_HEADERS_STRATEGY` to'g'ri bo'lishi shart, aks holda hamma o'yinchi
+bitta manzilda bo'lib qoladi.
+
+| Nima | Sozlama | Env | Standart | Oshsa |
+|---|---|---|---|---|
+| So'rov hajmi | `requests.max-body` | `MAX_REQUEST_BODY` | `32KB` | `413 payload_too_large`, tanasi o'qilmaydi |
+| Tananing kelish vaqti | `requests.body-timeout` | — | `PT15S` | `408 request_timeout` |
+| REST, bitta akkaunt | `requests.per-account-*` | `REQUESTS_PER_ACCOUNT_PER_SECOND` / `…_BURST` | soniyasiga `20`, birdaniga `100` | `429 too_many_requests` |
+| REST, bitta manzil | `requests.per-address-*` | `REQUESTS_PER_ADDRESS_PER_SECOND` / `…_BURST` | soniyasiga `100`, birdaniga `500` | `429 too_many_requests` |
+| Soket ochish, akkaunt | `handshakes.per-account-*` | `WS_CONNECTS_PER_ACCOUNT_PER_MINUTE` / `…_BURST` | daqiqasiga `20`, birdaniga `20` | handshake'ga `429` |
+| Soket ochish, manzil | `handshakes.per-address-*` | `WS_CONNECTS_PER_ADDRESS_PER_MINUTE` / `…_BURST` | daqiqasiga `600`, birdaniga `400` | handshake'ga `429` |
+| Soket kadrlari | `wordbattle.limits.*` | `WS_FRAMES_PER_SECOND` / `WS_FRAME_BURST` | `20` / `40` | `too_many_frames`; qayta ulanish yangi hisob ochmaydi |
+| Noto'g'ri parol, bitta akkaunt | `sign-in.failures-per-account`, `failure-window` | `LOGIN_FAILURES_PER_ACCOUNT`, `LOGIN_FAILURE_WINDOW` | `10`, so'ng har 15 daqiqada `10` | `429 too_many_attempts` |
+| Noto'g'ri tiklash kodi, bitta email | (o'sha ikkalasi) | | | `429 too_many_attempts` |
+| Ro'yxatdan o'tish, bitta manzil | `sign-in.registrations-per-address-per-hour` | `REGISTRATIONS_PER_ADDRESS_PER_HOUR` | soatiga `200` | `429 too_many_registrations` |
+| Google bilan kirish, bitta manzil | `sign-in.google-*` | `GOOGLE_SIGN_INS_PER_MINUTE`, `GOOGLE_SIGN_IN_BURST` | daqiqasiga `120`, birdaniga `300` | `429 too_many_attempts` |
+| Kodli xat, bitta pochta qutisi | `mail.codes-per-address-*` | `MAIL_CODES_PER_ADDRESS_PER_HOUR` / `…_PER_DAY` | soatiga `3`, kuniga `5` | `429 recovery_code_limit`; parol tiklashda javob o'zgarmaydi, xat ketmaydi |
+| Kodli xatlar, jami | `mail.codes-per-day` | `MAIL_CODES_PER_DAY` | kuniga `500` | xat ketmaydi, jurnalda ogohlantirish |
+| Tugamagan turnirlar, bitta tashkilotchi | `play.unfinished-tournaments` | — | `3` | `409 too_many_tournaments` |
+| Yangi turnirlar | `play.tournaments-per-day` | — | sutkada `10` | `429 tournament_limit` |
+| Bitta o'yinchini bitta turnirga taklif | `play.tournament-invites-per-player-per-day` | — | sutkada `3` | `429 tournament_invite_limit` |
+| Do'stlik so'rovlari | `play.friend-requests-per-day` | — | sutkada `50` | `429 friend_request_limit` |
+| Rad etilgandan keyin qayta chaqirish | `play.pause-after-refusal` | — | `PT15S` | `invite_refused`; javobsiz chaqiruv turganda — `invite_pending` |
+| Qidiruv, bot jangi, chaqiruv | `play.games-per-minute`, `game-burst` | — | daqiqasiga `20`, birdaniga `40` | `too_many_games` |
+
+Admin yaratgan turnirlar va admin takliflari sanalmaydi. Parol cheklovining
+narxi bor: kimdir ataylab xato parol yuborib turib, o'yinchining **yangi** kirishini
+to'sib tura oladi. Kirib turgan telefonlarga bu ta'sir qilmaydi, parolni email
+orqali tiklash esa hisobni darhol ochadi.
+
+Tomcat'ning o'z chegaralari (sarlavha hajmi, sekin mijozni kutish, ulanishlar soni)
+`application.yml` dagi `server.tomcat` da. Matndagi U+0000 va yarim belgi
+(juftsiz surrogat) JSON'da, manzilda va soket kadrlarida bitta joyda `400 bad_text` /
+`bad_request` / `bad_frame` bilan rad etiladi: PostgreSQL uni qabul qilmaydi. Kutilmagan xato jurnalga
+birinchi marta to'liq, keyin esa faqat soni bilan yoziladi (`RepeatedFailures`).
 
 ---
 
@@ -140,6 +190,14 @@ O'yin qoidalari `application.yml` dagi `wordbattle.duel` va
    WebSocket ham xuddi shu header bilan ulanadi — token URL'ga tushsa, u proxy
    va balanser loglarida qolib ketadi. Brauzer WS handshake'ida header qo'ya
    olmagani uchun `?token=<jwt>` shakli ham qabul qilinadi (faqat web build).
+   O'yinning web build'i bo'lmasa `WS_TOKEN_IN_QUERY=false` qiling.
+4. Yangi parol: kamida 8 ta belgi, harf va raqam, taxallusning o'zi emas va
+   `auth/common-passwords.txt` dagi eng ko'p uchraydigan parollardan emas
+   (`password_too_short`, `password_too_simple`, `password_is_nickname`,
+   `password_too_common`). Eski parollar bilan avvalgidek kiriladi.
+5. Tiklash emailini o'rnatish yoki almashtirish uchun token yetarli emas — joriy
+   parol ham kerak: aks holda o'g'irlangan token akkauntni butunlay olib qo'yardi.
+   Email almashsa, eski tasdiqlangan manzilga xabar boradi.
 
 Token yaroqsiz bo'lsa API `401` qaytaradi — ilova shu holatda foydalanuvchini
 onboarding'ga qaytarishi kerak.
@@ -157,6 +215,8 @@ yuradi, va har bir so'rovda shu raqam qatordagisi bilan solishtiriladi:
   uzilish uchun beriladigan kutish vaqti bunga tegishli emas;
 - parol tiklanganda (`/api/auth/password-reset/complete`) ham aynan shunday:
   tokenlar o'ladi, soket yopiladi;
+- parol almashtirilganda (`PUT /api/users/me/password`) ham shunday, faqat
+  so'rovni yuborgan qurilma javobda yangi token oladi;
 - akkaunt o'chirilganda hisoblagich umuman o'qilmaydi (`deleted_at is not
   null`), demak o'chirilgan akkauntning tokeni ham o'lik;
 - akkaunt bloklanganda ham xuddi shunday (`banned_at is not null`) — ban
@@ -185,7 +245,7 @@ Barchasi `/api` ostida. `*` — token talab qilinmaydi.
 | POST\* | `/auth/google` | `{idToken, acceptedTerms}` → `{token, user, needsNickname}`. `acceptedTerms` faqat akkaunt yangi bo'lsa kerak: usiz `400 terms_required`, o'sha `idToken` ni rozilik bilan qayta yuborsa bo'ladi |
 | POST\* | `/auth/register` | `{nickname, email, password, acceptedTerms}` — akkaunt yaratadi, email kodi yuborilsa `recoveryEmailSent: true` qaytaradi; roziliksiz `400 terms_required` |
 | POST\* | `/auth/login` | `{nickname, password}` — parol bilan token oladi |
-| POST | `/auth/recovery-email/request` | `{email}` — joriy foydalanuvchiga email tasdiqlash kodi; bearer token kerak |
+| POST | `/auth/recovery-email/request` | `{email, currentPassword}` → `{sent}` — joriy foydalanuvchiga email tasdiqlash kodi; bearer token kerak. Parolsiz `400 password_required`, noto'g'risi bilan `400 wrong_password` (akkaunt cheklovida sanaladi) |
 | POST | `/auth/recovery-email/verify` | `{code}` — pending emailni tasdiqlaydi; bearer token kerak |
 | GET | `/auth/recovery-email/status` | tasdiqlangan/kutilayotgan email holati va kodni qayta yuborishgacha qolgan soniya; bearer token kerak |
 | POST\* | `/auth/password-reset/request` | `{email}` → `{deliveryAvailable}` — faqat SMTP xizmati umumiy sozlanganini bildiradi; email akkauntga bog'langanini oshkor qilmaydi |
@@ -199,7 +259,8 @@ Barchasi `/api` ostida. `*` — token talab qilinmaydi.
 | GET | `/users/me` | joriy profil (qisqa shakl) |
 | GET | `/users/nickname/check?value=` | `{available, reason, suggestions[]}` — onboarding maydoni uchun |
 | PUT | `/users/me/nickname` | `{nickname}` → band bo'lsa `409 nickname_taken`, qoidaga to'g'ri kelmasa yoki odobsiz bo'lsa `400 nickname_invalid`, administrator almashtirgan bo'lsa 30 kun davomida `403 nickname_locked` |
-| PUT | `/users/me/city` | `{city}` |
+| PUT | `/users/me/password` | `{currentPassword, newPassword}` → `{token, user, needsNickname}`, xuddi kirishdagidek. Boshqa barcha sessiya va soketlar tugaydi. Rad javoblari: `400 no_password` (Google akkaunti), `password_required`, `wrong_password` va yangi parol qoidalari |
+| PUT | `/users/me/city` | `{city}` — ko'rinmas belgilar olib tashlanadi, odobsiz bo'lsa `400 city_offensive` |
 | GET | `/users/me/profile` | statistika, 30 kunlik reyting grafigi, 8 ta nishon |
 | GET | `/users/{id}/profile` | boshqa o'yinchi profili |
 | GET | `/users/search?q=` | taxallus bo'yicha qidiruv (blok bor o'yinchilar ko'rinmaydi) |
@@ -208,6 +269,10 @@ Barchasi `/api` ostida. `*` — token talab qilinmaydi.
 | DELETE | `/users/{id}/block` | blokni olish — `204` (tugagan do'stlik qaytmaydi) |
 | GET | `/users/me/blocks` | o'zi bloklaganlar: `[{user, blockedAt}]`, eng yangisi birinchi |
 | POST | `/users/{id}/report` | `{reason, details?, context?, matchRef?}` → `201 {id}`. `reason`: `SPAM`, `ABUSE`, `CHEATING`, `INAPPROPRIATE_NAME`, `OTHER`; `context`: `chat`, `duel`, `profile`; `details` ko'pi bilan 500, `matchRef` 64 belgi. Bir o'yinchidan sutkada 10 tadan ortig'i — `429 report_limit`; o'zi haqida — `400 self_report` |
+
+**`displayName`** (Google'dagi ism) boshqa o'yinchilarga faqat taxallus
+tanlanmaguncha yuboriladi; keyin uni egasi (`/users/me`, `hello`) va admin panel
+ko'radi. Google ism bermasa, neytral `player` yoziladi, emaildan olinmaydi.
 
 **Bloklash nima qiladi.** Blokni kim qo'ygan bo'lishidan qat'i nazar, u ikki
 tomonga ham ta'sir qiladi: jangdagi chat va reaksiyalar ular o'rtasida
@@ -318,6 +383,16 @@ Hammasi `/admin` ostida va faqat `users.is_admin = true` bo'lgan akkaunt uchun.
 Boshqa har qanday token — `403 forbidden`, tokensiz — `401`. Birinchi admin
 faqat `ADMIN_BOOTSTRAP_USER_ID` orqali paydo bo'ladi (yuqoridagi jadval).
 
+`ADMIN_LOCAL_ONLY=true` panelni server turgan mashinaning o'zida qoldiradi:
+boshqasiga, admin bo'lsa ham, `403 admin_local_only`. So'rov ichkaridan deb
+hisoblanishi uchun uchalasi birga kerak (`LocalRequests`): ulanish loopback'dan;
+so'rovda hech qanday proxy izi yo'q (`X-Forwarded-*`, `Forwarded`, `Via`, `CF-*`,
+`CDN-Loop` va boshqalar); `Host` — `localhost` yoki loopback manzili. Har bir belgi
+faqat rad etishga ishlaydi: chaqiruvchi sarlavha qo'shib faqat o'ziga yomon
+qiladi, Cloudflare o'zi qo'shganini esa olib tashlay olmaydi. Istisno: so'rovni
+emas, baytlarni o'tkazadigan tunnel (`ssh -R`) iz qoldirmaydi — uni bu portga
+ulamang. `deploy/` dagi o'rnatishda yoqmang: u yerda hamma narsa Caddy orqali keladi.
+
 | Method | Path | Izoh |
 |---|---|---|
 | GET | `/admin/users?q=&page=&size=` | taxallus, ism yoki id bo'yicha qidiruv; o'chirilgan va bloklangan akkauntlar ham ko'rinadi |
@@ -379,7 +454,7 @@ Ulanish: `ws://host/ws?token=<jwt>`. Har bir kadr —
 | `duel.power_up` | `{type}` | kuchaytirgichni sarflaydi: `add_time` (+10 s), `skip_letter`, `hint`, `pressure`. Faqat bot bilan mashqda va faqat o'z navbatida; har biri jangda bir marta. Rad javoblari: `not_a_bot_duel`, `not_your_turn`, `power_up_spent`, `unknown_power_up` |
 | `duel.chat` | `{text}` | raqibga matn yuboradi (jang davomida, saqlanmaydi; o'rtada blok bo'lsa jim tashlab yuboriladi; odobsiz so'z bo'lsa hech kimga bormaydi — `message_offensive` xatosi) |
 | `duel.reaction` | `{emoji}` | tayyor emoji ro'yxatidan biri: 🔥😂👏😮🤝😢 |
-| `invite.send` | `{userId}` | do'stni jangga chaqiradi (o'rtada blok bo'lsa — `blocked` xatosi; `team_invite.send` ham xuddi shunday) |
+| `invite.send` | `{userId}` | do'stni jangga chaqiradi (oldingisi javobsiz tursa `invite_pending`, hozirgina rad etilgan bo'lsa `invite_refused`; o'rtada blok bo'lsa — `blocked` xatosi; `team_invite.send` ham xuddi shunday) |
 | `invite.accept` / `invite.decline` | `{inviteId}` | chaqiruvga javob |
 | `tournament.accept` / `tournament.decline` | `{tournamentId}` | turnir taklifiga javob |
 | `tournament.match_start` | `{tournamentMatchId}` | tayyor turnir jangini boshlaydi — ikkala tomondan biri bossa yetarli, lekin hamma onlayn va bo'sh bo'lishi kerak: aks holda `opponent_offline` yoki `duel_unavailable` xatosi, bosgan o'yinchining kelgani esa yoziladi |
@@ -544,13 +619,15 @@ davr. Yangi o'yinchi tez, tajribalisi sekin harakatlanadi.
 **Bir juftlikka kuniga uchta reytingli jang.** Kelishib yutqazib reyting
 ko'tarishning oldini oladi (`RatedDuels`). To'rtinchisidan boshlab janglar oddiy
 o'ynaladi: statistika, streak, so'zlar va tarix yoziladi, faqat reyting
-o'zgarmaydi (`rated: false`). Kun — `TIME_ZONE` bo'yicha, jang **boshlangan**
+o'zgarmaydi (`rated: false`). Bundan tashqari, chaqiruv orqali o'ynalgan
+janglardan har bir o'yinchiga kuniga jami uchtasi reytingli — aks holda har bir
+qo'shimcha akkaunt yana bir juftlik bo'lardi (`matches.invited`). Kun — `TIME_ZONE` bo'yicha, jang **boshlangan**
 paytdagi kun. Qanday topishgani farqsiz: navbat, chaqiruv, turnir. 2v2 da xuddi
 shu ikki jamoa sanaladi. Qaror jang boshida olinadi va `match.found` /
 `team_duel.match_found` da aytiladi, shuning uchun bir vaqtda tugagan janglar ham
 chegaradan oshira olmaydi.
 
-**Odobsiz so'zlar filtri.** Taxallus, turnir nomi va jang chati
+**Odobsiz so'zlar filtri.** Taxallus, shahar, turnir nomi va jang chati
 `moderation/offensive.txt` bo'yicha tekshiriladi (`OffensiveLanguage`): o'zbek
 (lotin va kirill), rus (translit ham) va ingliz tillarida, oddiy hiylalar bilan
 birga — harf o'rniga raqam, cho'zilgan harflar, orasiga qo'yilgan belgilar. Bu
@@ -587,6 +664,9 @@ Flyway migratsiyalari `src/main/resources/db/migration`:
   `walkover`; `matches` va `team_matches` ga `rated` va `duel_id`; `users` ga
   `terms_accepted_at` va `nickname_locked_until`. O'sha paytda kutib turgan
   turnir janglari migratsiyadan boshlab 24 soat oladi.
+
+- V21 `friendships.friend_id`, `tournament_participants.partner_user_id` va
+  `tournaments.created_by_admin_id` ga indeks, `matches` ga `invited` qo'shadi.
 
 Taxalluslar registrga bog'liq bo'lmagan holda unikal: `lower(nickname)`
 ustidagi unikal indeks. Ikki o'yinchi bir vaqtda bir nomni so'rasa, biri
@@ -656,10 +736,10 @@ Prodda teskarisi — sxemani Flyway quradi, Hibernate faqat `validate` qiladi.
 Ya'ni H2 suite'i migratsiyalar haqida hech narsa isbotlamaydi, ular esa
 birinchi marta prodda ishga tushadi va yiqilsa server umuman ko'tarilmaydi.
 
-Shu bo'shliqni ikkita test yopadi. Ikkalasi bitta haqiqiy PostgreSQL 16 ni
+Shu bo'shliqni uchta test yopadi. Ular bitta haqiqiy PostgreSQL 16 ni
 bo'lishadi (`MigrationDatabase`):
 
-- `MigrationChainTest` — bo'sh sxemada V1→V20 zanjiri to'liq bajarilishi
+- `MigrationChainTest` — bo'sh sxemada V1→V21 zanjiri to'liq bajarilishi
   (`baseline-on-migrate: true` V1 ni tashlab ketmasligi ham shu yerda),
   qisman indekslar predikati bilan saqlanishi, qayta `migrate` bo'sh amal
   bo'lishi. Ikkinchi test — **mavjud bazani yangilash**: V2 da ma'lumot
@@ -669,8 +749,12 @@ bo'lishadi (`MigrationDatabase`):
   Flyway migratsiya qiladi, Hibernate `validate` qiladi. Entity kutgan, lekin
   migratsiya qo'shmagan ustun faqat shu yerda va prodda chiqadi.
 
+- `ShippedServerTest` — server proddagi `application.yml` ning o'zi bilan ko'tariladi
+  (qolgan testlar uni o'qimaydi): Tomcat sozlamalari, tanlangan kutubxona
+  versiyalari va PostgreSQL'da sanaladigan cheklovlar.
+
 ```bash
-./mvnw test -Dtest='MigrationChainTest,SchemaMatchesEntitiesTest'
+./mvnw test -Dtest='MigrationChainTest,SchemaMatchesEntitiesTest,ShippedServerTest'
 ```
 
 **Bazani qayerdan oladi.** Docker demoni bo'lsa — Testcontainers, aynan

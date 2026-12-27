@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.config.BuiltInDefaults;
 
 /**
  * The secret is the whole of the server's security: anyone who knows it can
@@ -31,12 +32,12 @@ class JwtServiceTest {
                 new AppProperties.Google(""),
                 new AppProperties.Duel(15, 3, 9, 12, Set.of('x', 'z')),
                 new AppProperties.Matchmaking(75, 25, 400, 3, 12, 75),
-                new AppProperties.Rating(Duration.ofHours(24), 3),
+                new AppProperties.Rating(Duration.ofHours(24), 3, 3),
                 new AppProperties.Cors(List.of()),
                 new AppProperties.Limits(20, 40, 64),
                 new AppProperties.Presence(Duration.ofSeconds(65), Duration.ofSeconds(10)),
                 new AppProperties.Auth(10, 20),
-                new AppProperties.Admin(""),
+                new AppProperties.Admin("", false),
                 new AppProperties.Tournament(
                         Duration.ofHours(24),
                         new AppProperties.Tournament.Global(
@@ -45,6 +46,7 @@ class JwtServiceTest {
                 new AppProperties.AppLinks(List.of(), ""),
                 new AppProperties.Legal("support@example.uz", "Word Battle"),
                 new AppProperties.Recovery(""),
+                BuiltInDefaults.protection(),
                 ZoneId.of("Asia/Tashkent"),
                 false);
         return new JwtService(props, generations);

@@ -402,7 +402,7 @@ class RatedDuelLimitTest {
     @Test
     void howManyIsASetting() {
         AppProperties once = spy(props);
-        given(once.rating()).willReturn(new AppProperties.Rating(Duration.ofHours(24), 1));
+        given(once.rating()).willReturn(new AppProperties.Rating(Duration.ofHours(24), 1, 3));
         RatedDuels ratedDuels = new RatedDuels(matches, teamMatches, once);
         long one = player("Sozlama bir");
         long two = player("Sozlama ikki");

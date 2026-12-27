@@ -1,16 +1,21 @@
 package uz.wordbattle.auth;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.time.Duration;
 import java.util.function.BooleanSupplier;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.protection.ClientAddress;
+import uz.wordbattle.protection.KeyedWindows;
 import uz.wordbattle.user.AccountDeletionService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
@@ -24,15 +29,22 @@ public class AuthController {
     private final JwtService jwt;
     private final UserService users;
     private final AuthRecoveryService recovery;
+    private final PasswordAttempts attempts;
+    private final PasswordConfirmation confirmation;
     private final AccountDeletionService.SessionEnder sessionEnder;
     private final AppProperties props;
     private final TransactionTemplate transactions;
+
+    /** Accounts opened with a password, by the address they were opened from. */
+    private final KeyedWindows<String> registrations;
 
     public AuthController(
             GoogleAuthService google,
             JwtService jwt,
             UserService users,
             AuthRecoveryService recovery,
+            PasswordAttempts attempts,
+            PasswordConfirmation confirmation,
             AccountDeletionService.SessionEnder sessionEnder,
             AppProperties props,
             PlatformTransactionManager transactionManager) {
@@ -40,9 +52,13 @@ public class AuthController {
         this.jwt = jwt;
         this.users = users;
         this.recovery = recovery;
+        this.attempts = attempts;
+        this.confirmation = confirmation;
         this.sessionEnder = sessionEnder;
         this.props = props;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.registrations = new KeyedWindows<>(
+                props.protection().signIn().registrationsPerAddressPerHour(), Duration.ofHours(1), 100_000);
     }
 
     /**
@@ -60,7 +76,8 @@ public class AuthController {
             @NotBlank @Size(max = 72, message = "Parol 72 belgidan oshmasin") String password,
             boolean acceptedTerms) {}
 
-    public record RecoveryEmailRequest(@NotBlank @Email @Size(max = 320) String email) {}
+    /** {@code currentPassword} is the one the account has now — see {@link PasswordConfirmation}. */
+    public record RecoveryEmailRequest(@NotBlank @Email @Size(max = 320) String email, String currentPassword) {}
 
     public record RecoveryCodeRequest(@NotBlank @Size(max = 32) String code) {}
 
@@ -76,7 +93,26 @@ public class AuthController {
             @NotBlank String nickname,
             @NotBlank @Size(max = 72, message = "Parol 72 belgidan oshmasin") String password) {}
 
-    public record LoginResponse(String token, UserDto user, boolean needsNickname) {}
+    public record LoginResponse(String token, UserDto user, boolean needsNickname) {
+
+        static LoginResponse of(User user, JwtService jwt) {
+            // A banned player is turned away here rather than handed a token that
+            // authenticates nobody. The generation a token is measured against is
+            // read only for a row that is neither deleted nor banned, so signing in
+            // would otherwise succeed and every request after it fail with a 401 —
+            // which the app answers by sending the player back to sign in again.
+            if (user.isBanned()) {
+                throw ApiException.forbidden("account_banned", "Akkaunt bloklangan");
+            }
+            // The generation comes off the row that was just read rather than being
+            // looked up again: a token stamped with anything else would be refused
+            // by the very next request, and the row in hand is the truth.
+            return new LoginResponse(
+                    jwt.issue(user.getId(), user.getTokenGeneration()),
+                    UserDto.own(user),
+                    user.getNickname() == null);
+        }
+    }
 
     public record RegisterResponse(String token, UserDto user, boolean needsNickname, boolean recoveryEmailSent) {}
 
@@ -127,14 +163,31 @@ public class AuthController {
      * address that belongs to somebody else takes the new account back with it.
      * The letter is sent after that transaction and not in it — see {@link
      * AuthRecoveryService#prepareEmailVerification}.
+     *
+     * <p>One address may open only so many in an hour, whatever becomes of them.
+     * Only those that were opened count, so that a class trying out names that
+     * are taken does not run out of tries.
      */
     @PostMapping("/register")
-    public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
-        Registration registration = transactions.execute(status -> {
-            User user = users.registerWithPassword(
-                    request.nickname(), request.password(), request.acceptedTerms());
-            return new Registration(response(user), recovery.prepareEmailVerification(user.getId(), request.email()));
-        });
+    public RegisterResponse register(@Valid @RequestBody RegisterRequest request, HttpServletRequest from) {
+        String address = ClientAddress.of(from);
+        if (!registrations.tryTake(address)) {
+            throw ApiException.tooMany(
+                    "too_many_registrations",
+                    "Bu tarmoqdan juda ko'p akkaunt ochildi — bir soatdan keyin urinib ko'ring");
+        }
+        Registration registration;
+        try {
+            registration = transactions.execute(status -> {
+                User user = users.registerWithPassword(
+                        request.nickname(), request.password(), request.acceptedTerms());
+                return new Registration(
+                        response(user), recovery.prepareEmailVerification(user.getId(), request.email()));
+            });
+        } catch (RuntimeException e) {
+            registrations.giveBack(address);
+            throw e;
+        }
         LoginResponse login = registration.login();
         boolean sent = registration.letter().getAsBoolean();
         return new RegisterResponse(login.token(), login.user(), login.needsNickname(), sent);
@@ -143,14 +196,23 @@ public class AuthController {
     /** Signs back in with the nickname and password chosen at {@code /register}. */
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody PasswordLoginRequest request) {
-        User user = users.authenticateWithPassword(request.nickname(), request.password());
+        User user = attempts.onNickname(
+                request.nickname(),
+                "invalid_credentials",
+                () -> users.authenticateWithPassword(request.nickname(), request.password()));
         return response(user);
     }
 
-    /** Starts verification of an address a signed-in player wants to use for recovery. */
+    /**
+     * Starts verification of an address a signed-in player wants to use for
+     * recovery. That address is the way to a new password, so being signed in is
+     * not enough to name it: see {@link PasswordConfirmation}.
+     */
     @PostMapping("/recovery-email/request")
     public RecoveryEmailRequestResult requestRecoveryEmail(
             @CurrentUser AuthPrincipal principal, @Valid @RequestBody RecoveryEmailRequest request) {
+        User user = users.require(principal.userId());
+        if (user.getPasswordHash() != null) confirmation.require(user, request.currentPassword());
         return new RecoveryEmailRequestResult(
                 recovery.requestEmailVerification(principal.userId(), request.email()));
     }
@@ -187,8 +249,19 @@ public class AuthController {
     @PostMapping("/password-reset/complete")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void completePasswordReset(@Valid @RequestBody PasswordResetCompleteRequest request) {
-        sessionEnder.endSessionOf(
-                recovery.resetPassword(request.email(), request.code(), request.newPassword()));
+        Long userId = attempts.onEmail(
+                request.email(),
+                "invalid_recovery_code",
+                () -> recovery.resetPassword(request.email(), request.code(), request.newPassword()));
+        // Whoever was guessing at the old password was guessing at nothing now,
+        // and is not to keep the owner from using the new one.
+        attempts.forgive(users.require(userId).getNickname());
+        sessionEnder.endSessionOf(userId);
+    }
+
+    @Scheduled(fixedDelay = 10 * 60 * 1000L)
+    void forgetIdleAddresses() {
+        registrations.sweep();
     }
 
     /**
@@ -225,18 +298,6 @@ public class AuthController {
     }
 
     private LoginResponse response(User user) {
-        // A banned player is turned away here rather than handed a token that
-        // authenticates nobody. The generation a token is measured against is
-        // read only for a row that is neither deleted nor banned, so signing in
-        // would otherwise succeed and every request after it fail with a 401 —
-        // which the app answers by sending the player back to sign in again.
-        if (user.isBanned()) {
-            throw ApiException.forbidden("account_banned", "Akkaunt bloklangan");
-        }
-        // The generation comes off the row that was just read rather than being
-        // looked up again: a token stamped with anything else would be refused
-        // by the very next request, and the row in hand is the truth.
-        return new LoginResponse(
-                jwt.issue(user.getId(), user.getTokenGeneration()), UserDto.of(user), user.getNickname() == null);
+        return LoginResponse.of(user, jwt);
     }
 }

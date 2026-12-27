@@ -139,7 +139,7 @@ docker compose up -d
 Admin panelni kompyuteringizda yig'ib, serverga ko'chiring:
 
 ```bash
-flutter build web -t lib/main_admin.dart --base-href /admin/ --dart-define=WB_API=https://DOMEN
+flutter build web -t lib/main_admin.dart --base-href /admin/ --no-web-resources-cdn --dart-define=WB_API=https://DOMEN
 scp -r build/web/. root@SERVER:/opt/wordbattle/backend/deploy/admin/
 ```
 
@@ -208,8 +208,15 @@ nano backup-upload.sh        # rclone yoki scp qatorini oching
    manzilini ko'rsatyaptimi? `docker compose logs caddy` da `certificate` xatosi
    bormi? VPS panelida 80 va 443-portlar ochiqmi?
 6. **Hamma «Juda ko'p urinish» oladi:** ko'p o'yinchi bitta manzildan kirayotgan
-   bo'lishi mumkin (mobil operator). `.env` ga `AUTH_ATTEMPT_BURST='60'` qo'shing,
-   `docker compose up -d`.
+   bo'lishi mumkin (mobil operator, maktab). `.env` ga `AUTH_ATTEMPT_BURST='60'`
+   qo'shing, `docker compose up -d`. «Juda ko'p so'rov» deyilsa —
+   `REQUESTS_PER_ADDRESS_BURST='1000'` va `REQUESTS_PER_ADDRESS_PER_SECOND='300'`.
+7. **Bitta o'yinchi parolini to'g'ri kiritsa ham «Juda ko'p urinish» oladi:**
+   kimdir uning parolini taxmin qilyapti. «Parolni unutdim» orqali yangi parol
+   qo'ysa, darhol kiradi; kirib turgan telefonlariga bu ta'sir qilmaydi.
+8. **Kodlar hech kimga kelmayapti:** jurnalda `allowance of recovery letters` bormi?
+   Kunlik chegara tugagan: `.env` ga kattaroq `MAIL_CODES_PER_DAY` (pochta
+   xizmati ruxsat berganidan oshirmang).
 
 ### `.env` yo'qolsa
 

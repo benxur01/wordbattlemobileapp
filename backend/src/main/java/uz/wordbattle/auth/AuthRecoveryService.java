@@ -1,5 +1,6 @@
 package uz.wordbattle.auth;
 
+import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -7,12 +8,19 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,8 +30,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uz.wordbattle.common.ApiException;
+import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserRepository;
 import uz.wordbattle.user.UserService;
@@ -37,6 +48,11 @@ import uz.wordbattle.user.UserService;
  * them, and the pool has twenty — a mail server that stopped answering could
  * have taken the duels down with it. So everything below that ends in a letter
  * commits first and sends after; see {@link #prepareEmailVerification}.
+ *
+ * <p>What a stranger asks for is done in the background from beginning to end.
+ * The answer to a password reset never said whether the address belongs to an
+ * account, but the time it took did: a code written and a letter sent for one
+ * that does, and nothing at all for one that does not.
  */
 @Service
 public class AuthRecoveryService {
@@ -57,7 +73,11 @@ public class AuthRecoveryService {
     private final String from;
     private final String mailHost;
     private final TransactionTemplate transactions;
+    private final MailAllowance allowance;
+    private final String contactEmail;
+    private final Executor background;
 
+    @Autowired
     public AuthRecoveryService(
             AuthRecoveryCodeRepository codes,
             UserRepository users,
@@ -66,7 +86,36 @@ public class AuthRecoveryService {
             @Value("${wordbattle.jwt.secret:}") String secret,
             @Value("${wordbattle.recovery.from:}") String from,
             @Value("${spring.mail.host:}") String mailHost,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            MailAllowance allowance,
+            AppProperties props) {
+        this(
+                codes,
+                users,
+                userService,
+                mailSenders,
+                secret,
+                from,
+                mailHost,
+                transactionManager,
+                allowance,
+                props.legal().contactEmail(),
+                letterWriters());
+    }
+
+    /** Test seam: where the work of {@link #requestPasswordReset} is done. */
+    AuthRecoveryService(
+            AuthRecoveryCodeRepository codes,
+            UserRepository users,
+            UserService userService,
+            ObjectProvider<JavaMailSender> mailSenders,
+            String secret,
+            String from,
+            String mailHost,
+            PlatformTransactionManager transactionManager,
+            MailAllowance allowance,
+            String contactEmail,
+            Executor background) {
         this.codes = codes;
         this.users = users;
         this.userService = userService;
@@ -75,10 +124,39 @@ public class AuthRecoveryService {
         this.from = from;
         this.mailHost = mailHost;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.allowance = allowance;
+        this.contactEmail = contactEmail;
+        this.background = background;
+    }
+
+    /** Two, with a queue that ends: past it a request is dropped, and asked for again by whoever meant it. */
+    private static ExecutorService letterWriters() {
+        ThreadPoolExecutor writers = new ThreadPoolExecutor(
+                2, 2, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(500), runnable -> {
+                    Thread thread = new Thread(runnable, "recovery-mail");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        writers.allowCoreThreadTimeOut(true);
+        return writers;
+    }
+
+    @PreDestroy
+    void finishLetters() throws InterruptedException {
+        if (background instanceof ExecutorService writers) {
+            writers.shutdown();
+            writers.awaitTermination(5, TimeUnit.SECONDS);
+        }
     }
 
     /** Returns false when SMTP is not configured, so a local account can still be created and secured later. */
     public boolean requestEmailVerification(Long userId, String rawEmail) {
+        // Said here, where somebody is waiting for a letter of their own. An
+        // account being opened is opened without one instead.
+        if (mailConfigured() && !allowance.hasRoom(normaliseEmail(rawEmail))) {
+            throw ApiException.tooMany(
+                    "recovery_code_limit", "Bu manzilga yetarlicha kod yuborildi — keyinroq urinib ko'ring");
+        }
         return transactions.execute(status -> prepareEmailVerification(userId, rawEmail)).getAsBoolean();
     }
 
@@ -123,16 +201,71 @@ public class AuthRecoveryService {
             codes.delete(challenge);
             throw ApiException.conflict("recovery_email_used", "Bu email boshqa akkauntga bog'langan");
         }
+        String previous = user.hasVerifiedRecoveryEmail() ? user.getRecoveryEmail() : null;
         user.setRecoveryEmail(challenge.getEmail(), Instant.now());
         user.setPendingRecoveryEmail(null);
         users.saveAndFlush(user);
         codes.delete(challenge);
+        if (previous != null && !previous.equalsIgnoreCase(challenge.getEmail())) {
+            tellOfTheChange(previous, user.getNickname());
+        }
+    }
+
+    /**
+     * To the address that has just stopped being the way back into the account:
+     * if it was not the owner who moved it, this is the only word of it they get.
+     * Not held to {@link MailAllowance}, or whoever is taking the account could
+     * use that up first; there is one for every change, and no more changes than
+     * there are codes typed in.
+     */
+    private void tellOfTheChange(String previous, String nickname) {
+        if (!mailConfigured()) return;
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(previous);
+        message.setSubject("Word Battle tiklash emaili almashtirildi");
+        message.setText("«" + nickname + "» akkauntining parolni tiklash emaili boshqa manzilga almashtirildi. "
+                + "Endi kodlar bu manzilga kelmaydi.\n\nBuni siz qilmagan bo'lsangiz, darhol " + contactEmail
+                + " manziliga yozing.");
+        Runnable letter = () -> inBackground(() -> {
+            try {
+                mailSenders.getObject().send(message);
+            } catch (RuntimeException e) {
+                logUnsent(e);
+            }
+        });
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    letter.run();
+                }
+            });
+        } else {
+            letter.run();
+        }
+    }
+
+    private void inBackground(Runnable work) {
+        try {
+            background.execute(work);
+        } catch (RejectedExecutionException e) {
+            log.debug("A recovery letter was dropped: too many are waiting");
+        }
     }
 
     /** Sends only for an existing, verified password account; the result reports SMTP configuration only. */
     public boolean requestPasswordReset(String rawEmail) {
         if (!mailConfigured()) return false;
         String email = normaliseEmail(rawEmail);
+        inBackground(() -> sendResetCode(email));
+        // This flag describes global SMTP configuration only, never whether the
+        // submitted address belongs to an account. The client can avoid showing
+        // a dead code-entry form in development without exposing account state.
+        return true;
+    }
+
+    private void sendResetCode(String email) {
         try {
             BooleanSupplier letter = transactions.execute(status -> users
                     .findByRecoveryEmailIgnoreCaseAndRecoveryEmailVerifiedAtIsNotNull(email)
@@ -144,11 +277,9 @@ public class AuthRecoveryService {
         } catch (ApiException ignored) {
             // The anonymous request always has the same response for a missing
             // address, a cooldown and a successful email delivery.
+        } catch (RuntimeException e) {
+            log.warn("A password reset could not be prepared: {}", e.getClass().getSimpleName());
         }
-        // This flag describes global SMTP configuration only, never whether the
-        // submitted address belongs to an account. The client can avoid showing
-        // a dead code-entry form in development without exposing account state.
-        return true;
     }
 
     /**
@@ -171,6 +302,9 @@ public class AuthRecoveryService {
                 .orElseThrow(() -> invalidCode());
         AuthRecoveryCode challenge = requireValidCode(user.getId(), RESET_PASSWORD, rawCode);
         if (!challenge.getEmail().equalsIgnoreCase(email)) throw invalidCode();
+        // Not until the code has proven whose account it is, since the answer
+        // says what the nickname is. Refused, it leaves the code to be used.
+        userService.validatePassword(newPassword, user.getNickname());
         userService.changePassword(user.getId(), newPassword);
         codes.delete(challenge);
         codes.deleteByUserIdAndPurpose(user.getId(), VERIFY_EMAIL);
@@ -245,23 +379,41 @@ public class AuthRecoveryService {
     }
 
     private boolean send(SimpleMailMessage message, Long userId, String purpose, String hash) {
+        String email = message.getTo()[0];
+        if (!allowance.tryTake(email)) {
+            forgetCode(userId, purpose, hash);
+            return false;
+        }
         try {
             mailSenders.getObject().send(message);
             return true;
         } catch (Exception e) {
-            // What kind of failure, and not what it said: a mail server refuses
-            // an address by quoting it, and this line is kept.
-            log.warn("Could not send a recovery email; check the SMTP configuration: {} ({})",
-                    e.getClass().getSimpleName(),
-                    NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
-            // Nobody has to wait out the cooldown of a letter that never left.
-            // Only while the row still holds that letter's code, though: it was
-            // not locked while the mail server was making up its mind.
-            transactions.executeWithoutResult(status -> codes.lockByUserAndPurpose(userId, purpose)
-                    .filter(challenge -> challenge.getCodeHash().equals(hash))
-                    .ifPresent(codes::delete));
+            logUnsent(e);
+            allowance.giveBack(email);
+            forgetCode(userId, purpose, hash);
             return false;
         }
+    }
+
+    /**
+     * What kind of failure, and not what it said: a mail server refuses an
+     * address by quoting it, and this line is kept.
+     */
+    private static void logUnsent(Exception e) {
+        log.warn("Could not send a recovery email; check the SMTP configuration: {} ({})",
+                e.getClass().getSimpleName(),
+                NestedExceptionUtils.getMostSpecificCause(e).getClass().getSimpleName());
+    }
+
+    /**
+     * Nobody has to wait out the cooldown of a letter that never left. Only while
+     * the row still holds that letter's code, though: it was not locked while the
+     * mail server was making up its mind.
+     */
+    private void forgetCode(Long userId, String purpose, String hash) {
+        transactions.executeWithoutResult(status -> codes.lockByUserAndPurpose(userId, purpose)
+                .filter(challenge -> challenge.getCodeHash().equals(hash))
+                .ifPresent(codes::delete));
     }
 
     private AuthRecoveryCode requireValidCode(Long userId, String purpose, String rawCode) {
@@ -307,7 +459,8 @@ public class AuthRecoveryService {
         int at = email.indexOf('@');
         if (at <= 0) return "••••";
         String local = email.substring(0, at);
-        String shown = local.length() < 3 ? local.substring(0, 1) : local.substring(0, 2);
+        // By whole characters: half of one cannot be written into an answer.
+        String shown = local.substring(0, local.offsetByCodePoints(0, local.codePointCount(0, at) < 3 ? 1 : 2));
         return shown + "•••" + email.substring(at);
     }
 

@@ -41,6 +41,14 @@ spring:
     baseline-on-migrate: true
   jackson:
     default-property-inclusion: non_null
+  servlet:
+    multipart:
+      # Nothing here takes a file, and this one writes what it is sent to disk.
+      enabled: false
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
 
 server:
   port: ${PORT:8080}
@@ -49,6 +57,23 @@ server:
     enabled: true
     mime-types: application/json,text/html,text/xml,text/plain
     min-response-size: 1024
+  # What one connection may cost before the server has looked at what it wants.
+  # The body is wordbattle.protection.requests' to limit; this is the rest.
+  max-http-request-header-size: 8KB
+  tomcat:
+    # Between two pieces of a request. The default is a minute, and a caller who
+    # sends a byte now and then kept a thread for as long as they liked.
+    connection-timeout: 10s
+    # Between two requests on one connection: a proxy keeps its own open, and
+    # what it sends just as this closes one is an error to somebody.
+    keep-alive-timeout: 60s
+    max-connections: 8192
+    accept-count: 100
+    max-http-form-post-size: 32KB
+    max-parameter-count: 100
+    # Of a body that was refused, how much is read and thrown away so that the
+    # connection can be used again. Past it the connection is closed.
+    max-swallow-size: 256KB
   # Where a request is taken to come from — the address AuthRateLimiter keeps
   # its buckets under. `none` is the TCP peer and nothing else: X-Forwarded-For
   # is never read, because with nothing in front of this server only the caller
@@ -92,6 +117,65 @@ wordbattle:
     # this only when a web build has to reach the API from another origin,
     # e.g. CORS_ALLOWED_ORIGINS=https://play.example.com
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  # What stands between the server and somebody who means it harm. None of it is
+  # met by playing. Zero switches a limit off; "burst" is how many at once, and
+  # the other number how fast they come back. Kept in memory, for a bounded
+  # number of accounts and addresses, and begun again by a restart — except the
+  # two on how many tournaments a player has, which are counted in the database.
+  protection:
+    requests:
+      # Of a request's body. The longest the app sends is some hundred bytes.
+      max-body: ${MAX_REQUEST_BODY:32KB}
+      # For the whole body to arrive in, however steadily it trickles.
+      body-timeout: PT15S
+      # The REST API as a whole. The app makes some ten requests as it starts.
+      per-account-per-second: ${REQUESTS_PER_ACCOUNT_PER_SECOND:20}
+      per-account-burst: ${REQUESTS_PER_ACCOUNT_BURST:100}
+      # Wider, because one address can be a school or a whole mobile operator.
+      # Raise it if players there are told "Juda ko'p so'rov".
+      per-address-per-second: ${REQUESTS_PER_ADDRESS_PER_SECOND:100}
+      per-address-burst: ${REQUESTS_PER_ADDRESS_BURST:500}
+    handshakes:
+      # Opening the WebSocket. An app that lost its connection dials again after
+      # 1, 2, 4, 8 and then every 15 seconds, and after a restart of the server
+      # everybody behind one address does so at once.
+      per-account-per-minute: ${WS_CONNECTS_PER_ACCOUNT_PER_MINUTE:20}
+      per-account-burst: ${WS_CONNECTS_PER_ACCOUNT_BURST:20}
+      per-address-per-minute: ${WS_CONNECTS_PER_ADDRESS_PER_MINUTE:600}
+      per-address-burst: ${WS_CONNECTS_PER_ADDRESS_BURST:400}
+      # Whether /ws?token=... is taken as well as the header. Only a browser
+      # needs it, and an address ends up in the logs of whatever it passes: with
+      # no web build of the game, set WS_TOKEN_IN_QUERY=false.
+      token-in-query: ${WS_TOKEN_IN_QUERY:true}
+    sign-in:
+      # Wrong passwords for one account, from wherever they come: this many, and
+      # then this many more in every window. The same for reset codes per email.
+      failures-per-account: ${LOGIN_FAILURES_PER_ACCOUNT:10}
+      failure-window: ${LOGIN_FAILURE_WINDOW:PT15M}
+      # Accounts opened with a password. A school's first lesson fits in it.
+      registrations-per-address-per-hour: ${REGISTRATIONS_PER_ADDRESS_PER_HOUR:200}
+      # /api/auth/google (and /dev), apart from wordbattle.auth below.
+      google-per-minute: ${GOOGLE_SIGN_INS_PER_MINUTE:120}
+      google-burst: ${GOOGLE_SIGN_IN_BURST:300}
+    mail:
+      # Letters with a code in them, to one mailbox and to everybody together.
+      # Keep the last one under what the mail provider allows in a day (Gmail:
+      # 500), and mind that somebody who uses it up stops everybody's.
+      codes-per-address-per-hour: ${MAIL_CODES_PER_ADDRESS_PER_HOUR:3}
+      codes-per-address-per-day: ${MAIL_CODES_PER_ADDRESS_PER_DAY:5}
+      codes-per-day: ${MAIL_CODES_PER_DAY:500}
+    play:
+      # Of the tournaments players organize themselves; an admin's are exempt.
+      unfinished-tournaments: 3
+      tournaments-per-day: 10
+      # The same player to the same tournament, whatever they answer.
+      tournament-invites-per-player-per-day: 3
+      friend-requests-per-day: 50
+      # Before a friend who turned a challenge or a team down is asked again.
+      pause-after-refusal: PT15S
+      # Searches, bot duels and challenges one player begins.
+      games-per-minute: 20
+      game-burst: 40
   # Daily streaks and the practice word roll over at local midnight, not UTC.
   time-zone: ${TIME_ZONE:Asia/Tashkent}
   limits:
@@ -107,8 +191,8 @@ wordbattle:
     # start all the same. Only newer apps say that they are.
     away-grace: PT10S
   auth:
-    # Per address, and only on /api/auth/login and /api/auth/register — the two
-    # routes a caller with no account can reach. A player who mistypes their
+    # Per address (an IPv6 one by its first 64 bits), and only on the routes a
+    # password or a code is guessed at: login, register and password reset. A player who mistypes their
     # password spends the burst and never notices; a dictionary run gets ten
     # guesses a minute. Raise the burst if players share one address behind a
     # carrier NAT and report being turned away.
@@ -121,6 +205,10 @@ wordbattle:
     # Empty grants nobody. Leaving it set is harmless — an account that already
     # holds the role is not written to again.
     bootstrap-user-id: ${ADMIN_BOOTSTRAP_USER_ID:}
+    # true keeps /api/admin to the machine the server runs on: whatever came
+    # through Cloudflare or any other proxy is refused, admin or not. Not for
+    # the setup in deploy/, where everything comes through Caddy.
+    local-only: ${ADMIN_LOCAL_ONLY:false}
   google:
     # The *Web* OAuth client id — "web" being Google's name for a client that
     # runs on a server, which is what this is, rather than anything to do with
@@ -182,6 +270,10 @@ wordbattle:
     # rating in one local day, the day being time-zone's above. Further ones are
     # played and recorded as usual and move nobody's rating.
     rated-duels-per-pair-per-day: 3
+    # Duels one player was invited to, or invited somebody to, that count in one
+    # local day, whoever the others were. The queue and tournaments are not
+    # counted here.
+    rated-friend-duels-per-day: 3
   tournament:
     # How long a match waits for its players once both sides are known. Past it
     # the match is decided without a duel: the side more of whose players came
@@ -239,3 +331,19 @@ logging:
     # Per-frame socket traffic is DEBUG: at INFO a single chatty client fills
     # the log faster than anything useful in it.
     uz.wordbattle.ws.GameSocketHandler: ${WS_LOG_LEVEL:INFO}
+    # Quotes the address of a request it cannot make sense of, and the token of
+    # a browser's WebSocket is in its address.
+    org.apache.coyote.http11.Http11Processor: WARN
+  # A file beside what goes to the screen, off unless LOG_FILE names one. It is
+  # never more than total-size-cap: for a server whose output is redirected into
+  # a file that nobody empties. Such a server wants LOG_FILE=/path/server.log and
+  # LOG_CONSOLE=OFF. Docker rotates what it collects by itself and needs neither.
+  file:
+    name: ${LOG_FILE:}
+  threshold:
+    console: ${LOG_CONSOLE:TRACE}
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 10
+      total-size-cap: 100MB

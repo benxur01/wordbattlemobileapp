@@ -47,13 +47,13 @@ class MigrationChainTest {
     void anEmptySchemaGetsEveryMigrationInOrder() throws SQLException {
         MigrateResult result = migrate("fresh", null);
 
-        assertThat(result.migrationsExecuted).isEqualTo(20);
+        assertThat(result.migrationsExecuted).isEqualTo(21);
         assertThat(query(
                         "fresh",
                         "select version from flyway_schema_history where type = 'SQL' order by installed_rank"))
                 .containsExactly(
                         "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20");
+                        "17", "18", "19", "20", "21");
         // Two row types are expected: the SQL migrations, and the rank-0 row
         // Flyway writes to record that it created the schema itself. A BASELINE
         // row is the one that must never appear — it marks a migration applied
@@ -216,7 +216,7 @@ class MigrationChainTest {
                 where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
                 """);
 
-        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(18);
+        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(19);
 
         // The rows are the point: an upgrade that empties the users table would
         // have passed every assertion in the test above.
@@ -395,7 +395,7 @@ class MigrationChainTest {
                     and c.nickname = 'dilnoza' and d.nickname = 'sardor_x'
                 """);
 
-        assertThat(migrate("from_v19", null).migrationsExecuted).isEqualTo(1);
+        assertThat(migrate("from_v19", "20").migrationsExecuted).isEqualTo(1);
 
         // A full day from the deploy, and only for the match somebody can play:
         // nobody was ever told of a deadline, so it cannot start in the past.
@@ -426,6 +426,44 @@ class MigrationChainTest {
         assertThat(query("from_v19", "select rated from matches")).containsExactly("t");
         assertThat(query("from_v19", "select rated from team_matches")).containsExactly("t");
         assertThat(query("from_v19", "select duel_id from matches")).containsOnlyNulls();
+    }
+
+    /** {@code V21} over a database with something in every table it touches. */
+    @Test
+    void theIndexesAreBuiltOverRowsThatAreThere() throws SQLException {
+        assertThat(migrate("from_v20", "20").migrationsExecuted).isEqualTo(20);
+        execute(
+                "from_v20",
+                """
+                insert into users (nickname, display_name, rating_period_at) values
+                    ('aziza_m', 'Aziza', now()), ('bekzod_99', 'Bekzod', now()), ('dilnoza', 'Dilnoza', now());
+                insert into friendships (user_id, friend_id)
+                    select a.id, b.id from users a, users b where a.id <> b.id;
+                insert into tournaments (name, size, status, created_by_admin_id)
+                    select 'Turnir', 4, 'OPEN', id from users;
+                insert into tournament_participants (tournament_id, user_id, partner_user_id, status, partner_status)
+                    select t.id, a.id, b.id, 'INVITED', 'INVITED'
+                    from tournaments t, users a, users b
+                    where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99';
+                insert into tournament_participants (tournament_id, user_id, status)
+                    select t.id, u.id, 'INVITED' from tournaments t, users u where u.nickname = 'dilnoza';
+                insert into matches (player_one_id, player_two_id, bot_opponent, winner_id, end_reason,
+                        player_one_rating_before, player_one_rating_after, started_at, finished_at)
+                    select a.id, b.id, false, a.id, 'TIMEOUT', 400, 420, now(), now()
+                    from users a, users b where a.nickname = 'aziza_m' and b.nickname = 'dilnoza'
+                """);
+
+        assertThat(migrate("from_v20", null).migrationsExecuted).isEqualTo(1);
+
+        assertThat(indexDefinition("from_v20", "ix_friendships_friend")).contains("(friend_id)");
+        assertThat(indexDefinition("from_v20", "ix_tournament_participants_partner_user"))
+                .contains("(partner_user_id)")
+                .contains("WHERE (partner_user_id IS NOT NULL)");
+        assertThat(indexDefinition("from_v20", "ix_tournaments_created_by")).contains("(created_by_admin_id)");
+        // Nobody can say how the players of an old duel came together.
+        assertThat(query("from_v20", "select invited from matches")).containsExactly("f");
+        assertThat(query("from_v20", "select count(*) from friendships")).containsExactly("6");
+        assertThat(query("from_v20", "select count(*) from tournament_participants")).containsExactly("6");
     }
 
     // --------------------------------------------------------------- helpers

@@ -29,7 +29,11 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  * challenge sheet, and what happens when it is declined or the challenger is
  * not a friend at all.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        // One test here is refused twenty times in a row, to be sure of the order
+        // of two frames. The pause is AskingAgainTest's to hold.
+        properties = "wordbattle.protection.play.pause-after-refusal=PT0S")
 class InviteWebSocketTest {
 
     @LocalServerPort

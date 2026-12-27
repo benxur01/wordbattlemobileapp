@@ -382,7 +382,7 @@ class HelloStateTest {
     @Test
     void signingInIsNotHavingBeenTold() throws Exception {
         String nickname = "qaytdim" + System.nanoTime() % 1_000_000;
-        long byPassword = accounts.registerWithPassword(nickname, "parol12345", true).getId();
+        long byPassword = accounts.registerWithPassword(nickname, "parolim-123", true).getId();
         String subject = "google-" + System.nanoTime();
         long byGoogle = accounts.findOrCreateByGoogleSubject(subject, "Qaytgan", true).getId();
         for (long id : List.of(byPassword, byGoogle)) {
@@ -390,7 +390,7 @@ class HelloStateTest {
             lostWithoutADuel(id);
         }
 
-        accounts.authenticateWithPassword(nickname, "parol12345");
+        accounts.authenticateWithPassword(nickname, "parolim-123");
         accounts.findOrCreateByGoogleSubject(subject, "Qaytgan", false);
 
         for (long id : List.of(byPassword, byGoogle)) {

@@ -114,6 +114,15 @@ public interface UserRepository extends JpaRepository<User, Long>, TokenGenerati
     @Query("select count(u) + 1 from User u where u.nickname is not null and u.bannedAt is null and u.rating > :rating")
     long rankOf(@Param("rating") double rating);
 
+    /**
+     * Holds the player's row until the transaction ends, for a count of something
+     * of theirs that has to stay true until it is acted on. The row is not read
+     * by this: what an entity loaded here would be written back as is somebody
+     * else's to change.
+     */
+    @Query(value = "select id from users where id = :userId for update", nativeQuery = true)
+    Optional<Long> lockRow(@Param("userId") Long userId);
+
     // ------------------------------------------------------------- admin panel
     //
     // The two updates below clear the persistence context behind them, which

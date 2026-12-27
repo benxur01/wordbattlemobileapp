@@ -199,7 +199,7 @@ class AccountDeletionTest {
         String registered = mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nickname\":\"" + nickname + "\",\"email\":\"" + nickname + "@example.test\","
-                                + "\"password\":\"jasur07\",\"acceptedTerms\":true}"))
+                                + "\"password\":\"jasur07x\",\"acceptedTerms\":true}"))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

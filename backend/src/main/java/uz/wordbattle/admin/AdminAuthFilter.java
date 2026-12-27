@@ -1,5 +1,6 @@
 package uz.wordbattle.admin;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -7,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -16,6 +18,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import uz.wordbattle.auth.AuthPrincipal;
+import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.protection.Refusals;
 import uz.wordbattle.user.UserRepository;
 
 /**
@@ -49,9 +53,13 @@ public class AdminAuthFilter extends OncePerRequestFilter {
     private static final GrantedAuthority ROLE_ADMIN = new SimpleGrantedAuthority("ROLE_ADMIN");
 
     private final UserRepository users;
+    private final ObjectMapper mapper;
+    private final boolean localOnly;
 
-    public AdminAuthFilter(UserRepository users) {
+    public AdminAuthFilter(UserRepository users, ObjectMapper mapper, AppProperties props) {
         this.users = users;
+        this.mapper = mapper;
+        this.localOnly = props.admin().localOnly();
     }
 
     @Override
@@ -63,6 +71,19 @@ public class AdminAuthFilter extends OncePerRequestFilter {
 
         if (!isAdminPath(request.getRequestURI())) {
             chain.doFilter(request, response);
+            return;
+        }
+
+        // Before the role is so much as looked up. It is given out nowhere but
+        // below, so a path this filter did not recognise is one nobody is an
+        // admin on, however it was spelled.
+        if (localOnly && !LocalRequests.isLocal(request)) {
+            Refusals.write(
+                    response,
+                    mapper,
+                    HttpStatus.FORBIDDEN,
+                    "admin_local_only",
+                    "Admin panel faqat serverning o'zidan ochiladi");
             return;
         }
 

@@ -19,10 +19,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uz.wordbattle.admin.AdminAuditService;
 import uz.wordbattle.common.ApiException;
+import uz.wordbattle.common.Pages;
 import uz.wordbattle.common.UzbekDates;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.friend.FriendService;
@@ -32,6 +34,8 @@ import uz.wordbattle.match.LiveDuels;
 import uz.wordbattle.match.TeamDuelService;
 import uz.wordbattle.match.TeamDuelSession;
 import uz.wordbattle.moderation.OffensiveLanguage;
+import uz.wordbattle.protection.CleanText;
+import uz.wordbattle.protection.PlayLimits;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserDto;
 import uz.wordbattle.user.UserRepository;
@@ -117,6 +121,7 @@ public class TournamentService {
     private final TeamDuelService teamDuels;
     private final LiveDuels live;
     private final AppProperties props;
+    private final PlayLimits limits;
 
     public TournamentService(
             TournamentRepository tournaments,
@@ -130,7 +135,8 @@ public class TournamentService {
             DuelService duels,
             TeamDuelService teamDuels,
             LiveDuels live,
-            AppProperties props) {
+            AppProperties props,
+            PlayLimits limits) {
         this.tournaments = tournaments;
         this.participants = participants;
         this.matches = matches;
@@ -143,6 +149,7 @@ public class TournamentService {
         this.teamDuels = teamDuels;
         this.live = live;
         this.props = props;
+        this.limits = limits;
     }
 
     // ------------------------------------------------------------- admin: create, invite, start
@@ -181,7 +188,33 @@ public class TournamentService {
             int size,
             TournamentEntity.Visibility visibility,
             TournamentEntity.Format format) {
+        requireRoomForAnother(userId);
         return createEntity(userId, name, size, TournamentEntity.Kind.FRIEND, visibility, format);
+    }
+
+    /**
+     * One player's tournaments are rows everybody reads past in the list, and
+     * invites on their friends' screens. Three to look after at once, and ten in
+     * a day, are more than anybody organizes; an admin's are not counted. With
+     * the organizer's own row held, so that ten requests sent together are
+     * counted one after another.
+     */
+    private void requireRoomForAnother(long userId) {
+        AppProperties.Protection.Play play = props.protection().play();
+        users.lockRow(userId);
+        if (play.unfinishedTournaments() > 0
+                && tournaments.countUnfinishedOrganizedBy(userId) >= play.unfinishedTournaments()) {
+            throw ApiException.conflict(
+                    "too_many_tournaments",
+                    "Sizda " + play.unfinishedTournaments()
+                            + " ta tugamagan turnir bor — avval birini yakunlang yoki bekor qiling");
+        }
+        if (play.tournamentsPerDay() > 0
+                && tournaments.countOrganizedSince(userId, Instant.now().minus(Duration.ofDays(1)))
+                        >= play.tournamentsPerDay()) {
+            throw ApiException.tooMany(
+                    "tournament_limit", "Bugun juda ko'p turnir tashkil qildingiz — ertaga urinib ko'ring");
+        }
     }
 
     /**
@@ -227,7 +260,7 @@ public class TournamentService {
             TournamentEntity.Kind kind,
             TournamentEntity.Visibility visibility,
             TournamentEntity.Format format) {
-        String trimmed = name == null ? "" : name.strip();
+        String trimmed = name == null ? "" : CleanText.of(name);
         if (trimmed.isEmpty()) throw ApiException.badRequest("name_required", "Turnir nomini kiriting");
         if (trimmed.length() > 64) throw ApiException.badRequest("name_too_long", "Ko'pi bilan 64 ta belgi");
         if (OffensiveLanguage.in(trimmed)) {
@@ -352,7 +385,22 @@ public class TournamentService {
         }
         TournamentParticipant saved = inviteInternal(tournament, userId);
         if (saved == null) return;
+        requireNotAskedTooOften(tournamentId, userId);
         sendInvite(tournament, saved, userId);
+    }
+
+    /**
+     * A player who said no can be asked again, and one who was taken out can be
+     * invited back — but not without end: every time is another screen in front
+     * of them. An admin's invites go by {@link #invite} and are not counted.
+     * Thrown after the seat is written, which goes back along with it.
+     */
+    private void requireNotAskedTooOften(long tournamentId, long userId) {
+        if (!limits.allowTournamentInvite(tournamentId, userId)) {
+            throw ApiException.tooMany(
+                    "tournament_invite_limit",
+                    "Bu o'yinchi shu turnirga bugun yetarlicha taklif qilindi — ertaga urinib ko'ring");
+        }
     }
 
     /**
@@ -381,6 +429,8 @@ public class TournamentService {
         }
         TournamentParticipant saved = inviteTeamInternal(tournament, primaryUserId, partnerUserId);
         if (saved == null) return;
+        requireNotAskedTooOften(tournamentId, primaryUserId);
+        requireNotAskedTooOften(tournamentId, partnerUserId);
         sendInvite(tournament, saved, primaryUserId);
         sendInvite(tournament, saved, partnerUserId);
     }
@@ -1810,7 +1860,7 @@ public class TournamentService {
      * is.
      */
     public List<TournamentSummaryDto> browse(int page, int size) {
-        PageRequest pageRequest = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, MAX_BROWSE_PAGE_SIZE)));
+        PageRequest pageRequest = Pages.of(page, size, MAX_BROWSE_PAGE_SIZE, Sort.unsorted());
         return tournaments.findBrowsable(pageRequest).stream().map(this::summaryOf).toList();
     }
 

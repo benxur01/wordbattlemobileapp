@@ -24,10 +24,13 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.protection.CleanText;
+import uz.wordbattle.user.User;
 
 /**
  * Verifies the {@code idToken} Google Sign-In hands to the client.
@@ -54,6 +57,12 @@ public class GoogleAuthService {
     /** Floor between fetches, so an unknown {@code kid} cannot be used to hammer Google. */
     private static final Duration MIN_REFRESH_INTERVAL = Duration.ofMinutes(1);
     private static final Duration FETCH_TIMEOUT = Duration.ofSeconds(5);
+    /**
+     * After a fetch that failed, how long nobody tries again. Fetching is one at
+     * a time, so with Google out of reach every sign-in stood in line for the
+     * timeouts of all those before it, and took a request thread along.
+     */
+    private static final Duration AFTER_A_FAILURE = Duration.ofSeconds(10);
     /** Phone clocks drift; Google's own libraries allow the same slack. */
     private static final long CLOCK_SKEW_SECONDS = 60;
 
@@ -63,6 +72,7 @@ public class GoogleAuthService {
 
     private volatile Map<String, PublicKey> keys = Map.of();
     private volatile Instant keysFetchedAt = Instant.EPOCH;
+    private volatile Instant fetchFailedAt = Instant.EPOCH;
 
     @Autowired
     public GoogleAuthService(AppProperties props, ObjectMapper mapper) {
@@ -77,13 +87,15 @@ public class GoogleAuthService {
     }
 
     public record GoogleUser(String subject, String email, String name) {
+        /**
+         * What the account goes by until it has a nickname. Never made out of the
+         * email: the part before the @ is most of the address, and was shown to
+         * every other player. Google itself puts the address where the name
+         * belongs for some accounts, which is no name either.
+         */
         public String displayName() {
-            if (name != null && !name.isBlank()) return name;
-            if (email != null && !email.isBlank()) {
-                int at = email.indexOf('@');
-                return at > 0 ? email.substring(0, at) : email;
-            }
-            return "player";
+            String shown = CleanText.of(name);
+            return shown == null || shown.isEmpty() || shown.contains("@") ? User.NEUTRAL_NAME : shown;
         }
     }
 
@@ -162,6 +174,7 @@ public class GoogleAuthService {
         if (Instant.now().isBefore(keysFetchedAt.plus(MIN_REFRESH_INTERVAL))) {
             return keys; // someone else just fetched
         }
+        if (Instant.now().isBefore(fetchFailedAt.plus(AFTER_A_FAILURE))) throw keysUnavailable();
         Map<String, PublicKey> fetched = new HashMap<>();
         try {
             for (Jwk<?> jwk : Jwks.setParser().build().parse(certs.get())) {
@@ -170,13 +183,20 @@ public class GoogleAuthService {
                 }
             }
         } catch (RuntimeException e) {
-            log.warn("Google JWK set could not be loaded from {}", CERTS_URL, e);
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "google_keys_unavailable",
-                    "Google kalitlarini olib bo'lmadi");
+            // Without the trace, which says nothing the message does not.
+            log.warn("Google JWK set could not be loaded from {}: {}",
+                    CERTS_URL, NestedExceptionUtils.getMostSpecificCause(e).toString());
+            fetchFailedAt = Instant.now();
+            throw keysUnavailable();
         }
         keys = Map.copyOf(fetched);
         keysFetchedAt = Instant.now();
         return keys;
+    }
+
+    private static ApiException keysUnavailable() {
+        return new ApiException(
+                HttpStatus.SERVICE_UNAVAILABLE, "google_keys_unavailable", "Google kalitlarini olib bo'lmadi");
     }
 
     private static String fetchCerts() {

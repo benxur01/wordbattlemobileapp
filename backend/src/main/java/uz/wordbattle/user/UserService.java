@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,16 +18,14 @@ import uz.wordbattle.common.ApiException;
 import uz.wordbattle.common.UzbekDates;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.moderation.OffensiveLanguage;
+import uz.wordbattle.protection.CleanText;
 
 @Service
 public class UserService {
 
-    private static final int MIN_PASSWORD_LENGTH = 6;
+    private static final int MIN_PASSWORD_LENGTH = 8;
     /** BCrypt processes at most 72 UTF-8 bytes; reject longer inputs before hashing. */
     private static final int MAX_PASSWORD_BYTES = 72;
-
-    /** What an account is called until it has a nickname, when the name it came with cannot be shown. */
-    private static final String NEUTRAL_NAME = "player";
 
     /** How long a nickname an admin gave stays, before the player may choose again. */
     private static final Duration REPLACED_NICKNAME_STAYS = Duration.ofDays(30);
@@ -35,6 +34,9 @@ public class UserService {
     private final AppProperties props;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactions;
+
+    /** The hash of a password nobody has — see {@link #authenticateWithPassword}. */
+    private final String nobodysHash;
 
     public UserService(
             UserRepository users,
@@ -45,6 +47,7 @@ public class UserService {
         this.props = props;
         this.passwordEncoder = passwordEncoder;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.nobodysHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     /**
@@ -54,7 +57,7 @@ public class UserService {
      *
      * <p>The name is the one the player goes by at Google, and nobody here agreed
      * to read it. One with something offensive in it is left behind, not refused:
-     * the account opens under {@link #NEUTRAL_NAME}, and a nickname is asked for
+     * the account opens under {@link User#NEUTRAL_NAME}, and a nickname is asked for
      * next in any case.
      *
      * <p>Two first sign-ins of one account can arrive together — a double tap,
@@ -68,7 +71,7 @@ public class UserService {
             return transactions.execute(status -> users.findByGoogleSubject(googleSubject)
                     .orElseGet(() -> {
                         requireTerms(acceptedTerms);
-                        String shown = OffensiveLanguage.in(displayName) ? NEUTRAL_NAME : displayName;
+                        String shown = OffensiveLanguage.in(displayName) ? User.NEUTRAL_NAME : displayName;
                         return users.save(User.withGoogle(googleSubject, shown, Instant.now()));
                     }));
         } catch (DataIntegrityViolationException e) {
@@ -200,7 +203,7 @@ public class UserService {
     public User registerWithPassword(String rawNickname, String rawPassword, boolean acceptedTerms) {
         requireTerms(acceptedTerms);
         String nickname = validatedNickname(rawNickname);
-        validatePassword(rawPassword);
+        validatePassword(rawPassword, nickname);
         if (users.nicknameTaken(nickname)) {
             throw ApiException.conflict("nickname_taken", "Bu taxallus band");
         }
@@ -229,7 +232,7 @@ public class UserService {
      */
     public void validatePassword(String rawPassword) {
         if (rawPassword == null || rawPassword.trim().length() < MIN_PASSWORD_LENGTH) {
-            throw ApiException.badRequest("password_too_short", "Parol kamida 6 ta belgidan iborat bo'lishi kerak");
+            throw ApiException.badRequest("password_too_short", "Parol kamida 8 ta belgidan iborat bo'lishi kerak");
         }
         if (passwordBytes(rawPassword) > MAX_PASSWORD_BYTES) {
             throw ApiException.badRequest("password_too_long", "Parol hajmi 72 baytdan oshmasin");
@@ -238,20 +241,40 @@ public class UserService {
             throw ApiException.badRequest(
                     "password_too_simple", "Parolda kamida bitta harf va bitta raqam bo'lishi kerak");
         }
+        if (CommonPasswords.contain(rawPassword)) {
+            throw ApiException.badRequest(
+                    "password_too_common", "Bu parolni juda ko'p odam ishlatadi, boshqasini o'ylab toping");
+        }
     }
 
     /**
-     * The whole of the strength rule: one letter and one digit somewhere in the
-     * password. Six characters on their own let {@code 111111} and {@code
-     * aaaaaa} through, and those are not hypothetical — they are the first
-     * lines of every guessing list there is, so the length was a rule an
-     * attacker never had to work around.
+     * The same for a password whose account is known: it may not be the nickname
+     * either, which is the first thing anybody would try and is written beside
+     * every move the player makes.
+     */
+    public void validatePassword(String rawPassword, String nickname) {
+        validatePassword(rawPassword);
+        if (NicknamePolicy.normalise(rawPassword).equals(NicknamePolicy.normalise(nickname))) {
+            throw ApiException.badRequest("password_is_nickname", "Parol taxallusingiz bilan bir xil bo'lmasin");
+        }
+    }
+
+    /**
+     * What a password has to be made of: one letter and one digit somewhere in
+     * it. Length on its own let {@code 11111111} and {@code aaaaaaaa} through,
+     * and those are not hypothetical — they are the first lines of every
+     * guessing list there is. The next lines have both, and are what {@link
+     * CommonPasswords} is for.
      *
      * <p>Nothing more than that, deliberately. Symbols and mixed case buy very
      * little against a server that already refuses to be guessed at more than
-     * ten times a minute — see {@link uz.wordbattle.auth.AuthRateLimiter} — and
-     * they cost every player on a phone keyboard a trip to the symbol pane at
-     * the exact moment they are deciding whether to bother signing up at all.
+     * ten times in a quarter of an hour — see {@link
+     * uz.wordbattle.auth.PasswordAttempts} — and they cost every player on a
+     * phone keyboard a trip to the symbol pane at the exact moment they are
+     * deciding whether to bother signing up at all.
+     *
+     * <p>Asked of new passwords alone. One from before any of these rules goes
+     * on opening its account.
      *
      * <p>{@link Character#isLetter} rather than {@code a-z}: the players this
      * game is for write in two alphabets, and a password in Cyrillic is a
@@ -274,17 +297,27 @@ public class UserService {
      * failure. "No such nickname" and "wrong password" answer identically —
      * telling them apart would let a caller learn which nicknames exist
      * without ever guessing a password.
+     *
+     * <p>Nor may the time tell them apart. Checking a password takes a tenth of
+     * a second, by design, so a nickname that had none to check was answered at
+     * once: there is a hash to compare with for those as well, of a password
+     * nobody has. And no transaction is held over it, since that would keep a
+     * database connection for as long.
      */
-    @Transactional
     public User authenticateWithPassword(String rawNickname, String rawPassword) {
-        if (rawPassword == null || passwordBytes(rawPassword) > MAX_PASSWORD_BYTES) {
-            throw ApiException.unauthorized("invalid_credentials", "Login yoki parol xato");
-        }
         User user = users.findByNicknameIgnoreCase(NicknamePolicy.normalise(rawNickname)).orElse(null);
-        if (user == null || user.getPasswordHash() == null || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+        if (!passwordMatches(user, rawPassword)) {
             throw ApiException.unauthorized("invalid_credentials", "Login yoki parol xato");
         }
         return user;
+    }
+
+    /** Whether this is the password of {@code user}, who may be nobody or have none. It takes as long either way. */
+    public boolean passwordMatches(User user, String rawPassword) {
+        if (rawPassword == null || passwordBytes(rawPassword) > MAX_PASSWORD_BYTES) return false;
+        String hash = user == null ? null : user.getPasswordHash();
+        boolean matches = passwordEncoder.matches(rawPassword, hash == null ? nobodysHash : hash);
+        return hash != null && matches;
     }
 
     private static int passwordBytes(String password) {
@@ -293,8 +326,13 @@ public class UserService {
 
     @Transactional
     public User updateCity(Long userId, String city) {
+        String clean = city == null ? "" : CleanText.of(city);
+        if (OffensiveLanguage.in(clean)) {
+            throw ApiException.badRequest(
+                    "city_offensive", "Shahar nomida odobsiz yoki haqoratli so'z bor, boshqasini yozing");
+        }
         User user = require(userId);
-        user.setCity(city == null || city.isBlank() ? null : city.trim());
+        user.setCity(clean.isEmpty() ? null : clean);
         return user;
     }
 

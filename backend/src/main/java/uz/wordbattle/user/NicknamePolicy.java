@@ -19,9 +19,12 @@ public final class NicknamePolicy {
 
     private static final Pattern ALLOWED = Pattern.compile("^[a-z0-9_.]+$");
 
-    /** Names the game keeps for itself. */
+    /** Names the game keeps for itself, however they are {@link #PADDING padded}: {@code admin_}, {@code support1}. */
     private static final Set<String> RESERVED = Set.of(
-            "admin", "administrator", "wordbattle", "word_battle", "support", "system", "moderator", "bot", "root");
+            "admin", "administrator", "wordbattle", "support", "system", "moderator", "bot", "root");
+
+    /** What can be put into a name without anybody reading it as another. */
+    private static final Pattern PADDING = Pattern.compile("[0-9_.]");
 
     private NicknamePolicy() {}
 
@@ -36,7 +39,7 @@ public final class NicknamePolicy {
         if (value.length() < MIN_LENGTH) return Result.TOO_SHORT;
         if (value.length() > MAX_LENGTH) return Result.TOO_LONG;
         if (!ALLOWED.matcher(value).matches()) return Result.BAD_CHARACTERS;
-        if (RESERVED.contains(value)) return Result.RESERVED;
+        if (RESERVED.contains(PADDING.matcher(value).replaceAll(""))) return Result.RESERVED;
         if (OffensiveLanguage.in(value)) return Result.OFFENSIVE;
         return Result.OK;
     }

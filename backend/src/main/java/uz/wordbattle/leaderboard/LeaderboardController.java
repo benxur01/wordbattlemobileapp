@@ -43,7 +43,7 @@ public class LeaderboardController {
         // The list is the head of the whole ladder, so the rank each row gets
         // is exactly rankOf its rating — the number the pinned row and the
         // profile show.
-        return new Board(ranked(top, me), new Row(userService.rankOf(me), UserDto.of(me), true));
+        return new Board(ranked(top, me), new Row(userService.rankOf(me), UserDto.own(me), true));
     }
 
     /** Me plus my friends, ranked among themselves. */

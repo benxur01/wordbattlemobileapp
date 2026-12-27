@@ -78,6 +78,23 @@ services:
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM kerak - ./init-env.sh}
       AUTH_ATTEMPTS_PER_MINUTE: ${AUTH_ATTEMPTS_PER_MINUTE:-10}
       AUTH_ATTEMPT_BURST: ${AUTH_ATTEMPT_BURST:-20}
+      # The limits an operator may have to move, with application.yml's own
+      # defaults; what each of them is for is in ../README.md. Those on an
+      # address first, for players who are many behind one.
+      REQUESTS_PER_ADDRESS_PER_SECOND: ${REQUESTS_PER_ADDRESS_PER_SECOND:-100}
+      REQUESTS_PER_ADDRESS_BURST: ${REQUESTS_PER_ADDRESS_BURST:-500}
+      WS_CONNECTS_PER_ADDRESS_PER_MINUTE: ${WS_CONNECTS_PER_ADDRESS_PER_MINUTE:-600}
+      WS_CONNECTS_PER_ADDRESS_BURST: ${WS_CONNECTS_PER_ADDRESS_BURST:-400}
+      REGISTRATIONS_PER_ADDRESS_PER_HOUR: ${REGISTRATIONS_PER_ADDRESS_PER_HOUR:-200}
+      GOOGLE_SIGN_INS_PER_MINUTE: ${GOOGLE_SIGN_INS_PER_MINUTE:-120}
+      GOOGLE_SIGN_IN_BURST: ${GOOGLE_SIGN_IN_BURST:-300}
+      LOGIN_FAILURES_PER_ACCOUNT: ${LOGIN_FAILURES_PER_ACCOUNT:-10}
+      # Below what the mail provider allows in a day.
+      MAIL_CODES_PER_DAY: ${MAIL_CODES_PER_DAY:-500}
+      # Only a web build of the game needs the token in the socket's address.
+      WS_TOKEN_IN_QUERY: ${WS_TOKEN_IN_QUERY:-true}
+      # ADMIN_LOCAL_ONLY is left out on purpose: everything comes through Caddy
+      # here, so it would close the panel to everybody.
     # Caddy finds it as app:8080; nothing outside this file can.
     networks: [edge, data]
     mem_limit: ${APP_MEMORY:-1100m}

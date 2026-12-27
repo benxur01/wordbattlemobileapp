@@ -18,6 +18,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.config.BuiltInDefaults;
 
 /** Stands in for Google: the JWK set is handed over locally, no network. */
 class GoogleAuthServiceTest {
@@ -38,12 +39,12 @@ class GoogleAuthServiceTest {
                 new AppProperties.Google(webClientId),
                 new AppProperties.Duel(15, 3, 9, 12, Set.of('x', 'z')),
                 new AppProperties.Matchmaking(75, 25, 400, 3, 12, 75),
-                new AppProperties.Rating(Duration.ofHours(24), 3),
+                new AppProperties.Rating(Duration.ofHours(24), 3, 3),
                 new AppProperties.Cors(List.of()),
                 new AppProperties.Limits(20, 40, 64),
                 new AppProperties.Presence(Duration.ofSeconds(65), Duration.ofSeconds(10)),
                 new AppProperties.Auth(10, 20),
-                new AppProperties.Admin(""),
+                new AppProperties.Admin("", false),
                 new AppProperties.Tournament(
                         Duration.ofHours(24),
                         new AppProperties.Tournament.Global(
@@ -52,6 +53,7 @@ class GoogleAuthServiceTest {
                 new AppProperties.AppLinks(List.of(), ""),
                 new AppProperties.Legal("support@example.uz", "Word Battle"),
                 new AppProperties.Recovery(""),
+                BuiltInDefaults.protection(),
                 ZoneId.of("Asia/Tashkent"),
                 true);
         return new GoogleAuthService(props, new ObjectMapper(), GoogleAuthServiceTest::googleCerts);

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.lang.NonNull;
@@ -16,6 +17,7 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import uz.wordbattle.auth.JwtService;
 import uz.wordbattle.common.ApiException;
+import uz.wordbattle.common.RepeatedFailures;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.friend.FriendService;
 import uz.wordbattle.friend.PresenceService;
@@ -28,6 +30,8 @@ import uz.wordbattle.match.TeamDuelSession;
 import uz.wordbattle.match.TeamInviteService;
 import uz.wordbattle.match.TeamMatchmakingService;
 import uz.wordbattle.match.TeamService;
+import uz.wordbattle.protection.JsonInput;
+import uz.wordbattle.protection.PlayLimits;
 import uz.wordbattle.tournament.TournamentService;
 import uz.wordbattle.user.UserDto;
 import uz.wordbattle.user.UserService;
@@ -43,6 +47,16 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
     /** Where a connection keeps the time it was last heard from — see {@link #afterConnectionClosed}. */
     private static final String HEARD_AT = "heardAt";
+
+    /** The longest frame there is: a chat line, four bytes to a character, with room to spare. */
+    private static final int MAX_FRAME = 8 * 1024;
+
+    /** What of an unknown frame's type is worth repeating to whoever sent it. */
+    private static final int MAX_ECHO = 32;
+
+    /** Frames that ask for a game. Any of them can end in a duel, and a duel is written down. */
+    private static final Set<String> ASKS_FOR_A_GAME =
+            Set.of("queue.join", "queue.bot", "invite.send", "team_invite.send", "team.queue.join");
 
     private final ObjectMapper mapper;
     private final JwtService jwt;
@@ -60,6 +74,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private final TeamMatchmakingService teamMatchmaking;
     private final TeamDuelService teamDuels;
     private final TeamService teams;
+    private final PlayLimits limits;
+    private final RepeatedFailures failures;
 
     public GameSocketHandler(
             ObjectMapper mapper,
@@ -77,7 +93,9 @@ public class GameSocketHandler extends TextWebSocketHandler {
             TeamInviteService teamInvites,
             TeamMatchmakingService teamMatchmaking,
             TeamDuelService teamDuels,
-            TeamService teams) {
+            TeamService teams,
+            PlayLimits limits,
+            RepeatedFailures failures) {
         this.mapper = mapper;
         this.jwt = jwt;
         this.sockets = sockets;
@@ -94,6 +112,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
         this.teamMatchmaking = teamMatchmaking;
         this.teamDuels = teamDuels;
         this.teams = teams;
+        this.limits = limits;
+        this.failures = failures;
     }
 
     private Long userIdOf(WebSocketSession session) {
@@ -101,10 +121,31 @@ public class GameSocketHandler extends TextWebSocketHandler {
         return value instanceof Long id ? id : null;
     }
 
+    /**
+     * Nothing may escape from here, or from {@link #handleTextMessage}. Spring
+     * closes the session of a handler that throws and writes it down at ERROR
+     * along with the address it was opened at — and in a browser that is where
+     * the token is.
+     */
     @Override
-    public void afterConnectionEstablished(@NonNull WebSocketSession session) throws IOException {
+    public void afterConnectionEstablished(@NonNull WebSocketSession session) {
         Long userId = userIdOf(session);
         if (userId == null) return;
+        try {
+            welcome(session, userId);
+        } catch (IOException | RuntimeException e) {
+            // An account deleted while its socket was being opened is no failure.
+            if (!(e instanceof ApiException)) failures.log(log, "Socket could not be opened", e);
+            try {
+                session.close(CloseStatus.SERVER_ERROR);
+            } catch (IOException ignored) {
+                // Gone already.
+            }
+        }
+    }
+
+    private void welcome(WebSocketSession session, Long userId) throws IOException {
+        session.setTextMessageSizeLimit(MAX_FRAME);
         session.getAttributes().put(HEARD_AT, Instant.now());
 
         // Registering is also what puts them online — presence reads the live
@@ -135,7 +176,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
         log.info("Socket connected: user={} online={}", userId, presence.onlineCount());
 
         Map<String, Object> hello = new LinkedHashMap<>();
-        hello.put("user", UserDto.of(users.require(userId)));
+        hello.put("user", UserDto.own(users.require(userId)));
         hello.put("rules", Map.of(
                 "turnSeconds", props.duel().turnSeconds(),
                 "minWordLength", props.duel().minWordLength(),
@@ -220,8 +261,13 @@ public class GameSocketHandler extends TextWebSocketHandler {
 
         Envelope envelope;
         try {
-            envelope = mapper.readValue(message.getPayload(), Envelope.class);
+            envelope = JsonInput.read(mapper, message.getPayload(), Envelope.class);
         } catch (Exception e) {
+            sockets.sendError(userId, "bad_frame", "Xabarni o'qib bo'lmadi");
+            return;
+        }
+        // Which is how JSON writes nothing at all.
+        if (envelope == null) {
             sockets.sendError(userId, "bad_frame", "Xabarni o'qib bo'lmadi");
             return;
         }
@@ -229,6 +275,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
         String type = envelope.type() == null ? "" : envelope.type();
         // Per-frame traffic at INFO buried everything else in the log.
         if (!"ping".equals(type)) log.debug("Frame from {}: {}", userId, type);
+        if (ASKS_FOR_A_GAME.contains(type) && !limits.allowGame(userId)) {
+            sockets.sendError(userId, "too_many_games", "Juda tez-tez jang boshlayapsiz — biroz kuting");
+            return;
+        }
         try {
             switch (type) {
                 case "ping" -> {
@@ -269,7 +319,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 case "team_duel.forfeit" -> teamDuels.forfeit(userId);
                 case "team_duel.chat" -> teamDuels.sendChat(userId, text(envelope, "text"));
                 case "team_duel.reaction" -> teamDuels.sendReaction(userId, text(envelope, "emoji"));
-                default -> sockets.sendError(userId, "unknown_type", "Noma'lum xabar turi: " + type);
+                default -> sockets.sendError(userId, "unknown_type", "Noma'lum xabar turi: " + echoOf(type));
             }
         } catch (ApiException e) {
             // The tournament actions above are the only frames that fail this way
@@ -279,7 +329,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
             // the REST routes that share this service.
             sockets.sendError(userId, e.code(), e.getMessage());
         } catch (Exception e) {
-            log.warn("Socket frame '{}' from {} failed", type, userId, e);
+            failures.log(log, "Socket frame '" + type + "' failed", e);
             sockets.sendError(userId, "frame_failed", "Amalni bajarib bo'lmadi");
         }
     }
@@ -309,7 +359,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        rateLimiter.forget(userId);
+        rateLimiter.disconnected(userId);
         matchmaking.leave(userId);
         invites.cancelAllFor(userId);
         // Dropping out of a live duel hands the win to the opponent, exactly as
@@ -359,6 +409,14 @@ public class GameSocketHandler extends TextWebSocketHandler {
             teamDuels.stopSpectating(callerId);
             duels.spectate(callerId, targetUserId);
         }
+    }
+
+    /** Cut by whole characters, since half of one cannot be sent. */
+    private static String echoOf(String type) {
+        return type.codePoints()
+                .limit(MAX_ECHO)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                .toString();
     }
 
     private String text(Envelope envelope, String field) {

@@ -18,6 +18,8 @@ import uz.wordbattle.admin.AdminAuthFilter;
 import uz.wordbattle.auth.AuthRateLimiter;
 import uz.wordbattle.auth.JwtAuthFilter;
 import uz.wordbattle.auth.RestAuthEntryPoint;
+import uz.wordbattle.protection.AccountRateLimiter;
+import uz.wordbattle.protection.AddressRateLimiter;
 
 @Configuration
 @EnableWebSecurity
@@ -25,6 +27,8 @@ public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
     private final AuthRateLimiter authRateLimiter;
+    private final AddressRateLimiter addressRateLimiter;
+    private final AccountRateLimiter accountRateLimiter;
     private final AdminAuthFilter adminAuthFilter;
     private final RestAuthEntryPoint authEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
@@ -33,12 +37,16 @@ public class SecurityConfig {
     public SecurityConfig(
             JwtAuthFilter jwtAuthFilter,
             AuthRateLimiter authRateLimiter,
+            AddressRateLimiter addressRateLimiter,
+            AccountRateLimiter accountRateLimiter,
             AdminAuthFilter adminAuthFilter,
             RestAuthEntryPoint authEntryPoint,
             RestAccessDeniedHandler accessDeniedHandler,
             AppProperties props) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.authRateLimiter = authRateLimiter;
+        this.addressRateLimiter = addressRateLimiter;
+        this.accountRateLimiter = accountRateLimiter;
         this.adminAuthFilter = adminAuthFilter;
         this.authEntryPoint = authEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
@@ -99,11 +107,15 @@ public class SecurityConfig {
                 // bcrypt comparison. Registered relative to JwtAuthFilter,
                 // which the line above adds, so the two cannot be reordered.
                 .addFilterBefore(authRateLimiter, JwtAuthFilter.class)
+                // The allowance for everything is asked first of all, and the
+                // one for an account as soon as it is known whose it is.
+                .addFilterBefore(addressRateLimiter, AuthRateLimiter.class)
+                .addFilterAfter(accountRateLimiter, JwtAuthFilter.class)
                 // After the token has named a player, since that is what this
                 // one looks the admin role up for. The position is expressed
                 // relative to JwtAuthFilter, which the line above is what
                 // registers — so the two calls cannot be reordered.
-                .addFilterAfter(adminAuthFilter, JwtAuthFilter.class)
+                .addFilterAfter(adminAuthFilter, AccountRateLimiter.class)
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable());
         return http.build();

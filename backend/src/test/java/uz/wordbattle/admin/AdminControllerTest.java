@@ -824,11 +824,12 @@ class AdminControllerTest {
                 props.limits(),
                 props.presence(),
                 props.auth(),
-                new AppProperties.Admin(bootstrapUserId),
+                new AppProperties.Admin(bootstrapUserId, false),
                 props.tournament(),
                 props.appLinks(),
                 props.legal(),
                 props.recovery(),
+                props.protection(),
                 props.timeZone(),
                 props.devLoginEnabled());
         return new AdminBootstrap(users, configured, transactionManager);

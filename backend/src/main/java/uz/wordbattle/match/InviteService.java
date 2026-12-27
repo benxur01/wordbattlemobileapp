@@ -24,6 +24,7 @@ public class InviteService {
     public record Invite(String id, long fromUserId, long toUserId, Instant createdAt) {}
 
     private final Map<String, Invite> invites = new ConcurrentHashMap<>();
+    private final RecentRefusals refusals;
 
     private final AppProperties props;
     private final SocketRegistry sockets;
@@ -51,6 +52,7 @@ public class InviteService {
         this.live = live;
         this.matchmaking = matchmaking;
         this.blocks = blocks;
+        this.refusals = new RecentRefusals(props.protection().play().pauseAfterRefusal());
     }
 
     public void send(long fromUserId, long toUserId) {
@@ -82,8 +84,16 @@ public class InviteService {
             return;
         }
 
+        if (refusals.tooSoon(fromUserId, toUserId)) {
+            sockets.sendError(fromUserId, "invite_refused", "Do'stingiz hozirgina rad etdi — birozdan keyin chaqiring");
+            return;
+        }
+
         Invite invite = new Invite(UUID.randomUUID().toString(), fromUserId, toUserId, Instant.now());
-        invites.put(invite.id(), invite);
+        if (!addUnlessWaiting(invite)) {
+            sockets.sendError(fromUserId, "invite_pending", "Chaqiruv allaqachon yuborilgan — javobini kuting");
+            return;
+        }
 
         UserDto from = UserDto.of(users.require(fromUserId));
         UserDto to = UserDto.of(users.require(toUserId));
@@ -111,6 +121,20 @@ public class InviteService {
     }
 
     /**
+     * One at a time from the same player to the same friend: an invite is a
+     * screen over whatever they were doing, and a script could put up twenty of
+     * them a second. Looked for and added in one step, or the twenty would all
+     * find nothing there. Two who ask each other at once may.
+     */
+    private synchronized boolean addUnlessWaiting(Invite invite) {
+        for (Invite waiting : invites.values()) {
+            if (waiting.fromUserId() == invite.fromUserId() && waiting.toUserId() == invite.toUserId()) return false;
+        }
+        invites.put(invite.id(), invite);
+        return true;
+    }
+
+    /**
      * Both sides are re-checked here, not just at {@link #send}: an invite sits
      * around for its whole timeout, and either player can start a duel through
      * matchmaking while it waits. Accepting without looking used to start a
@@ -119,9 +143,10 @@ public class InviteService {
      * screen whose every word came back "no active duel".
      */
     public void accept(long userId, String inviteId) {
-        Invite invite = invites.get(inviteId);
+        // A frame need not say which: this map takes no null, and threw.
+        Invite invite = inviteId == null ? null : invites.get(inviteId);
         if (invite == null || invite.toUserId() != userId) {
-            invites.remove(inviteId);
+            if (invite != null) invites.remove(inviteId);
             sockets.sendError(userId, "invite_gone", "Chaqiruv topilmadi yoki eskirgan");
             return;
         }
@@ -148,7 +173,7 @@ public class InviteService {
             return;
         }
         invites.remove(inviteId);
-        if (duels.start(invite.fromUserId(), invite.toUserId()) == null) {
+        if (duels.startInvited(invite.fromUserId(), invite.toUserId()) == null) {
             // Refused because one of the two was registered into a duel in the
             // instant between the checks above and the start. Either could be
             // the busy one, so neither is blamed — but somebody has to be told,
@@ -170,10 +195,12 @@ public class InviteService {
     }
 
     public void decline(long userId, String inviteId) {
-        Invite invite = invites.get(inviteId);
+        Invite invite = inviteId == null ? null : invites.get(inviteId);
         // Only the two players in an invite may cancel it.
         if (invite == null || (invite.fromUserId() != userId && invite.toUserId() != userId)) return;
         invites.remove(inviteId);
+        // Taking back an invite of one's own refuses nobody.
+        if (invite.toUserId() == userId) refusals.turnedDown(invite.fromUserId(), userId);
         long other = invite.fromUserId() == userId ? invite.toUserId() : invite.fromUserId();
         sockets.send(other, "invite.declined", Map.of("inviteId", inviteId));
     }
@@ -190,6 +217,7 @@ public class InviteService {
 
     @Scheduled(fixedDelay = 1000)
     public void expireOldInvites() {
+        refusals.forgetOld();
         Instant deadline = Instant.now().minusSeconds(props.duel().inviteTimeoutSeconds());
         invites.values().removeIf(invite -> {
             if (invite.createdAt().isAfter(deadline)) return false;

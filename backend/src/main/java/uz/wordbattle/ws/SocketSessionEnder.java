@@ -83,7 +83,7 @@ public class SocketSessionEnder implements AccountDeletionService.SessionEnder {
         // Seen now only if there was a socket to close: banning somebody who has
         // not played for a month is not a visit from them.
         if (sockets.disconnect(userId)) users.markSeen(userId);
-        rateLimiter.forget(userId);
+        rateLimiter.disconnected(userId);
         matchmaking.leave(userId);
         invites.cancelAllFor(userId);
         // A seat in the stands is given up like any other. Kept, it was still

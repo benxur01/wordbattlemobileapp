@@ -349,6 +349,7 @@ public class MatchResultService {
         }
         match.setFinishedAt(now);
         match.setRated(session.rated() && two != null);
+        match.setInvited(session.invited());
         match.setDuelId(session.id());
         matches.save(match);
 

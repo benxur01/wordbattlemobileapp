@@ -2,7 +2,16 @@ package uz.wordbattle.user;
 
 import uz.wordbattle.rating.Glicko2;
 
-/** The compact user shape the client renders in avatars, rows and headers. */
+/**
+ * The compact user shape the client renders in avatars, rows and headers.
+ *
+ * <p>{@code displayName} is what Google says somebody is called, which is their
+ * own name and surname more often than not. It stands in for a nickname until
+ * there is one, and no longer than that: a player who has chosen what to be
+ * called here is not called anything else in front of the others. They see it
+ * themselves, by way of {@link #own}, and so does the admin panel, which has a
+ * shape of its own.
+ */
 public record UserDto(
         Long id,
         String nickname,
@@ -35,11 +44,21 @@ public record UserDto(
      */
     public static final double PROVISIONAL_DEVIATION = 110;
 
+    /** A player as anybody else sees them. */
     public static UserDto of(User user) {
+        return dto(user, user.getNickname() == null ? user.getDisplayName() : null);
+    }
+
+    /** A player as they see themselves. Never to be sent to somebody else. */
+    public static UserDto own(User user) {
+        return dto(user, user.getDisplayName());
+    }
+
+    private static UserDto dto(User user, String displayName) {
         return new UserDto(
                 user.getId(),
                 user.getNickname(),
-                user.getDisplayName(),
+                displayName,
                 user.initial(),
                 user.getCity(),
                 (int) Math.round(user.getRating()),

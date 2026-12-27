@@ -23,6 +23,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import uz.wordbattle.config.AppProperties;
+import uz.wordbattle.config.BuiltInDefaults;
 
 /**
  * The bucket in front of the password routes, and the boundary it is drawn on.
@@ -64,12 +65,12 @@ class AuthRateLimiterTest {
                 new AppProperties.Google(""),
                 new AppProperties.Duel(15, 3, 9, 12, Set.of('x', 'z')),
                 new AppProperties.Matchmaking(75, 40, 500, 3, 35, 75),
-                new AppProperties.Rating(Duration.ofHours(24), 3),
+                new AppProperties.Rating(Duration.ofHours(24), 3, 3),
                 new AppProperties.Cors(List.of()),
                 new AppProperties.Limits(20, 40, 64),
                 new AppProperties.Presence(Duration.ofSeconds(65), Duration.ofSeconds(10)),
                 new AppProperties.Auth(attemptsPerMinute, burst),
-                new AppProperties.Admin(""),
+                new AppProperties.Admin("", false),
                 new AppProperties.Tournament(
                         Duration.ofHours(24),
                         new AppProperties.Tournament.Global(
@@ -78,6 +79,7 @@ class AuthRateLimiterTest {
                 new AppProperties.AppLinks(List.of(), ""),
                 new AppProperties.Legal("support@example.uz", "Word Battle"),
                 new AppProperties.Recovery(""),
+                BuiltInDefaults.protection(),
                 ZoneId.of("Asia/Tashkent"),
                 false);
         return new AuthRateLimiter(props, JSON);
