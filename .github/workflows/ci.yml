@@ -57,3 +57,44 @@ jobs:
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"'
       - run: flutter pub get
       - run: flutter build apk --debug
+
+  # The files a real server is installed from. None of them runs in any test
+  # above, and the first machine to find a mistake in them would be the one with
+  # the players on it. So a whole server is made here, the way QOLLANMA.md says.
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend/deploy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # stack.sh pushes and updates, which a shallow copy cannot do.
+          fetch-depth: 0
+      - name: The scripts read well
+        run: |
+          for script in *.sh *.example test/*.sh; do bash -n "$script"; done
+          shellcheck --severity=warning --external-sources --source-path=SCRIPTDIR *.sh *.example test/*.sh
+      # The runner has Docker already, so setup.sh would never go this way.
+      - name: Docker installs from its own repository
+        run: |
+          docker run --rm -v "$PWD:/deploy:ro" ubuntu:24.04 bash -c \
+            'source /deploy/setup.sh && install_base && install_docker && docker compose version && age --version'
+      - name: setup.sh, twice
+        run: |
+          sudo git config --system --add safe.directory '*'
+          git init --quiet --bare -b main /tmp/origin.git
+          git push --quiet /tmp/origin.git HEAD:refs/heads/main
+          sudo git clone --quiet file:///tmp/origin.git /opt/wordbattle
+          cd /opt/wordbattle/backend/deploy
+          # Nobody signs in to a runner with a key, and so the password stays.
+          if sudo ./setup.sh --ssh-keys-only; then exit 1; fi
+          test ! -e /etc/ssh/sshd_config.d/00-wordbattle.conf
+          sudo ./setup.sh
+          sudo ./setup.sh
+          sudo ufw status verbose
+          sudo ufw status | grep -q '^443/tcp .*ALLOW'
+          systemctl list-timers wordbattle-backup.timer
+      - name: The whole stack
+        run: ./test/stack.sh file:///tmp/origin.git
