@@ -8,6 +8,8 @@
 	# A request that fails is logged with who sent it and what it carried. The
 	# privacy policy says neither is kept, and the token is in the headers.
 	log default {
+		# The healthcheck asks it something twice a minute, for ever.
+		exclude admin.api
 		format filter {
 			wrap json
 			fields {
