@@ -133,7 +133,7 @@ done
 part "a player, and a socket that stays open"
 token=$(register ci_first)
 [[ -n $token ]] || die "no token"
-python3 "$(dirname "$0")/socket.py" "$DOMAIN" "$ca" "$token" 75
+python3 "$(dirname "$0")/hold_socket.py" "$DOMAIN" "$ca" "$token" 75
 
 part "whose sign-in limit it is"
 attempt() {

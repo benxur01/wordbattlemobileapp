@@ -1,6 +1,6 @@
 """Opens the game's WebSocket through Caddy and sees that it is left open.
 
-socket.py DOMAIN CA_FILE TOKEN SECONDS
+hold_socket.py DOMAIN CA_FILE TOKEN SECONDS
 """
 
 import base64
