@@ -60,6 +60,9 @@ class GameSocket {
   bool _closedByUs = false;
   bool _away = false;
 
+  /// Whether the server has said anything on the socket there is now.
+  bool _heard = false;
+
   /// Which socket the fields below currently describe.
   ///
   /// Every [_open] claims the next number and hands it to its own callbacks, so
@@ -99,10 +102,31 @@ class GameSocket {
     _open();
   }
 
+  /// The server is at another address now: a dial that was being waited for, or
+  /// one the old address has not answered, is made again at once.
+  ///
+  /// A socket that works is left alone. It is the same server at the other end,
+  /// and a duel may be going on over it. So is one there is none of on purpose —
+  /// before a login, after a logout, or with the account on another device.
+  void redial() {
+    final waiting = _reconnectTimer?.isActive ?? false;
+    final channel = _channel;
+    if (!waiting && (channel == null || _heard)) return;
+    _reconnectTimer?.cancel();
+    _heartbeat?.cancel();
+    _subscription?.cancel();
+    _subscription = null;
+    _channel = null;
+    unawaited(channel?.sink.close());
+    _attempt = 0;
+    _open();
+  }
+
   void _open() {
     final token = _token;
     if (token == null) return;
     final generation = ++_generation;
+    _heard = false;
 
     _status.add(SocketStatus.connecting);
     try {
@@ -138,6 +162,7 @@ class GameSocket {
     // second drop of a session waited the full 15s, which is longer than the
     // server's disconnect grace, and the player lost a duel they were winning.
     _attempt = 0;
+    _heard = true;
     if (raw is! String) return;
     try {
       final json = jsonDecode(raw) as Map<String, dynamic>;

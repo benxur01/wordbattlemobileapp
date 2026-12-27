@@ -14,6 +14,7 @@ import 'api/game_socket.dart';
 import 'api/google_auth.dart';
 import 'api/live_state.dart';
 import 'api/models.dart';
+import 'api/server_address.dart';
 import 'api/session.dart';
 import 'api/tournament_models.dart';
 import 'audio/sound_effects.dart';
@@ -332,6 +333,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   late final ApiClient _api = widget.api ?? ApiClient();
   late final Session _session = Session(_api);
   late final GameSocket _socket = widget.socket ?? GameSocket();
+  final ServerAddress _address = ServerAddress.instance;
   final GoogleAuth _google = GoogleAuth();
   final AppLinks _appLinks = AppLinks();
 
@@ -647,6 +649,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _address.addListener(_onServerMoved);
+    unawaited(_address.ready());
     _ticker = Timer.periodic(const Duration(milliseconds: 100), (_) => _onTick());
     _bootstrap();
     _listenForDeepLinks();
@@ -655,6 +659,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _address.removeListener(_onServerMoved);
     _ticker?.cancel();
     _nickDebounce?.cancel();
     _searchDebounce?.cancel();
@@ -689,6 +694,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _socket.away = !appInFront(state);
+    _address.away = !appInFront(state);
     // One an invite lies over is left the same way. It is claimed again when
     // the invite gives the screen back — see [_leaveIncoming].
     final search = _searchUnderInvite ?? screen;
@@ -773,6 +779,15 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       // leaves the app on the loading screen with no way forward.
       _showOffline("Serverga ulanib bo'lmadi");
     }
+  }
+
+  /// The server has been found at another address — see [ServerAddress]. It is
+  /// the same server and the same session, so the app only has to knock there,
+  /// and the player is told nothing but that the connection is back.
+  void _onServerMoved() {
+    if (!mounted) return;
+    _socket.redial();
+    if (screen == WBScreen.offline) unawaited(_bootstrap());
   }
 
   void _showOffline(String message) {
@@ -2441,18 +2456,21 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// rather than inside the app. The external browser is also what keeps this
   /// free of manifest entries — url_launcher needs a `<queries>` block only to
   /// *ask* whether a link can be opened, never to open one.
-  Future<void> openLegalPage(Uri page) async {
+  Future<void> openLegalPage(Uri Function() page) async {
+    // They are linked from the sign-in screen, where nothing may have been asked
+    // of the server yet.
+    if (_address.enabled) await _address.ready();
     bool opened;
     try {
-      opened = await launchUrl(page, mode: LaunchMode.externalApplication);
+      opened = await launchUrl(page(), mode: LaunchMode.externalApplication);
     } on PlatformException {
       opened = false;
     }
     if (!opened && mounted) setState(() => banner = const _Notice.error("Sahifani ochib bo'lmadi"));
   }
 
-  void openTerms() => unawaited(openLegalPage(ApiConfig.termsUrl));
-  void openPrivacyPolicy() => unawaited(openLegalPage(ApiConfig.privacyPolicyUrl));
+  void openTerms() => unawaited(openLegalPage(() => ApiConfig.termsUrl));
+  void openPrivacyPolicy() => unawaited(openLegalPage(() => ApiConfig.privacyPolicyUrl));
 
   // --------------------------------------------------------------- realtime
 

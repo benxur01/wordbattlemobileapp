@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'api_config.dart';
 import 'api_exception.dart';
+import 'server_address.dart';
 
 /// The REST plumbing every client in this app shares: the bearer header on each
 /// call, a timeout that fails instead of hanging, and the rule that turns a
@@ -31,19 +32,24 @@ class RestTransport {
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
-  Future<dynamic> send(Future<http.Response> Function() request) async {
+  /// [repeatable] is for a call that changes nothing on the server, and may be
+  /// made a second time when the server turns out to have moved — see [_follow].
+  Future<dynamic> send(Future<http.Response> Function() request, {bool repeatable = false}) async {
+    final address = ServerAddress.instance;
     // Release builds are HTTPS-only (see [ApiConfig.isCleartext]). One built
     // without `--dart-define=WB_API=https://…` is left on the http:// default,
     // and every call would fail as a dead network, telling the player to check
     // an internet connection that is fine. The socket needs no check of its
     // own: it is only dialed once a call through here has succeeded.
-    if (kReleaseMode && ApiConfig.isCleartext) {
+    if (kReleaseMode && !address.enabled && ApiConfig.isCleartext) {
       throw ApiException(
           'insecure_server', "Server manzili sozlanmagan (WB_API). Ilova HTTPS serverga yo'naltirilmagan.");
     }
     final http.Response response;
     try {
-      response = await request().timeout(_timeout);
+      response = address.enabled
+          ? await _follow(address, request, repeatable: repeatable)
+          : await request().timeout(_timeout);
     } on TimeoutException catch (e) {
       throw ApiException.network(e);
     } catch (e) {
@@ -67,8 +73,53 @@ class RestTransport {
     throw ApiException(code, message, statusCode: response.statusCode);
   }
 
+  /// The same request in a build that looks its server up.
+  ///
+  /// Nobody at the address is a reason to read the file again, and an answer is
+  /// not, whatever it says. Where the file names another address, what only
+  /// reads is asked again there. The rest is left to the player: a request the
+  /// answer to was lost may have been carried out, and it is the same server.
+  Future<http.Response> _follow(
+    ServerAddress address,
+    Future<http.Response> Function() request, {
+    required bool repeatable,
+  }) async {
+    await address.ready();
+    for (var last = !repeatable;; last = true) {
+      final asked = address.current;
+      try {
+        // The file could not be had yet, and `WB_API` is not one to go to.
+        if (kReleaseMode && ApiConfig.isCleartext) throw const _NobodyThere();
+        final response = await request().timeout(_timeout);
+        if (_fromDeadTunnel(response)) throw const _NobodyThere();
+        address.answered(asked);
+        return response;
+      } catch (_) {
+        final looked = address.unreachable(asked);
+        if (last) {
+          unawaited(looked);
+          rethrow;
+        }
+        await looked;
+        if (address.current == asked) rethrow;
+      }
+    }
+  }
+
+  /// Cloudflare's own answer for a tunnel nobody is at the other end of. The
+  /// server's errors all carry a `code`, so a 502 with one is the server's.
+  static bool _fromDeadTunnel(http.Response response) {
+    if (response.statusCode == 530) return true;
+    if (response.statusCode != 502) return false;
+    try {
+      return (jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>)['code'] is! String;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<dynamic> get(String path, [Map<String, dynamic>? query]) =>
-      send(() => _http.get(ApiConfig.rest(path, query), headers: _headers));
+      send(() => _http.get(ApiConfig.rest(path, query), headers: _headers), repeatable: true);
 
   Future<dynamic> post(String path, [Object? body]) =>
       send(() => _http.post(ApiConfig.rest(path), headers: _headers, body: body == null ? null : jsonEncode(body)));
@@ -80,4 +131,8 @@ class RestTransport {
       send(() => _http.delete(ApiConfig.rest(path), headers: _headers, body: body == null ? null : jsonEncode(body)));
 
   void close() => _http.close();
+}
+
+class _NobodyThere implements Exception {
+  const _NobodyThere();
 }

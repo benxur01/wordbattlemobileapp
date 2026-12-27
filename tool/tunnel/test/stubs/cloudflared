@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Stands in for cloudflared: the n-th one started is at stub-tunnel-n. What it
+# does is in $STUB/cloudflared - `ok`, or `refused` for Cloudflare saying no.
+printf '%s\n' "$$" >>"$STUB/started"
+n=$(wc -l <"$STUB/started")
+if [[ $(cat "$STUB/cloudflared") == refused ]]; then
+  echo 'ERR failed to request quick Tunnel: 429 Too Many Requests' >&2
+  exit 1
+fi
+echo "INF |  https://stub-tunnel-$n.trycloudflare.com  |" >&2
+echo 'INF Registered tunnel connection connIndex=0' >&2
+trap 'exit 0' TERM
+while :; do sleep 0.1; done

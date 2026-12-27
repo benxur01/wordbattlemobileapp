@@ -56,6 +56,14 @@ umuman so'rov yubormaydi va har urinishda "Server manzili sozlanmagan
 (`lib/api/rest_transport.dart`). Aks holda u "internetni tekshiring" deb
 yiqilardi va asl sababni hech narsa ko'rsatmasdi.
 
+Domen yo'q paytda server manzili o'zgarib turadi. Uni ilova ommaviy fayldan
+o'qishi mumkin ([`tool/tunnel/`](tool/tunnel/README.md)):
+
+| `--dart-define` | Nima | Berilmasa |
+|---|---|---|
+| `WB_ADDRESS_URL` | `{"api": "https://…"}` yozilgan faylning `https://` manzili | fayl o'qilmaydi, server doim `WB_API` da |
+| `WB_ADDRESS_HOSTS` | fayldagi manzil qaysi domenlar ostida bo'lishi mumkin, vergul bilan. Boshqasi e'tiborga olinmaydi (`WB_API` ning o'z hosti bundan mustasno) | `trycloudflare.com` |
+
 ### Release imzosi
 
 Play debug kalit bilan imzolangan paketni qabul qilmaydi, Google Sign-In esa

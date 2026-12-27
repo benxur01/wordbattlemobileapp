@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Stands in for curl. A file named after a host in $STUB/up is a host that
+# answers, and every address asked is written down in $STUB/asked.
+for word in "$@"; do
+  case $word in http://* | https://*) address=$word ;; esac
+done
+host=${address#*://}
+host=${host%%/*}
+printf '%s\n' "$address" >>"$STUB/asked"
+case $address in
+  */api/auth/dev) cat "$STUB/dev" ;;
+  *) [[ -e $STUB/up/$host ]] || exit 6
+    printf '{"status":"UP"}' ;;
+esac

@@ -1,0 +1,17 @@
+# systemd --user uchun namuna; o'rnatish README.md da. @REPO@ - repo papkasi.
+[Unit]
+Description=Word Battle: tunnelni kuzatish va manzilini e'lon qilish
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=@REPO@/tool/tunnel/watch.sh
+Restart=on-failure
+RestartSec=30
+# Settings that are wrong, or a watcher that runs already.
+RestartPreventExitStatus=2
+# watch.sh closes the tunnel itself; what is left after it is killed.
+KillMode=mixed
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

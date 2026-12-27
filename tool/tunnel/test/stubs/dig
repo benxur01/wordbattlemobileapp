@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Stands in for dig: a name is there once $STUB/named is.
+echo "$*" >>"$STUB/dug"
+case $* in
+  *' NS '*) echo ns1.example.com. ;;
+  *) if [[ -e $STUB/named ]]; then echo 192.0.2.1; else echo ';; communications error'; fi ;;
+esac

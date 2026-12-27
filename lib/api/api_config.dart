@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'server_address.dart';
+
 /// Where the backend lives. Override at build time:
 ///
 ///   flutter run --dart-define=WB_API=http://192.168.1.10:8080
@@ -13,18 +15,30 @@ import 'package:flutter/foundation.dart';
 class ApiConfig {
   const ApiConfig._();
 
-  static const String baseUrl = String.fromEnvironment('WB_API', defaultValue: 'http://localhost:8080');
+  static const String compiledUrl = String.fromEnvironment('WB_API', defaultValue: 'http://localhost:8080');
+
+  /// The address in use: [compiledUrl], unless the build was told of a file that
+  /// says where the server is now — see [ServerAddress]. That one can change
+  /// while the app runs, so it is read at every use and kept nowhere.
+  static String get baseUrl => ServerAddress.instance.current;
 
   /// The host shared tournament links point at. There is no production domain
   /// yet, so the default is a placeholder, and a release build is given the
-  /// real one with `--dart-define=WB_LINK_HOST=<domain>`.
+  /// real one with `--dart-define=WB_LINK_HOST=<domain>`. A build that looks its
+  /// server up and was given none shares the server's address of the moment:
+  /// the link opens in a browser, and for as long as that address lives.
   ///
   /// It has to be the same string as the `wbLinkHost` Gradle property the
   /// Android manifest's App Links filter is built from (see
   /// android/app/build.gradle.kts): otherwise the app shares links that it
   /// does not open itself. The server at that host answers
   /// `/.well-known/assetlinks.json` from its `ASSETLINKS_SHA256`.
-  static const String linkHost = String.fromEnvironment('WB_LINK_HOST', defaultValue: 'wordbattle.example.uz');
+  static String get linkHost {
+    if (_linkHost.isNotEmpty) return _linkHost;
+    return ServerAddress.instance.enabled ? Uri.parse(baseUrl).host : 'wordbattle.example.uz';
+  }
+
+  static const String _linkHost = String.fromEnvironment('WB_LINK_HOST');
 
   /// The address a tournament is shared as — what `app_root.dart` opens the
   /// bracket from when Android hands the app one of these links.

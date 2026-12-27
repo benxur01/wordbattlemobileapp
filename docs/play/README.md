@@ -38,23 +38,26 @@ bo'lsin ([o'rnatish qo'llanmasi](../../backend/deploy/QOLLANMA.md)):
 
 - `https://` bilan ochilsin va **manzili o'zgarmasin**. Vaqtinchalik tunnel
   manzili o'zgarsa, o'rnatilgan ilova ishlamay qoladi va yangi versiya yuklash
-  kerak bo'ladi.
+  kerak bo'ladi — agar u `WB_ADDRESS_URL` bilan qurilmagan bo'lsa (3-qadam).
 - `LEGAL_CONTACT_EMAIL` va `LEGAL_OPERATOR_NAME` haqiqiy qiymatda bo'lsin. Aks
   holda `/privacy`, `/terms` va `/delete-account` da o'rinbosar manzil chiqadi.
 
 ### 3. App bundle
 
-Domen hali yo'q bo'lsa, faqat server manzili beriladi. `WB_LINK_HOST` va
-`wbLinkHost` tashlab ketiladi — turnir havolalari o'rinbosar domenga qaraydi va
-ishlamaydi, qolgan hammasi ishlaydi:
+Hozir, domen yo'q va server tunnel orqasida ekan, ilovaga manzil yozilgan
+faylning o'rni ham beriladi ([`tool/tunnel/`](../../tool/tunnel/README.md) uni
+yangilab turadi). `WB_LINK_HOST` va `wbLinkHost` tashlab ketiladi — turnir
+havolalari o'sha paytdagi server manziliga qaraydi, brauzerda ochiladi va tunnel
+almashguncha ishlaydi:
 
 ```bash
 flutter build appbundle --release \
   --build-number=1 \
-  --dart-define=WB_API=https://<server-manzili>
+  --dart-define=WB_API=https://<hozirgi-tunnel-manzili> \
+  --dart-define=WB_ADDRESS_URL=https://raw.githubusercontent.com/benxur01/wordbattlemobileapp/server-address/server.json
 ```
 
-Domen bor bo'lsa:
+Domen bor bo'lsa (`WB_ADDRESS_URL` siz):
 
 ```bash
 ORG_GRADLE_PROJECT_wbLinkHost=<domen> flutter build appbundle --release \
