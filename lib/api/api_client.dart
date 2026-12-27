@@ -131,8 +131,13 @@ class ApiClient {
     );
   }
 
-  Future<bool> requestRecoveryEmail(String email) async {
-    final json = await _post('/auth/recovery-email/request', {'email': email}) as Map<String, dynamic>;
+  /// The address a forgotten password can be reset through, so whoever could set
+  /// it would have the account: the server wants the password there is for it.
+  Future<bool> requestRecoveryEmail(String email, String currentPassword) async {
+    final json = await _post('/auth/recovery-email/request', {
+      'email': email,
+      'currentPassword': currentPassword,
+    }) as Map<String, dynamic>;
     return json['sent'] as bool? ?? false;
   }
 
@@ -159,6 +164,18 @@ class ApiClient {
 
   Future<UserDto> setCity(String city) async =>
       UserDto.fromJson(await _put('/users/me/city', {'city': city}) as Map<String, dynamic>);
+
+  /// Replaces the password. Every token of the account is dead from then on, the
+  /// one this was asked with too: the answer is a login, and the session goes on
+  /// with what is in it.
+  Future<({String token, UserDto user, bool needsNickname})> changePassword(
+      String currentPassword, String newPassword) async {
+    final json = await _put('/users/me/password', {
+      'currentPassword': currentPassword,
+      'newPassword': newPassword,
+    }) as Map<String, dynamic>;
+    return _loginResult(json);
+  }
 
   /// Deletes the account for good. The token is dead the moment this returns.
   Future<void> deleteAccount() => _delete('/users/me');

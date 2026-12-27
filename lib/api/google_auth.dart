@@ -55,7 +55,8 @@ class GoogleAuth {
     } on GoogleSignInException catch (e) {
       // For the developer: what the player is told below never names the cause,
       // and a cancel is not told at all.
-      debugPrint('GoogleAuth.signIn error: $e');
+      // Not in a release build, where `debugPrint` prints as well.
+      if (kDebugMode) debugPrint('GoogleAuth.signIn error: $e');
       if (e.code == GoogleSignInExceptionCode.canceled) {
         if (!_refusedByGoogle(e.description)) return null;
         throw ApiException('google_refused', _refusedMessage);

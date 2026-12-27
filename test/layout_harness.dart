@@ -679,6 +679,7 @@ const _wayTo = {
   'manage-picking': ['Taklif qilish'],
   'manage-team-picking': ['Taklif qilish'],
   'practice-no-hints': ["O'rta"],
+  'profile-password': ["Parolni o'zgartirish"],
 };
 
 Future<void> reach(WidgetTester tester, String key) async {
@@ -686,7 +687,7 @@ Future<void> reach(WidgetTester tester, String key) async {
   SoundEffects.instance.testPlaybackHandler = (_, _) async {};
   for (final label in _wayTo[key] ?? const <String>[]) {
     // A list builds only what is in view of it.
-    for (var i = 0; i < 20 && find.text(label).evaluate().isEmpty; i++) {
+    for (var i = 0; i < 40 && find.text(label).evaluate().isEmpty; i++) {
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -80));
       await tester.pump();
     }
@@ -706,6 +707,29 @@ Onboarding1Screen _signUp({String? nicknameProblem}) => Onboarding1Screen(
       onPrivacyPolicy: () {},
       onConsent: (_) {},
       nicknameProblem: nicknameProblem,
+    );
+
+/// The profile of an account with a password, the address to reset it by
+/// confirmed or waiting for its code.
+ProfileScreen _profileWith({required bool pending}) => ProfileScreen(
+      profile: _profile,
+      onHome: () {},
+      onFriends: () {},
+      onBoard: () {},
+      friendRequestCount: 2,
+      onHistory: () {},
+      onBlockedUsers: () {},
+      onPrivacyPolicy: () {},
+      onTerms: () {},
+      onLogout: () {},
+      onDeleteAccount: () {},
+      passwordResetAvailable: true,
+      recoveryEmailVerified: !pending,
+      recoveryEmailMasked: pending ? null : 'ja•••@mail.uz',
+      recoveryEmailPending: pending ? 'jasur.karimov@example.com' : null,
+      onChangePassword: (_, _) async => (changed: false, currentProblem: null, newProblem: null),
+      onRequestRecoveryEmail: (_, _) async => (sent: false, passwordProblem: null),
+      onVerifyRecoveryEmail: (_) async => false,
     );
 
 Map<String, Widget> buildScreens() => {
@@ -946,6 +970,8 @@ Map<String, Widget> buildScreens() => {
         onLogout: () {},
         onDeleteAccount: () {},
       ),
+      'profile-password': _profileWith(pending: false),
+      'profile-recovery-pending': _profileWith(pending: true),
       'profile-loading': ProfileScreen(
         profile: null,
         onHome: () {},

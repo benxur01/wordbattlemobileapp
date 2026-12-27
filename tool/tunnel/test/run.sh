@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Tests of watch.sh and publish.sh. They need no internet: cloudflared, curl and
+# Tests of watch.sh, publish.sh and make_address_key.sh. They need no internet: cloudflared, curl and
 # dig are the stand-ins of stubs/, and GitHub is a bare repository in a temporary
 # folder.
 #
@@ -44,6 +44,8 @@ part() {
   git --git-dir="$world/origin.git" config core.logAllRefUpdates true
   export TUNNEL_CONFIG=$world/none TUNNEL_STATE=$world/state TUNNEL_REPO=$world/origin.git
   export TUNNEL_CLOUDFLARED=$here/stubs/cloudflared
+  export TUNNEL_ADDRESS_KEY=$keys/address-key.pem
+  unset TUNNEL_UNSIGNED
   export TUNNEL_EVERY=0.2 TUNNEL_BACKOFF=1 TUNNEL_DNS_WAIT=20 TUNNEL_ANSWER_WAIT=5
 }
 
@@ -84,7 +86,28 @@ stop() {
 
 publish() { "$tunnel/publish.sh" "$@" >"$world/out" 2>&1; }
 origin() { git --git-dir="$world/origin.git" "$@" 2>/dev/null; }
-published() { [[ $(origin show server-address:server.json) == "{\"api\": \"https://stub-tunnel-$1.trycloudflare.com\"}" ]]; }
+published() { signed_by "$keys/address-key.pem" "https://stub-tunnel-$1.trycloudflare.com"; }
+published_unsigned() { [[ $(origin show server-address:server.json) == "{\"api\": \"https://stub-tunnel-$1.trycloudflare.com\"}" ]]; }
+field() { origin show server-address:server.json | sed -nE "s/^\\{\"api\": \"([^\"]*)\", \"t\": ([0-9]+), \"sig\": \"([^\"]*)\"\\}\$/\\$1/p"; }
+# signed_by KEY ADDRESS - what is published is that address, and KEY's word for it.
+signed_by() {
+  [[ $(field 1) == "$2" ]] || return
+  field 3 | openssl base64 -d -A >"$world/sig"
+  openssl pkey -in "$1" -pubout -out "$world/pub" &&
+    printf 'wb-address-v1\n%s\n%s\n' "$2" "$(field 2)" |
+    openssl dgst -sha256 -verify "$world/pub" -signature "$world/sig" >/dev/null 2>&1
+}
+# put_file TEXT - server.json as somebody else who can write to the repository
+# would leave it.
+put_file() {
+  local parent readme blob tree
+  parent=$(origin rev-parse server-address)
+  readme=$(origin rev-parse server-address:README.md)
+  blob=$(printf '%s\n' "$1" | origin hash-object -w --stdin)
+  tree=$(printf '100644 blob %s\tREADME.md\n100644 blob %s\tserver.json\n' "$readme" "$blob" | origin mktree)
+  origin update-ref refs/heads/server-address "$(GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@b GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@b \
+    git --git-dir="$world/origin.git" commit-tree -p "$parent" -m x "$tree")"
+}
 at() { [[ $(cat "$TUNNEL_STATE/tunnel.url" 2>/dev/null) == "https://stub-tunnel-$1.trycloudflare.com" ]]; }
 started() { [[ $(wc -l <"$STUB/started") -eq $1 ]]; }
 said() { grep -q "$1" "$world/out"; }
@@ -107,6 +130,31 @@ foreign_branch() {
 }
 
 readonly ONE=https://stub-tunnel-1.trycloudflare.com TWO=https://stub-tunnel-2.trycloudflare.com
+readonly keys=$work/keys
+
+part "make_address_key.sh"
+make_key() { "$tunnel/make_address_key.sh" "$@" >"$world/out" 2>&1; }
+check "makes a key" make_key "$keys/address-key.pem"
+check "for the owner alone" [ "$(stat -c %a "$keys" "$keys/address-key.pem" | tr '\n' ' ')" = '700 600 ' ]
+modulus=$(openssl rsa -in "$keys/address-key.pem" -noout -modulus)
+check "of 3072 bits" [ ${#modulus} = $((8 + 768)) ]
+check "whose public half is beside it" [ "Modulus=$(cat "$keys/address-key.pub")" = "$modulus" ]
+check "and is shown" said "^${modulus#Modulus=}\$"
+check "with nothing left over" [ "$(ls -A "$keys" | tr '\n' ' ')" = 'address-key.pem address-key.pub ' ]
+before=$(cat "$keys"/*)
+check "never over one that is there" not make_key "$keys/address-key.pem"
+mv "$keys/address-key.pem" "$world/away.pem"
+check "nor over its public half" not make_key "$keys/address-key.pem"
+mv "$world/away.pem" "$keys/address-key.pem"
+check "which are as they were" [ "$(cat "$keys"/*)" = "$before" ]
+check "not in the repository" not make_key "$tunnel/address-key.pem"
+ln -s "$tunnel" "$world/elsewhere"
+check "nor there by another way" not make_key "$world/elsewhere/new/address-key.pem"
+check "and nothing came of it" eval '[[ ! -e $tunnel/new && ! -e $tunnel/address-key.pem ]]'
+mkdir -m 755 "$world/open"
+check "not in a folder open to others" not make_key "$world/open/address-key.pem"
+check "a spare one beside it" make_key "$keys/address-key-spare.pem"
+check "is another" not cmp -s "$keys/address-key.pub" "$keys/address-key-spare.pub"
 
 part "publish.sh"
 foreign_branch main
@@ -126,6 +174,64 @@ rm -rf "$TUNNEL_STATE"
 check "a lost clone is made again" publish "$ONE"
 check "and goes on from what is there" commits 3
 check "main is where it was" [ "$(origin rev-parse main)" = "$main_before" ]
+
+part "publish.sh signs"
+check "an address" publish "$ONE"
+check "so that openssl says it holds" signed_by "$keys/address-key.pem" "$ONE"
+check "and not for another key" not signed_by "$keys/address-key-spare.pem" "$ONE"
+check "with the time it is" [ $(($(date +%s) - $(field 2))) -le 5 ]
+first=$(field 2) first_file=$(origin show server-address:server.json)
+publish "$TWO"
+second=$(field 2)
+check "the next with a later one, in the same second too" [ "$second" -gt "$first" ]
+put_file "$first_file"
+check "an old file put back" publish "$ONE"
+check "is not taken for ours" [ "$(field 2)" -gt "$second" ]
+third=$(field 2)
+put_file "{\"api\": \"$ONE\", \"t\": 99999999999, \"sig\": \"$(field 3)\"}"
+publish "$ONE"
+check "nor is a time somebody else has written" [ "$(field 2)" -lt 9999999999 ]
+check "and it is later still" [ "$(field 2)" -gt "$third" ]
+put_file "{\"api\": \"$ONE\"}"
+check "one with the signature taken off" publish "$ONE"
+check "is signed again" published 1
+date=$(field 2)
+rm -rf "$TUNNEL_STATE"
+printf '#!/bin/sh\necho 1000000000\n' >"$world/date" && chmod +x "$world/date"
+check "a clock that has gone back" env PATH="$world:$PATH" "$tunnel/publish.sh" "$TWO" >/dev/null
+check "does not take the time with it" [ "$(field 2)" -gt "$date" ]
+check "and that is signed as well" published 2
+export TUNNEL_ADDRESS_KEY=$keys/address-key-spare.pem
+check "the spare key" publish "$TWO"
+check "signs the same address anew" signed_by "$keys/address-key-spare.pem" "$TWO"
+
+part "publish.sh and no key"
+unset TUNNEL_ADDRESS_KEY
+check "publishes nothing" not publish "$ONE"
+check "and says what to do" said make_address_key.sh
+export TUNNEL_UNSIGNED=yes
+check "nor for a word that is not 1" not publish "$ONE"
+export TUNNEL_UNSIGNED=1 TUNNEL_ADDRESS_KEY=$world/none.pem
+check "nor when a key is named and is not there" not publish "$ONE"
+check "nothing came of any of them" [ -z "$(origin for-each-ref)" ]
+unset TUNNEL_ADDRESS_KEY
+check "told to go without, it does" publish "$ONE"
+check "as it always did" published_unsigned 1
+check "and says so" said imzosiz
+publish "$ONE"
+check "without a commit each time" commits 1
+mkdir -p "$HOME/wordbattle-keys" && cp "$keys/address-key.pem" "$HOME/wordbattle-keys/"
+check "once there is a key" publish "$ONE"
+check "it is used, whatever was said" published 1
+rm -rf "$HOME/wordbattle-keys"
+unset TUNNEL_UNSIGNED
+cp "$keys/address-key.pem" "$world/open.pem" && chmod 640 "$world/open.pem"
+check "one that others can read is refused" not env TUNNEL_ADDRESS_KEY="$world/open.pem" "$tunnel/publish.sh" "$TWO" 2>/dev/null
+openssl genrsa -out "$world/short.pem" 2048 2>/dev/null
+check "so is a short one" not env TUNNEL_ADDRESS_KEY="$world/short.pem" "$tunnel/publish.sh" "$TWO" 2>/dev/null
+openssl pkey -in "$keys/address-key.pem" -aes256 -passout pass:secret -out "$world/locked.pem"
+check "and one with a password" not env TUNNEL_ADDRESS_KEY="$world/locked.pem" "$tunnel/publish.sh" "$TWO" 2>/dev/null
+check "the address is where it was" published 1
 
 part "publish.sh refuses"
 for address in http://a-b.trycloudflare.com https://evil.com https://eviltrycloudflare.com https://trycloudflare.com \
@@ -221,6 +327,16 @@ mv "$world/away.git" "$world/origin.git"
 check "and it is tried again" soon published 1
 check "over the same tunnel" started 1
 
+part "watch.sh and a key that is not there yet"
+export TUNNEL_ADDRESS_KEY=$world/later.pem
+start
+check "it is said" soon said 'DIQQAT'
+check "with what to do" said make_address_key.sh
+check "the tunnel is open all the same" at 1
+cp "$keys/address-key.pem" "$world/later.pem"
+check "and once there is one the address goes out" soon published 1
+check "over the same tunnel" started 1
+
 part "watch.sh takes over"
 mkdir -p "$TUNNEL_STATE"
 "$here/stubs/cloudflared" tunnel --url http://127.0.0.1:8080 --no-autoupdate 2>/dev/null &
@@ -251,8 +367,9 @@ printf 401 >"$STUB/dev"
 check "until that is closed" soon published 1
 
 part "watch.sh reads its settings"
-printf 'TUNNEL_REPO=%s\nTUNNEL_STATE=~/kept\n' "$TUNNEL_REPO" >"$world/settings"
-unset TUNNEL_REPO TUNNEL_STATE
+mkdir -p "$HOME/kept-key" && cp "$keys/address-key.pem" "$HOME/kept-key/"
+printf 'TUNNEL_REPO=%s\nTUNNEL_STATE=~/kept\nTUNNEL_ADDRESS_KEY=~/kept-key/address-key.pem\n' "$TUNNEL_REPO" >"$world/settings"
+unset TUNNEL_REPO TUNNEL_STATE TUNNEL_ADDRESS_KEY
 check "none is refused" not "$tunnel/watch.sh" 2>/dev/null
 export TUNNEL_CONFIG=$world/settings
 start

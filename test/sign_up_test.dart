@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:word_battle/screens/onboarding1_screen.dart';
@@ -11,7 +11,7 @@ import 'layout_harness.dart' show canvas;
 /// rules and this one did not: it sent anything, and the refusal came back in
 /// the banner, a round trip later and nowhere near the field.
 
-const _tooShort = "Parol kamida 6 ta belgidan iborat bo'lishi kerak";
+const _tooShort = "Parol kamida 8 ta belgidan iborat bo'lishi kerak";
 const _tooSimple = "Parolda kamida bitta harf va bitta raqam bo'lishi kerak";
 
 const _toSignUp = "Akkountingiz yo'qmi? Ro'yxatdan o'tish";
@@ -57,10 +57,33 @@ Matcher get _marked => isA<WBFieldBox>().having((field) => field.tone, 'tone', s
 
 WBFieldBox _passwordField(WidgetTester tester) => tester.widgetList<WBFieldBox>(find.byType(WBFieldBox)).last;
 
+/// What the platform is told of the password field.
+TextField _asGiven(WidgetTester tester) => tester.widget(find.byType(TextField).last);
+
 void main() {
+  testWidgets('the rule is beside the field, and only where a password is chosen', (tester) async {
+    await _signingUp(tester);
+    expect(find.text('kamida 8 ta belgi, harf va raqam'), findsOneWidget);
+    await _tap(tester, _toSignIn);
+    expect(find.text('kamida 8 ta belgi, harf va raqam'), findsNothing);
+  });
+
+  testWidgets('the keyboard learns no password, and a password manager may fill it in', (tester) async {
+    await _signingUp(tester);
+    expect(_asGiven(tester).autofillHints, [AutofillHints.newPassword]);
+    await _tap(tester, _toSignIn);
+    expect(_asGiven(tester).autofillHints, [AutofillHints.password]);
+    for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
+      expect(field.enableIMEPersonalizedLearning, isFalse);
+      expect(field.enableSuggestions, isFalse);
+      expect(field.autocorrect, isFalse);
+    }
+    expect(_asGiven(tester).obscureText, isTrue);
+  });
+
   testWidgets('a password the server would refuse is not sent, and the reason is under the field', (tester) async {
     final sent = await _signingUp(tester);
-    for (final (password, problem) in [('abc1', _tooShort), ('abcdef', _tooSimple)]) {
+    for (final (password, problem) in [('abc1', _tooShort), ('abcde12', _tooShort), ('abcdefgh', _tooSimple)]) {
       await _type(tester, password);
       await _tap(tester, "Ro'yxatdan o'tish");
       expect(find.text(problem), findsOneWidget);
@@ -78,19 +101,19 @@ void main() {
 
     await _tap(tester, "Ro'yxatdan o'tish");
     expect(find.text(_tooShort), findsOneWidget);
-    await _type(tester, 'abcdef');
+    await _type(tester, 'abcdefgh');
     expect(find.text(_tooSimple), findsOneWidget);
-    await _type(tester, 'abcdef1');
+    await _type(tester, 'abcdefg1');
     expect(find.text(_tooSimple), findsNothing);
     expect(_passwordField(tester), isNot(_marked));
 
     await _tap(tester, "Ro'yxatdan o'tish");
-    expect(sent.signUps, ['abcdef1']);
+    expect(sent.signUps, ['abcdefg1']);
   });
 
   testWidgets('the Done key asks the same', (tester) async {
     final sent = await _signingUp(tester);
-    await _type(tester, 'abcdef');
+    await _type(tester, 'abcdefgh');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
 

@@ -5,6 +5,8 @@ import '../theme.dart';
 import '../api/models.dart';
 import '../audio/sound_effects.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/change_password_card.dart';
+import '../widgets/password_field.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/profile_skeleton.dart';
 import '../widgets/provisional_badge.dart';
@@ -36,6 +38,7 @@ class ProfileScreen extends StatefulWidget {
     this.recoveryEmailMasked,
     this.recoveryEmailPending,
     this.recoveryEmailResendAfterSeconds = 0,
+    this.onChangePassword,
     this.onRequestRecoveryEmail,
     this.onVerifyRecoveryEmail,
     required this.onLogout,
@@ -67,12 +70,19 @@ class ProfileScreen extends StatefulWidget {
   final int favoritesCount;
   final VoidCallback? onFavorites;
 
+  /// Whether the account has a password at all, which is what the server means
+  /// by it: one opened with Google has none to reset, or to change.
   final bool passwordResetAvailable;
   final bool recoveryEmailVerified;
   final String? recoveryEmailMasked;
   final String? recoveryEmailPending;
   final int recoveryEmailResendAfterSeconds;
-  final Future<bool> Function(String email)? onRequestRecoveryEmail;
+  final Future<PasswordChange> Function(String current, String fresh)? onChangePassword;
+
+  /// Whether the code was sent, and what was wrong with the password if that is
+  /// why it was not.
+  final Future<({bool sent, String? passwordProblem})> Function(String email, String currentPassword)?
+      onRequestRecoveryEmail;
   final Future<bool> Function(String code)? onVerifyRecoveryEmail;
 
   /// Signs out on this device; the account itself stays.
@@ -104,6 +114,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     text: widget.recoveryEmailPending ?? '',
   );
   late final TextEditingController _recoveryCodeController = TextEditingController();
+  final TextEditingController _recoveryPasswordController = TextEditingController();
+  String? _recoveryPasswordProblem;
   Timer? _recoveryResendTimer;
   DateTime? _recoveryResendDeadline;
   int _recoveryResendSeconds = 0;
@@ -119,6 +131,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _recoveryResendTimer?.cancel();
     _recoveryEmailController.dispose();
     _recoveryCodeController.dispose();
+    _recoveryPasswordController.dispose();
     super.dispose();
   }
 
@@ -138,7 +151,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _recoveryCodeController.clear();
       _editingRecoveryEmail = true;
     }
-    if (widget.recoveryEmailVerified && widget.recoveryEmailPending == null) {
+    // Only when it has come about: folded at every rebuild, the form would be
+    // gone from under a player who is changing an address already confirmed, and
+    // with it what the server had against their password.
+    if (widget.recoveryEmailVerified &&
+        widget.recoveryEmailPending == null &&
+        !(oldWidget.recoveryEmailVerified && oldWidget.recoveryEmailPending == null)) {
       _startRecoveryResendCountdown(0);
       _editingRecoveryEmail = false;
       _recoveryCode = '';
@@ -567,12 +585,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   controller: _recoveryEmailController,
                   enabled: !widget.busy,
                   keyboardType: TextInputType.emailAddress,
-                  textInputAction: hasPending ? TextInputAction.next : TextInputAction.done,
+                  textInputAction: TextInputAction.next,
                   autocorrect: false,
                   enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
                   maxLength: 320,
-                  onChanged: (value) => _recoveryEmail = value,
-                  decoration: _fieldLook('Tiklash emaili'),
+                  onChanged: (value) => setState(() => _recoveryEmail = value),
+                  decoration: formFieldLook('Tiklash emaili'),
                   style: WBText.grotesk(size: 16, weight: FontWeight.w600),
                 ),
                 if (hasPending) ...[
@@ -584,23 +603,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     textInputAction: TextInputAction.done,
                     maxLength: 8,
                     onChanged: (value) => _recoveryCode = value,
-                    decoration: _fieldLook('Emaildagi 8 xonali kod'),
+                    decoration: formFieldLook('Emaildagi 8 xonali kod'),
                     style: WBText.mono(size: 18, weight: FontWeight.w700),
                   ),
                   const SizedBox(height: 12),
-                  WBButton.quiet(
-                    label: widget.busy
-                        ? 'Yuborilmoqda…'
-                        : _recoveryResendSeconds > 0
-                            ? 'Yangi kod ${_recoveryResendSeconds}s dan keyin'
-                            : 'Kodni qayta yuborish',
-                    onTap: widget.busy || _recoveryResendSeconds > 0 || !_validRecoveryEmail
-                        ? null
-                        : _sendRecoveryEmail,
-                    height: 50,
-                    fontSize: 15.5,
-                  ),
-                  const SizedBox(height: 10),
                   WBButton(
                     label: widget.busy ? 'Tekshirilmoqda…' : 'Emailni tasdiqlash',
                     onTap: widget.busy || _recoveryCode.trim().length != 8 ? null : _verifyRecoveryEmail,
@@ -608,11 +614,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     height: 50,
                     fontSize: 15.5,
                   ),
+                  const SizedBox(height: 18),
+                  _recoveryPasswordField(),
+                  const SizedBox(height: 12),
+                  WBButton.quiet(
+                    label: widget.busy
+                        ? 'Yuborilmoqda…'
+                        : _recoveryResendSeconds > 0
+                            ? 'Yangi kod ${_recoveryResendSeconds}s dan keyin'
+                            : 'Kodni qayta yuborish',
+                    onTap: _canSendRecoveryEmail ? _sendRecoveryEmail : null,
+                    height: 50,
+                    fontSize: 15.5,
+                  ),
                 ] else ...[
+                  const SizedBox(height: 12),
+                  _recoveryPasswordField(),
                   const SizedBox(height: 12),
                   WBButton(
                     label: widget.busy ? 'Yuborilmoqda…' : 'Tasdiqlash kodini yuborish',
-                    onTap: widget.busy || !_validRecoveryEmail ? null : _sendRecoveryEmail,
+                    onTap: _canSendRecoveryEmail ? _sendRecoveryEmail : null,
                     tone: WBTone.green,
                     height: 50,
                     fontSize: 15.5,
@@ -634,25 +655,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  static InputDecoration _fieldLook(String label) {
-    OutlineInputBorder outline(Color color) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: color, width: 2),
-        );
-    return InputDecoration(
-      labelText: label,
-      labelStyle: WBText.grotesk(size: 15.5, weight: FontWeight.w500, color: WBColors.textA(.62)),
-      floatingLabelStyle: WBText.grotesk(size: 15.5, weight: FontWeight.w700, color: WBTone.blue.text),
-      counterText: '',
-      filled: true,
-      fillColor: WBColors.bgElevated,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      enabledBorder: outline(WBColors.border),
-      disabledBorder: outline(WBColors.border),
-      focusedBorder: outline(WBTone.blue.fill),
-    );
-  }
+  /// Asked for each time a code is sent, and not kept: the phone may have been
+  /// put down unlocked since, and whoever sets this address has the account.
+  Widget _recoveryPasswordField() => PasswordField(
+        controller: _recoveryPasswordController,
+        label: 'Joriy parol',
+        enabled: !widget.busy,
+        problem: _recoveryPasswordProblem,
+        onChanged: (_) => setState(() => _recoveryPasswordProblem = null),
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _sendRecoveryEmail(),
+      );
+
+  bool get _canSendRecoveryEmail =>
+      !widget.busy &&
+      _validRecoveryEmail &&
+      _recoveryPasswordController.text.isNotEmpty &&
+      // The pause is between two codes, and the button says how long it is.
+      (_recoveryResendSeconds == 0 || (widget.recoveryEmailPending ?? '').isEmpty);
 
   bool get _validRecoveryEmail =>
       RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(_recoveryEmailController.text.trim());
@@ -678,10 +698,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _sendRecoveryEmail() async {
     final request = widget.onRequestRecoveryEmail;
-    if (request == null || widget.busy || !_validRecoveryEmail) return;
-    final sent = await request(_recoveryEmailController.text.trim());
-    if (mounted && sent) {
+    if (request == null || !_canSendRecoveryEmail) return;
+    final (:sent, :passwordProblem) =
+        await request(_recoveryEmailController.text.trim(), _recoveryPasswordController.text);
+    if (!mounted) return;
+    setState(() => _recoveryPasswordProblem = passwordProblem);
+    if (sent) {
       setState(() {
+        _recoveryPasswordController.clear();
         _recoveryEmail = _recoveryEmailController.text.trim();
         _recoveryCode = '';
         _recoveryCodeController.clear();
@@ -703,7 +727,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  /// Signing out and deleting the account. The store this ships through
+  /// The password, signing out and deleting the account. The store this ships through
   /// requires the deletion path to be reachable from inside the app, and a
   /// player who wants off a shared phone needs the sign-out either way.
   Widget _accountSection() {
@@ -712,6 +736,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       children: [
         _SectionTitle('Akkaunt'),
         const SizedBox(height: 12),
+        if (widget.onChangePassword case final change? when widget.passwordResetAvailable) ...[
+          ChangePasswordCard(onChange: change, busy: widget.busy),
+          const SizedBox(height: 10),
+        ],
         WBButton.quiet(
           label: 'Chiqish',
           onTap: widget.busy ? null : widget.onLogout,

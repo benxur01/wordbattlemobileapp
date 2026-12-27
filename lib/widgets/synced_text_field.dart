@@ -26,6 +26,8 @@ class SyncedTextField extends StatefulWidget {
     this.autofocus = false,
     this.enabled = true,
     this.obscureText = false,
+    this.learnFrom = true,
+    this.autofillHints = const [],
   });
 
   final String value;
@@ -44,6 +46,14 @@ class SyncedTextField extends StatefulWidget {
   final bool autofocus;
   final bool enabled;
   final bool obscureText;
+
+  /// Whether the keyboard may remember what is typed here.
+  final bool learnFrom;
+
+  /// An empty list opts the field out of the platform autofill service, which
+  /// otherwise offers the device owner's name for anything that looks like a
+  /// username. A password names itself, so that a password manager can fill it.
+  final List<String> autofillHints;
 
   @override
   State<SyncedTextField> createState() => _SyncedTextFieldState();
@@ -82,10 +92,8 @@ class _SyncedTextFieldState extends State<SyncedTextField> {
       decoration: widget.decoration ?? const InputDecoration(border: InputBorder.none, isDense: true),
       textAlign: widget.textAlign,
       textCapitalization: widget.textCapitalization,
-      // An empty hint list opts the field out of the platform autofill service,
-      // which otherwise offers the device owner's name for anything that looks
-      // like a username.
-      autofillHints: const [],
+      autofillHints: widget.autofillHints,
+      enableIMEPersonalizedLearning: widget.learnFrom,
       autocorrect: widget.autocorrect,
       enableSuggestions: widget.enableSuggestions,
       textInputAction: widget.textInputAction,

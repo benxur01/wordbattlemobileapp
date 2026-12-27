@@ -94,7 +94,7 @@ void main() {
     Future<(AppDriver, List<Map<String, dynamic>>)> filledIn(WidgetTester tester) async {
       final (app, bodies) = await _atTheDoor(tester, 'POST /api/auth/register');
       await _press(app, find.text("Akkountingiz yo'qmi? Ro'yxatdan o'tish"));
-      for (final (i, text) in ['jasur_07', 'jasur@example.com', 'abcdef1'].indexed) {
+      for (final (i, text) in ['jasur_07', 'jasur@example.com', 'abcdefg1'].indexed) {
         await tester.enterText(find.byType(EditableText).at(i), text);
       }
       await tester.pump();

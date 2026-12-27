@@ -3,12 +3,19 @@ import 'dart:convert';
 /// Pure checks for a new password. They are the server's own — the same rules,
 /// in the same order and words as `UserService.validatePassword` — so that a
 /// player hears what is wrong without waiting for a refusal. The server still
-/// has the last word.
+/// has the last word: it also turns down the commonest passwords and the
+/// player's own nickname.
+///
+/// They are for a password being chosen, and never for one being signed in with.
+/// Accounts are older than the rules, and theirs may be shorter.
 class PasswordRules {
   PasswordRules._();
 
-  static const int minLength = 6;
+  static const int minLength = 8;
   static const int maxBytes = 72;
+
+  /// The rules in short, for beside the field.
+  static const String hint = 'kamida $minLength ta belgi, harf va raqam';
 
   static final RegExp _letter = RegExp(r'\p{L}', unicode: true);
   static final RegExp _digit = RegExp(r'\p{Nd}', unicode: true);

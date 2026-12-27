@@ -53,6 +53,19 @@ void main() {
     );
   });
 
+  test('an answer that cannot be read is not quoted: it may be holding a token', () async {
+    final api = ApiClient(
+      httpClient: MockClient((request) async => http.Response('{"token":"a-secret-token","user":{"id"', 200)),
+    );
+
+    await expectLater(
+      api.loginWithPassword('jasur_07', 'parol123'),
+      throwsA(isA<ApiException>()
+          .having((e) => e.code, 'code', 'bad_answer')
+          .having((e) => '$e ${e.cause}', 'all it says', isNot(contains('secret')))),
+    );
+  });
+
   test('a non-JSON error body still produces a usable exception', () async {
     final api = ApiClient(
       httpClient: MockClient((request) async => http.Response('<html>502</html>', 502)),

@@ -58,7 +58,13 @@ class RestTransport {
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.bodyBytes.isEmpty) return null;
-      return jsonDecode(utf8.decode(response.bodyBytes));
+      try {
+        return jsonDecode(utf8.decode(response.bodyBytes));
+      } on FormatException {
+        // Not passed on: it quotes what it could not read, the answer to a login
+        // holds the token, and an error nobody catches ends up in the phone's log.
+        throw ApiException('bad_answer', "Server javobini o'qib bo'lmadi");
+      }
     }
 
     String code = 'http_${response.statusCode}';

@@ -212,7 +212,7 @@ void main() {
         }
 
         await press(find.text("Akkountingiz yo'qmi? Ro'yxatdan o'tish"));
-        for (final (i, text) in ['yomon', 'jasur@example.com', 'abcdef1'].indexed) {
+        for (final (i, text) in ['yomon', 'jasur@example.com', 'abcdefg1'].indexed) {
           await tester.enterText(find.byType(EditableText).at(i), text);
         }
         await press(find.byType(WBCheckBox));

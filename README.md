@@ -45,10 +45,19 @@ rad etadi (`usesCleartextTraffic="false"`). Debug build'da esa `http://` ishlayd
 — `android/app/src/debug/` dagi network security config shuning uchun bor.
 
 ```bash
-flutter build appbundle --release --dart-define=WB_API=https://<domain>
+flutter build appbundle --release --build-number=<N> \
+  --obfuscate --split-debug-info="$HOME/wordbattle-symbols/<N>" \
+  --dart-define=WB_API=https://<domain>
 # Admin panel (web) ham xuddi shunday:
 flutter build web -t lib/main_admin.dart --dart-define=WB_API=https://<domain>
 ```
+
+`--obfuscate` ilova ichidagi sinf va funksiya nomlarini olib tashlaydi, ularni
+qaytaradigan belgilar esa `--split-debug-info` papkasiga yoziladi. Papka repodan
+tashqarida bo'lsin va har bir chiqarilgan versiya uchun saqlansin: usiz xato
+hisobotini o'qib bo'lmaydi (`flutter symbolize -i xato.txt -d
+~/wordbattle-symbols/<N>/app.android-arm64.symbols`). Bu himoya emas, faqat
+ilovani o'rganishni qiyinlashtiradi: maxfiy narsa build ichiga baribir yozilmaydi.
 
 `WB_API` siz yoki `http://` manzil bilan qurilgan release build serverga
 umuman so'rov yubormaydi va har urinishda "Server manzili sozlanmagan
@@ -61,7 +70,8 @@ o'qishi mumkin ([`tool/tunnel/`](tool/tunnel/README.md)):
 
 | `--dart-define` | Nima | Berilmasa |
 |---|---|---|
-| `WB_ADDRESS_URL` | `{"api": "https://…"}` yozilgan faylning `https://` manzili | fayl o'qilmaydi, server doim `WB_API` da |
+| `WB_ADDRESS_URL` | `{"api": "https://…", "t": …, "sig": …}` yozilgan faylning `https://` manzili | fayl o'qilmaydi, server doim `WB_API` da |
+| `WB_ADDRESS_KEYS` | manzilni imzolaydigan kalitning ochiq qismi (`make_address_key.sh` yozgan `.pub`), zaxirasi bilan vergul orqali. Imzosi shu kalitlarga to'g'ri kelmagan manzil qabul qilinmaydi | fayl o'qilmaydi, server doim `WB_API` da |
 | `WB_ADDRESS_HOSTS` | fayldagi manzil qaysi domenlar ostida bo'lishi mumkin, vergul bilan. Boshqasi e'tiborga olinmaydi (`WB_API` ning o'z hosti bundan mustasno) | `trycloudflare.com` |
 
 ### Release imzosi
@@ -105,7 +115,8 @@ shart emas — faqat quyidagilar beriladi:
 | server `.env` | `CORS_ALLOWED_ORIGINS` — faqat admin panel (web) API'dan boshqa origin'da ochilsa | `https://admin.wordbattle.uz` |
 
 ```bash
-flutter build appbundle --release \
+flutter build appbundle --release --build-number=<N> \
+  --obfuscate --split-debug-info="$HOME/wordbattle-symbols/<N>" \
   --dart-define=WB_API=https://wordbattle.uz \
   --dart-define=WB_LINK_HOST=wordbattle.uz
 ```
@@ -165,7 +176,8 @@ Apple Sign-In'dan keyin uni ham qo'shsangiz iOS client uchinchi bo'ladi:
    Bundle ID `com.wordbattle.wordBattle`; tafsilotlar pastda.
 
 Web client ID kodda turgani uchun onboarding'da **Google tugmasi** ko'rinadi.
-Dev login tugmasi Google client ID bo'sh yoki `TODO` bo'lganda paydo bo'ladi.
+Dev login tugmasi Google client ID bo'sh yoki `TODO` bo'lganda paydo bo'ladi,
+release build'da esa hech qachon.
 
 ⚠️ **Test users.** Yangi OAuth client "Testing" holatida bo'ladi va faqat
 Cloud Console → **Audience → Test users** ro'yxatidagi akkauntlar kira oladi;
@@ -278,6 +290,13 @@ o'chirardi: nusxasi bo'lgan odam (eski zaxira nusxa, proxy log, qo'ldan-qo'lga
 o'tgan telefon) akkauntdan yana bir oy foydalana olardi. So'rov muvaffaqiyatsiz
 bo'lsa ham (internet yo'q, server o'chgan) ilova baribir chiqadi — chiqishni
 tarmoq to'sib qo'ymasligi kerak, faqat o'sha token bir oz uzoqroq yashaydi.
+
+**Parolni o'zgartirish** Profil ekranida, hozirgi parol bilan
+(`PUT /api/users/me/password`). Server akkauntning hamma seansini yopadi va javobda
+yangi token beradi: shu telefon davom etadi, qolganlari chiqib ketadi. Tiklash
+emailini qo'yish yoki almashtirish uchun ham hozirgi parol so'raladi, chunki o'sha
+emailga ega odam parolni tiklab oladi. Google bilan ochilgan akkauntda parol
+yo'q, bu bo'limlar ko'rinmaydi.
 
 **Profil ekranida** "Chiqish" va "Akkauntni o'chirish" bor. O'chirish qaytmaydi:
 do'stlar, so'rovlar, reyting tarixi va o'rganilgan so'zlar o'chadi, `users`

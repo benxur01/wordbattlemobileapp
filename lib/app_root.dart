@@ -56,6 +56,7 @@ import 'screens/organize_tournament_manage_screen.dart';
 import 'screens/tournaments_browse_screen.dart';
 import 'widgets/app_canvas.dart';
 import 'widgets/bottom_nav.dart';
+import 'widgets/change_password_card.dart';
 import 'widgets/favorite_words_sheet.dart';
 import 'widgets/friend_head_to_head_sheet.dart';
 import 'widgets/player_actions.dart';
@@ -414,6 +415,12 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// does not replace [me] — see [_loadProfile].
   int _meTold = 0;
   bool busy = false;
+
+  /// While another password is on its way, a token that is refused is only the
+  /// old one, and says nothing about the session: its next token is coming.
+  bool _changingPassword = false;
+
+  /// Whether there is a password on the account; one opened with Google has none.
   bool passwordResetAvailable = false;
   bool recoveryEmailVerified = false;
   String? recoveryEmailMasked;
@@ -927,7 +934,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   }
 
   /// Development escape hatch, offered only while [ApiConfig.googleServerClientId]
-  /// is empty or a placeholder. It disappears as soon as a client ID is set.
+  /// is empty or a placeholder. It disappears as soon as a client ID is set, and
+  /// is in no release build at all.
   Future<void> loginDev() async {
     if (busy) return;
     setState(() {
@@ -1053,16 +1061,75 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> requestRecoveryEmail(String email) async {
-    if (busy) return false;
+  /// The profile screen's "Parolni o'zgartirish".
+  ///
+  /// The server ends every session of the account with it, the one this was
+  /// asked from included, and answers with a token that starts the next. The
+  /// old one may be refused before that answer is here — see
+  /// [_changingPassword].
+  Future<PasswordChange> changePassword(String current, String fresh) async {
+    const nothing = (changed: false, currentProblem: null, newProblem: null);
+    if (busy) return nothing;
+    setState(() {
+      busy = true;
+      banner = null;
+      _changingPassword = true;
+    });
+    try {
+      final login = await _api.changePassword(current, fresh);
+      try {
+        await _session.save(login.token, login.user);
+      } on PlatformException {
+        // The password is changed and this session has its token, whatever the
+        // phone would not store. The next launch asks to sign in, that is all.
+      }
+      if (!mounted) return nothing;
+      _socket.renew(login.token);
+      setState(() {
+        busy = false;
+        me = login.user;
+        banner = const _Notice.success("Parol o'zgardi. Boshqa qurilmalar akkauntdan chiqarildi.");
+      });
+      return (changed: true, currentProblem: null, newProblem: null);
+    } on ApiException catch (e) {
+      if (!mounted || e.isAfterSignOut) return nothing;
+      _changingPassword = false;
+      setState(() => busy = false);
+      if (e.isAboutPassword) return (changed: false, currentProblem: e.message, newProblem: null);
+      if (e.statusCode == 400 && e.code != 'no_password') {
+        return (changed: false, currentProblem: null, newProblem: e.message);
+      }
+      if (e.code == 'network') {
+        // It may have been carried out and only the answer lost.
+        setState(() => banner = const _Notice.error(
+            "Aloqa uzildi. Parol o'zgargan bo'lishi mumkin: qayta kirish so'ralsa, yangisini ham sinab ko'ring."));
+      } else {
+        _onApiError(e);
+      }
+      return nothing;
+    } catch (_) {
+      if (!mounted) return nothing;
+      setState(() {
+        busy = false;
+        banner = const _Notice.error("Parolni o'zgartirib bo'lmadi. Qayta urinib ko'ring.");
+      });
+      return nothing;
+    } finally {
+      _changingPassword = false;
+    }
+  }
+
+  Future<({bool sent, String? passwordProblem})> requestRecoveryEmail(String email, String currentPassword) async {
+    const notSent = (sent: false, passwordProblem: null);
+    if (busy) return notSent;
     setState(() {
       busy = true;
       banner = null;
     });
     try {
-      final sent = await _api.requestRecoveryEmail(email);
+      final sent = await _api.requestRecoveryEmail(email, currentPassword);
       final status = await _api.recoveryEmailStatus();
-      if (!mounted) return false;
+      if (!mounted) return notSent;
       setState(() {
         busy = false;
         passwordResetAvailable = status.passwordResetAvailable;
@@ -1076,11 +1143,16 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
                 : 'Tasdiqlash kodi emailga yuborildi.')
             : const _Notice.error('Pochta xizmati sozlanmagan — emailga kod yuborilmadi.');
       });
-      return sent;
+      return (sent: sent, passwordProblem: null);
     } on ApiException catch (e) {
-      if (!mounted) return false;
+      if (!mounted) return notSent;
+      if (e.isAboutPassword) {
+        // Said under the field it is about.
+        setState(() => busy = false);
+        return (sent: false, passwordProblem: e.message);
+      }
       final latestStatus = e.code == 'recovery_code_wait' ? await _readRecoveryEmailStatus() : null;
-      if (!mounted) return false;
+      if (!mounted) return notSent;
       setState(() {
         busy = false;
         banner = _Notice.error(e.message);
@@ -1092,14 +1164,14 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           recoveryEmailResendAfterSeconds = latestStatus.resendAfterSeconds;
         }
       });
-      return false;
+      return notSent;
     } catch (_) {
-      if (!mounted) return false;
+      if (!mounted) return notSent;
       setState(() {
         busy = false;
         banner = const _Notice.error('So‘rovni yuborib bo‘lmadi. Aloqani tekshirib qayta urinib ko‘ring.');
       });
-      return false;
+      return notSent;
     }
   }
 
@@ -1185,6 +1257,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   void _onApiError(ApiException e) {
     if (!mounted || e.isAfterSignOut) return;
     if (_isSessionOver(e)) {
+      if (_changingPassword) return;
       unawaited(_endSession(const _Notice.info("Sessiya tugadi — qaytadan kiring")));
       return;
     }
@@ -1338,7 +1411,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     try {
       await _api.me();
     } on ApiException catch (e) {
-      if (_isSessionOver(e)) await _endSession(const _Notice.info("Sessiya tugadi — qaytadan kiring"));
+      if (_isSessionOver(e) && !_changingPassword) {
+        await _endSession(const _Notice.info("Sessiya tugadi — qaytadan kiring"));
+      }
     }
   }
 
@@ -1810,9 +1885,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       _pendingDeepLink = uri;
       return;
     }
-    final segments = uri.pathSegments;
-    if (segments.length != 2 || segments[0] != 't') return;
-    final id = int.tryParse(segments[1]);
+    // Any app and any page may send one. `pathSegments` would decode what is in
+    // it, and throws at what is no text.
+    final id = int.tryParse(RegExp(r'^/t/([0-9]{1,18})$').firstMatch(uri.path)?.group(1) ?? '');
     if (id == null) return;
     openTournamentBracket(id);
   }
@@ -4172,7 +4247,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         ),
       WBScreen.onb1 => Onboarding1Screen(
           onGoogle: loginWithGoogle,
-          onDevLogin: ApiConfig.googleConfigured ? null : loginDev,
+          onDevLogin: ApiConfig.googleConfigured || kReleaseMode ? null : loginDev,
           onRegister: registerWithPassword,
           onLogin: loginWithPassword,
           onRequestPasswordReset: requestPasswordReset,
@@ -4389,6 +4464,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           recoveryEmailMasked: recoveryEmailMasked,
           recoveryEmailPending: recoveryEmailPending,
           recoveryEmailResendAfterSeconds: recoveryEmailResendAfterSeconds,
+          onChangePassword: changePassword,
           onRequestRecoveryEmail: requestRecoveryEmail,
           onVerifyRecoveryEmail: verifyRecoveryEmail,
           onLogout: logout,

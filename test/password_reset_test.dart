@@ -9,7 +9,7 @@ import 'layout_harness.dart' show canvas;
 /// Choosing a new password with a reset code. The form took any text at all and
 /// left the server to refuse it; it knows the server's rules itself now.
 
-const _tooShort = "Parol kamida 6 ta belgidan iborat bo'lishi kerak";
+const _tooShort = "Parol kamida 8 ta belgidan iborat bo'lishi kerak";
 const _tooLong = 'Parol hajmi 72 baytdan oshmasin';
 const _tooSimple = "Parolda kamida bitta harf va bitta raqam bo'lishi kerak";
 
@@ -56,13 +56,15 @@ void main() {
       ('', _tooShort),
       ('ab1', _tooShort),
       // Spaces around it do not make it longer.
-      ('  ab12  ', _tooShort),
-      ('ab c12', null),
-      ('abcde1', null),
-      ('abcdef', _tooSimple),
-      ('123456', _tooSimple),
-      ('!!!!!!', _tooSimple),
-      ('пароль1', null),
+      ('  abcd12  ', _tooShort),
+      ('abcde1', _tooShort),
+      ('abcdef1', _tooShort),
+      ('abcd c12', null),
+      ('abcdefg1', null),
+      ('abcdefgh', _tooSimple),
+      ('12345678', _tooSimple),
+      ('!!!!!!!!', _tooSimple),
+      ('пароль12', null),
       ('${'a' * 71}1', null),
       ('${'a' * 72}1', _tooLong),
       // 37 letters and a digit, but 75 bytes.
@@ -76,7 +78,7 @@ void main() {
 
   testWidgets('a password the server would refuse is not sent, and the reason is shown', (tester) async {
     final sent = await _codeSent(tester);
-    for (final (password, problem) in [('abc1', _tooShort), ('abcdef', _tooSimple)]) {
+    for (final (password, problem) in [('abc1', _tooShort), ('abcde12', _tooShort), ('abcdefgh', _tooSimple)]) {
       await _type(tester, password);
       await _tap(tester, 'Parolni yangilash');
       expect(find.text(problem), findsOneWidget);
@@ -91,18 +93,18 @@ void main() {
 
     await _tap(tester, 'Parolni yangilash');
     expect(find.text(_tooShort), findsOneWidget);
-    await _type(tester, 'abcdef');
+    await _type(tester, 'abcdefgh');
     expect(find.text(_tooSimple), findsOneWidget);
-    await _type(tester, 'abcdef1');
+    await _type(tester, 'abcdefg1');
     expect(find.text(_tooSimple), findsNothing);
 
     await _tap(tester, 'Parolni yangilash');
-    expect(sent, ['abcdef1']);
+    expect(sent, ['abcdefg1']);
   });
 
   testWidgets('the Done key asks the same', (tester) async {
     final sent = await _codeSent(tester);
-    await _type(tester, 'abcdef');
+    await _type(tester, 'abcdefgh');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
 

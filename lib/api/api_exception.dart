@@ -27,6 +27,10 @@ class ApiException implements Exception {
   /// nothing about the token, and must never be treated as a logout.
   bool get endsSession => isUnauthorized || code == 'user_not_found';
 
+  /// True when what is wrong is the player's present password, sent along with
+  /// something else that is worth more than an unlocked phone.
+  bool get isAboutPassword => code == 'wrong_password' || code == 'password_required';
+
   @override
   String toString() => 'ApiException($code, $message)';
 }

@@ -325,13 +325,14 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
         const SizedBox(height: 10),
         _field(
           label: 'PAROL',
-          hint: _registering ? "kamida 6 ta belgi, harf va raqam" : 'parolingiz',
+          hint: _registering ? PasswordRules.hint : 'parolingiz',
           value: _password,
           onChanged: (v) => setState(() {
             _password = v;
             if (_passwordProblem != null) _passwordProblem = PasswordRules.problemWith(v);
           }),
           obscureText: true,
+          fresh: _registering,
           focusNode: _passwordFocus,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _submit(),
@@ -447,13 +448,14 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
           const SizedBox(height: 10),
           _field(
             label: 'YANGI PAROL',
-            hint: 'kamida 6 ta belgi, harf va raqam',
+            hint: PasswordRules.hint,
             value: _resetNewPassword,
             onChanged: (v) => setState(() {
               _resetNewPassword = v;
               if (_resetPasswordProblem != null) _resetPasswordProblem = PasswordRules.problemWith(v);
             }),
             obscureText: true,
+            fresh: true,
             maxLength: 72,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _completePasswordReset(),
@@ -566,6 +568,7 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
     required String value,
     required ValueChanged<String> onChanged,
     bool obscureText = false,
+    bool fresh = false,
     bool enabled = true,
     TextInputType? keyboardType,
     int? maxLength,
@@ -588,6 +591,10 @@ class _Onboarding1ScreenState extends State<Onboarding1Screen> {
         textCapitalization: TextCapitalization.none,
         autocorrect: false,
         enableSuggestions: false,
+        learnFrom: false,
+        autofillHints: [
+          if (obscureText) fresh ? AutofillHints.newPassword : AutofillHints.password,
+        ],
         textInputAction: textInputAction,
         maxLength: maxLength ?? (obscureText ? 72 : 16),
         style: WBText.grotesk(size: 17, weight: FontWeight.w600),

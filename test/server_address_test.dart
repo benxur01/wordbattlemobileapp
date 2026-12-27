@@ -16,6 +16,7 @@ import 'package:word_battle/api/server_address.dart';
 import 'package:word_battle/app_root.dart';
 import 'package:word_battle/screens/lobby_screen.dart';
 
+import 'address_signer.dart';
 import 'socket_lifecycle_test.dart' show FakeChannel;
 
 /// The server moves, and the app goes after it.
@@ -24,7 +25,9 @@ import 'socket_lifecycle_test.dart' show FakeChannel;
 /// long as the tunnel does. Compiled into the app, it broke every installed copy
 /// each time the laptop had slept. Now a small public file says where the server
 /// is, and what is held here is that the app follows it — and that it follows
-/// nothing else, since whoever it follows is sent the players' passwords.
+/// nothing else, since whoever it follows is sent the players' passwords. The
+/// file is as public to write as the repository it lies in, so it is the owner's
+/// signature that counts, and `address_signature_test.dart` is about that alone.
 
 const _compiled = 'https://first-old-words.trycloudflare.com';
 const _a = 'https://some-calm-river.trycloudflare.com';
@@ -78,15 +81,27 @@ class _Net {
 http.Response _json(Object? body, [int status = 200]) =>
     http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
 
-ServerAddress _follow(_Net net, {String source = _file, String compiled = _compiled}) {
+ServerAddress _follow(_Net net, {String source = _file, String compiled = _compiled, String? keys}) {
   final before = ServerAddress.instance;
-  final address = ServerAddress(source: source, compiled: compiled, client: () => net.files);
+  final address = ServerAddress(
+    source: source,
+    compiled: compiled,
+    keys: keys ?? ownKey.modulus,
+    client: () => net.files,
+  );
   ServerAddress.instance = address;
   addTearDown(() => ServerAddress.instance = before);
   return address;
 }
 
-Future<String?> _stored() async => (await SharedPreferences.getInstance()).getString(ServerAddress.prefsKey);
+/// [api] as an earlier launch has left it on the phone.
+String _kept(String api, {AddressSigner? by, int? t}) => jsonEncode((by ?? ownKey).says(api, t: t));
+
+/// The address the next launch will start from.
+Future<String?> _stored() async {
+  final kept = (await SharedPreferences.getInstance()).getString(ServerAddress.prefsKey);
+  return kept == null ? null : (jsonDecode(kept) as Map<String, dynamic>)['api'] as String;
+}
 
 Future<Object?> _failure(Future<Object?> call) async {
   try {
@@ -109,7 +124,7 @@ class _Phone {
   Future<void> start({String? remembered}) async {
     SharedPreferences.setMockInitialValues({
       'wb_sound_muted': true,
-      ServerAddress.prefsKey: ?remembered,
+      if (remembered != null) ServerAddress.prefsKey: _kept(remembered, t: 1),
     });
     FlutterSecureStorage.setMockInitialValues({'wb_token': 'token'});
     tester.view.physicalSize = const Size(1080, 2352);
@@ -175,8 +190,8 @@ void main() {
     });
 
     test('a dead server is asked once, and nothing else is', () async {
-      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _a});
-      final net = _Net()..file = {'api': _b};
+      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept(_a)});
+      final net = _Net()..file = ownKey.says(_b);
       final address = _follow(net, source: '');
       final api = ApiClient(httpClient: net.server)..token = 'token';
 
@@ -189,7 +204,7 @@ void main() {
     });
 
     test('nor is a file that is not on https', () {
-      expect(ServerAddress(source: 'http://files.example.org/server.json').enabled, isFalse);
+      expect(ServerAddress(source: 'http://files.example.org/server.json', keys: ownKey.modulus).enabled, isFalse);
     });
   });
 
@@ -197,7 +212,7 @@ void main() {
     test('with nothing remembered the first request waits for the file', () async {
       final net = _Net()
         ..alive = {_a}
-        ..file = {'api': _a};
+        ..file = ownKey.says(_a);
       final address = _follow(net);
       final api = ApiClient(httpClient: net.server)..token = 'token';
 
@@ -211,7 +226,7 @@ void main() {
     testWidgets('but not for long: then it is WB_API', (tester) async {
       final net = _Net()
         ..alive = {_compiled}
-        ..file = {'api': _a}
+        ..file = ownKey.says(_a)
         ..fileDelay = const Duration(minutes: 1);
       final address = _follow(net);
       final api = ApiClient(httpClient: net.server)..token = 'token';
@@ -229,7 +244,7 @@ void main() {
     });
 
     testWidgets('with one remembered nothing waits', (tester) async {
-      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _a});
+      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept(_a)});
       final net = _Net()
         ..alive = {_a}
         ..fileDelay = const Duration(seconds: 4);
@@ -248,7 +263,7 @@ void main() {
     });
 
     test('one remembered under other rules is not gone back to', () async {
-      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: 'https://evil.example.com'});
+      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept('https://evil.example.com')});
       final net = _Net()..alive = {_compiled};
       final address = _follow(net);
 
@@ -259,7 +274,7 @@ void main() {
     });
 
     test('an address nobody has answered at is not remembered', () async {
-      final net = _Net()..file = {'api': _a};
+      final net = _Net()..file = ownKey.says(_a);
       final address = _follow(net);
 
       await _failure((ApiClient(httpClient: net.server)..token = 'token').me());
@@ -271,38 +286,40 @@ void main() {
   });
 
   group('the file is ignored when it says', () {
+    // Each is signed as it should be and later than what is remembered, so that
+    // what it says is the one thing wrong with it.
     final long = 'a' * 70;
     final cases = <String, Object?>{
-      'http': {'api': 'http://some-calm-river.trycloudflare.com'},
-      'a foreign host': {'api': 'https://evil.example.com'},
-      'a host that only ends alike': {'api': 'https://eviltrycloudflare.com'},
-      'a host that only begins alike': {'api': 'https://x.trycloudflare.com.evil.com'},
-      'the bare domain': {'api': 'https://trycloudflare.com'},
-      'a user name': {'api': 'https://user:pw@x.trycloudflare.com'},
-      'a host as a user name': {'api': 'https://x.trycloudflare.com@evil.com'},
-      'a port': {'api': 'https://x.trycloudflare.com:8443'},
-      'even the usual port': {'api': 'https://x.trycloudflare.com:443'},
-      'a path': {'api': 'https://x.trycloudflare.com/api'},
-      'a query': {'api': 'https://x.trycloudflare.com?a=b'},
-      'a fragment': {'api': 'https://evil.com#.trycloudflare.com'},
-      'a backslash': {'api': r'https://evil.com\.trycloudflare.com'},
-      'an escape': {'api': 'https://evil.com%2f.trycloudflare.com'},
-      'a new line': {'api': '$_b\n'},
-      'a letter that looks like another': {'api': 'https://х.trycloudflare.com'},
-      'an empty label': {'api': 'https://.trycloudflare.com'},
-      'an endless label': {'api': 'https://$long.trycloudflare.com'},
-      'no text': {'api': 7},
+      'http': ownKey.says('http://some-calm-river.trycloudflare.com'),
+      'a foreign host': ownKey.says('https://evil.example.com'),
+      'a host that only ends alike': ownKey.says('https://eviltrycloudflare.com'),
+      'a host that only begins alike': ownKey.says('https://x.trycloudflare.com.evil.com'),
+      'the bare domain': ownKey.says('https://trycloudflare.com'),
+      'a user name': ownKey.says('https://user:pw@x.trycloudflare.com'),
+      'a host as a user name': ownKey.says('https://x.trycloudflare.com@evil.com'),
+      'a port': ownKey.says('https://x.trycloudflare.com:8443'),
+      'even the usual port': ownKey.says('https://x.trycloudflare.com:443'),
+      'a path': ownKey.says('https://x.trycloudflare.com/api'),
+      'a query': ownKey.says('https://x.trycloudflare.com?a=b'),
+      'a fragment': ownKey.says('https://evil.com#.trycloudflare.com'),
+      'a backslash': ownKey.says(r'https://evil.com\.trycloudflare.com'),
+      'an escape': ownKey.says('https://evil.com%2f.trycloudflare.com'),
+      'a new line': ownKey.says('$_b\n'),
+      'a letter that looks like another': ownKey.says('https://х.trycloudflare.com'),
+      'an empty label': ownKey.says('https://.trycloudflare.com'),
+      'an endless label': ownKey.says('https://$long.trycloudflare.com'),
+      'no text': ownKey.says(7),
       'nothing': <String, Object?>{},
       'a list': [_b],
       'no JSON': '<html>$_b</html>',
-      'an error': http.Response(jsonEncode({'api': _b}), 404),
-      'a redirect': http.Response(jsonEncode({'api': _b}), 302, headers: {'location': _file}),
-      'far too much': jsonEncode({'pad': 'x' * 5000, 'api': _b}),
-      'the host of the file': {'api': 'https://files.example.org'},
+      'an error': http.Response(jsonEncode(ownKey.says(_b)), 404),
+      'a redirect': http.Response(jsonEncode(ownKey.says(_b)), 302, headers: {'location': _file}),
+      'far too much': jsonEncode({'pad': 'x' * 5000, ...ownKey.says(_b)}),
+      'the host of the file': ownKey.says('https://files.example.org'),
     };
     for (final MapEntry(key: name, value: file) in cases.entries) {
       test(name, () async {
-        SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _a});
+        SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept(_a, t: 1)});
         final net = _Net()..file = file;
         final address = _follow(net);
 
@@ -317,8 +334,8 @@ void main() {
     }
 
     test('and none of that is because the file is never followed', () async {
-      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _a});
-      final net = _Net()..file = {'api': _b};
+      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept(_a, t: 1)});
+      final net = _Net()..file = ownKey.says(_b);
       final address = _follow(net);
       await _failure((ApiClient(httpClient: net.server)..token = 'token').me());
       expect(ApiConfig.baseUrl, _b);
@@ -338,7 +355,7 @@ void main() {
     test('the file is never sent through a redirect, and never told the token', () async {
       final net = _Net()
         ..alive = {_a}
-        ..file = {'api': _a};
+        ..file = ownKey.says(_a);
       final address = _follow(net);
 
       await (ApiClient(httpClient: net.server)..token = 'token').me();
@@ -352,14 +369,155 @@ void main() {
     });
   });
 
+  group('only the owner is followed:', () {
+    /// The app at [_a], which it remembers from time 1000, after it has read
+    /// [file]. True when it has gone on to [_b].
+    Future<bool> follows(Object? file, {String? keys}) async {
+      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept(_a, t: 1000)});
+      final net = _Net()..file = file;
+      final address = _follow(net, keys: keys);
+      await _failure((ApiClient(httpClient: net.server)..token = 'token').me());
+      expect(net.looks, isNotEmpty);
+      final now = ApiConfig.baseUrl;
+      expect(now, anyOf(_a, _b));
+      address.dispose();
+      return now == _b;
+    }
+
+    final good = ownKey.says(_b, t: 2000);
+
+    test('what they have signed is', () async => expect(await follows(good), isTrue));
+
+    for (final MapEntry(key: name, value: file) in <String, Object?>{
+      'no signature': {'api': _b},
+      'a time but no signature': {'api': _b, 't': 2000},
+      'an empty signature': {...good, 'sig': ''},
+      'a signature that is no text': {...good, 'sig': 7},
+      "a stranger's signature": spareKey.says(_b, t: 2000),
+      'the signature of another address': {...ownKey.says(_a, t: 2000), 'api': _b},
+      'a later time than was signed': {...good, 't': 2001},
+      'a time in text': {...good, 't': '2000'},
+      'a time with a fraction': '{"api": "$_b", "t": 2000.0, "sig": "${good['sig']}"}',
+      'no time': {'api': _b, 'sig': good['sig']},
+      'a time of nothing': ownKey.says(_b, t: 0),
+      'a time before the last': ownKey.says(_b, t: 999),
+      'the very time of the last': ownKey.says(_b, t: 1000),
+    }.entries) {
+      test('$name will not do', () async => expect(await follows(file), isFalse));
+    }
+
+    test('the spare key is as good, once the build has been given it', () async {
+      final file = spareKey.says(_b, t: 2000);
+      expect(await follows(file, keys: '${ownKey.modulus},${spareKey.modulus}'), isTrue);
+      expect(await follows(file, keys: ' ${ownKey.modulus} , ${spareKey.modulus},'), isTrue);
+      expect(await follows(good, keys: '${ownKey.modulus},${spareKey.modulus}'), isTrue);
+    });
+
+    test('the clock of the phone is not asked', () async {
+      expect(await follows(ownKey.says(_b, t: 1001)), isTrue, reason: 'half a century ago');
+      expect(await follows(ownKey.says(_b, t: 99999999999)), isTrue, reason: 'three thousand years from now');
+    });
+
+    for (final (name, keys) in [('no key', ''), ('what is no key', 'C41F'), ('a short key', 'c' * 512)]) {
+      test('a build with $name is one without the file', () async {
+        SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept(_a)});
+        final said = <String?>[];
+        final print = debugPrint;
+        debugPrint = (message, {wrapWidth}) => said.add(message);
+        final net = _Net()..file = good;
+        final address = _follow(net, keys: keys);
+
+        await address.ready();
+        await address.ready();
+        await _failure((ApiClient(httpClient: net.server)..token = 'token').me());
+        debugPrint = print;
+
+        expect(address.enabled, isFalse);
+        expect(net.looks, isEmpty);
+        expect(net.askedAt, [_compiled]);
+        expect(said.single, contains('WB_ADDRESS_KEYS'), reason: 'and a debug build says why');
+        address.dispose();
+      });
+    }
+
+    test('an older address is refused after a restart too, though nobody ever answered at the later', () async {
+      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept(_a, t: 1000)});
+      final net = _Net()..file = ownKey.says('https://a-third-one.trycloudflare.com', t: 3000);
+      var address = _follow(net);
+      await _failure((ApiClient(httpClient: net.server)..token = 'token').me());
+      expect(ApiConfig.baseUrl, 'https://a-third-one.trycloudflare.com');
+      expect(await _stored(), _a);
+      address.dispose();
+
+      net.file = ownKey.says(_b, t: 2000);
+      address = _follow(net);
+      await _failure((ApiClient(httpClient: net.server)..token = 'token').me());
+      expect(ApiConfig.baseUrl, _a);
+      address.dispose();
+    });
+
+    test('the same file again is no news, and no reason to refuse it', () async {
+      final file = ownKey.says(_b, t: 2000);
+      SharedPreferences.setMockInitialValues({
+        ServerAddress.prefsKey: _kept(_a, t: 1000),
+        ServerAddress.latestKey: jsonEncode(file),
+      });
+      final net = _Net()..file = file;
+      final address = _follow(net);
+      await _failure((ApiClient(httpClient: net.server)..token = 'token').me());
+      expect(ApiConfig.baseUrl, _b);
+      address.dispose();
+    });
+  });
+
+  group('what is remembered is looked at as closely:', () {
+    final good = ownKey.says(_a, t: 1000);
+
+    /// Where the first request of an app goes that finds [kept] on the phone
+    /// and cannot get at the file.
+    Future<String> startsAt(String kept) async {
+      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: kept});
+      final net = _Net();
+      final address = _follow(net);
+      await _failure((ApiClient(httpClient: net.server)..token = 'token').me());
+      address.dispose();
+      return net.askedAt.first;
+    }
+
+    test('as it was written it is gone back to', () async => expect(await startsAt(jsonEncode(good)), _a));
+
+    for (final MapEntry(key: name, value: kept) in {
+      'the bare address of an earlier version': _a,
+      'another address': jsonEncode({...good, 'api': _b}),
+      'another time': jsonEncode({...good, 't': 2000}),
+      'no signature': jsonEncode({'api': _a, 't': 1000}),
+      "a stranger's signature": jsonEncode(spareKey.says(_a, t: 1000)),
+      'something else altogether': '[]',
+      'half of it': jsonEncode(good).substring(0, 300),
+    }.entries) {
+      test('$name is not', () async => expect(await startsAt(kept), _compiled));
+    }
+
+    test('nor does a made-up time keep the app from what is signed', () async {
+      SharedPreferences.setMockInitialValues({
+        ServerAddress.latestKey: jsonEncode({...good, 't': 99999999999}),
+      });
+      final net = _Net()..file = ownKey.says(_b, t: 2000);
+      final address = _follow(net);
+      await _failure((ApiClient(httpClient: net.server)..token = 'token').me());
+      expect(ApiConfig.baseUrl, _b);
+      address.dispose();
+    });
+  });
+
   group('a request', () {
     /// Signed in and working at [_a], which the file names as well. The pause
     /// after the look at launch is over.
     Future<(ServerAddress, ApiClient, _Net)> working(WidgetTester tester) async {
-      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _a});
+      SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept(_a)});
       final net = _Net()
         ..alive = {_a}
-        ..file = {'api': _a};
+        ..file = ownKey.says(_a);
       final address = _follow(net);
       final api = ApiClient(httpClient: net.server)..token = 'token';
       final first = api.me();
@@ -381,7 +539,7 @@ void main() {
         final (address, api, net) = await working(tester);
         net
           ..alive = {_b}
-          ..file = {'api': _b}
+          ..file = ownKey.says(_b)
           ..dead = dead;
 
         final answer = _failure(api.me());
@@ -404,7 +562,7 @@ void main() {
       final (address, api, net) = await working(tester);
       net
         ..alive = {_b}
-        ..file = {'api': _b};
+        ..file = ownKey.says(_b);
 
       final failure = _failure(api.loginDev('jasur'));
       await tester.pump();
@@ -418,7 +576,7 @@ void main() {
 
     testWidgets('the live server refuses is no reason to look', (tester) async {
       final (address, api, net) = await working(tester);
-      net.file = {'api': _b};
+      net.file = ownKey.says(_b);
       for (final status in [400, 401, 404, 429, 500, 502, 503]) {
         net.answer = (_) => _json({'code': 'some_code', 'message': 'Xato'}, status);
         final failure = _failure(api.me());
@@ -456,7 +614,7 @@ void main() {
     testWidgets('comes back by itself when the tunnel is opened again mid-session', (tester) async {
       final net = _Net()
         ..alive = {_a}
-        ..file = {'api': _a};
+        ..file = ownKey.says(_a);
       final address = _follow(net);
       final phone = _Phone(tester, net);
       await phone.start(remembered: _a);
@@ -474,7 +632,7 @@ void main() {
 
       net
         ..alive = {_b}
-        ..file = {'api': _b};
+        ..file = ownKey.says(_b);
       for (var second = 0; second < 120 && ApiConfig.baseUrl != _b; second++) {
         await tester.pump(const Duration(seconds: 1));
       }
@@ -495,7 +653,7 @@ void main() {
     testWidgets('leaves a socket that works alone when the file names another address', (tester) async {
       final net = _Net()
         ..alive = {_a, _b}
-        ..file = {'api': _b}
+        ..file = ownKey.says(_b)
         ..fileDelay = const Duration(seconds: 2);
       final address = _follow(net);
       final phone = _Phone(tester, net);
@@ -511,7 +669,7 @@ void main() {
     });
 
     testWidgets('opened with no server anywhere goes in once there is one', (tester) async {
-      final net = _Net()..file = {'api': _a};
+      final net = _Net()..file = ownKey.says(_a);
       final address = _follow(net);
       final phone = _Phone(tester, net);
       await phone.start(remembered: _a);
@@ -520,7 +678,7 @@ void main() {
 
       net
         ..alive = {_b}
-        ..file = {'api': _b};
+        ..file = ownKey.says(_b);
       await phone.wait(const Duration(minutes: 2));
 
       expect(find.byType(LobbyScreen), findsOneWidget);
@@ -529,7 +687,7 @@ void main() {
     });
 
     testWidgets('looks for nobody while it is away, and at once on coming back', (tester) async {
-      final net = _Net()..file = {'api': _a};
+      final net = _Net()..file = ownKey.says(_a);
       final address = _follow(net);
       final phone = _Phone(tester, net);
       await phone.start(remembered: _a);
@@ -537,7 +695,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       net
         ..alive = {_b}
-        ..file = {'api': _b};
+        ..file = ownKey.says(_b);
       final looks = net.looks.length;
       await phone.wait(const Duration(minutes: 5));
       expect(net.looks, hasLength(looks));

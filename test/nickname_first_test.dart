@@ -81,6 +81,21 @@ void main() {
     await app.close();
   });
 
+  // `%FF` is no text. Taking it apart threw in the middle of the launch, and the
+  // player was told that there was no connection.
+  for (final link in const ['https://wordbattle.uz/t/%FF', 'https://wordbattle.uz/t/%FF/7', 'x:', 'https://wordbattle.uz/t/-7']) {
+    testWidgets('a link that makes no sense, $link, opens nothing and spoils nothing', (tester) async {
+      final app = _newcomer(tester);
+      app.routes['GET /api/users/me'] = (_) => me;
+      await app.boot(link: link);
+      expect(find.byType(LobbyScreen), findsOneWidget);
+
+      await app.openLink(link);
+      expect(find.byType(LobbyScreen), findsOneWidget);
+      await app.close();
+    });
+  }
+
   testWidgets('a player with a name goes to the link at once', (tester) async {
     final app = _newcomer(tester);
     app.routes['GET /api/users/me'] = (_) => me;

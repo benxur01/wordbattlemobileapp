@@ -128,7 +128,7 @@ void main() {
       });
 
       await _tap(app, "Akkountingiz yo'qmi? Ro'yxatdan o'tish");
-      await _fill(app, ['jasur_07', 'jasur@example.com', 'parol1']);
+      await _fill(app, ['jasur_07', 'jasur@example.com', 'parol123']);
       await tester.ensureVisible(find.byType(WBCheckBox));
       await tester.tap(find.byType(WBCheckBox));
       await tester.pump();

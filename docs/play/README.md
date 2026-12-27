@@ -31,6 +31,15 @@ ga, sozlama `android/key.properties` ga yoziladi (git'ga tushmaydi). Oxirida
 SHA-1 va SHA-256 chiqadi. **Kalit va parolning nusxasini boshqa ishonchli joyda
 saqlang.**
 
+Domen hali bo'lmasa, yana ikkita kalit kerak: server manzilini imzolaydigan
+asosiy va zaxira kalit. Ular **build'dan oldin** yaratiladi
+([`tool/tunnel/`](../../tool/tunnel/README.md)):
+
+```bash
+tool/tunnel/make_address_key.sh
+tool/tunnel/make_address_key.sh ~/wordbattle-keys/address-key-spare.pem
+```
+
 ### 2. Server
 
 Ilova ichiga server manzili yozib qo'yiladi, shuning uchun u avval tayyor
@@ -38,30 +47,36 @@ bo'lsin ([o'rnatish qo'llanmasi](../../backend/deploy/QOLLANMA.md)):
 
 - `https://` bilan ochilsin va **manzili o'zgarmasin**. Vaqtinchalik tunnel
   manzili o'zgarsa, o'rnatilgan ilova ishlamay qoladi va yangi versiya yuklash
-  kerak bo'ladi — agar u `WB_ADDRESS_URL` bilan qurilmagan bo'lsa (3-qadam).
+  kerak bo'ladi — agar u `WB_ADDRESS_URL` va `WB_ADDRESS_KEYS` bilan qurilmagan
+  bo'lsa (3-qadam).
 - `LEGAL_CONTACT_EMAIL` va `LEGAL_OPERATOR_NAME` haqiqiy qiymatda bo'lsin. Aks
   holda `/privacy`, `/terms` va `/delete-account` da o'rinbosar manzil chiqadi.
 
 ### 3. App bundle
 
 Hozir, domen yo'q va server tunnel orqasida ekan, ilovaga manzil yozilgan
-faylning o'rni ham beriladi ([`tool/tunnel/`](../../tool/tunnel/README.md) uni
-yangilab turadi). `WB_LINK_HOST` va `wbLinkHost` tashlab ketiladi — turnir
+faylning o'rni ham, undagi imzoni tekshiradigan ochiq kalitlar ham beriladi
+([`tool/tunnel/`](../../tool/tunnel/README.md) uni yangilab turadi). Kalitsiz
+qurilgan ilova faylga qaramaydi va tunnel almashgach ishlamay qoladi. `WB_LINK_HOST` va `wbLinkHost` tashlab ketiladi — turnir
 havolalari o'sha paytdagi server manziliga qaraydi, brauzerda ochiladi va tunnel
 almashguncha ishlaydi:
 
 ```bash
+KEYS="$(cat ~/wordbattle-keys/address-key.pub),$(cat ~/wordbattle-keys/address-key-spare.pub)"
 flutter build appbundle --release \
   --build-number=1 \
+  --obfuscate --split-debug-info="$HOME/wordbattle-symbols/1" \
   --dart-define=WB_API=https://<hozirgi-tunnel-manzili> \
-  --dart-define=WB_ADDRESS_URL=https://raw.githubusercontent.com/benxur01/wordbattlemobileapp/server-address/server.json
+  --dart-define=WB_ADDRESS_URL=https://raw.githubusercontent.com/benxur01/wordbattlemobileapp/server-address/server.json \
+  --dart-define=WB_ADDRESS_KEYS="$KEYS"
 ```
 
-Domen bor bo'lsa (`WB_ADDRESS_URL` siz):
+Domen bor bo'lsa (`WB_ADDRESS_URL` va `WB_ADDRESS_KEYS` siz):
 
 ```bash
 ORG_GRADLE_PROJECT_wbLinkHost=<domen> flutter build appbundle --release \
   --build-number=1 \
+  --obfuscate --split-debug-info="$HOME/wordbattle-symbols/1" \
   --dart-define=WB_API=https://<domen> \
   --dart-define=WB_LINK_HOST=<domen>
 ```
@@ -71,6 +86,9 @@ Natija: `build/app/outputs/bundle/release/app-release.aab`.
 - **versionCode har yuklashda o'sishi shart**: `--build-number=2`, `3`, … yoki
   `pubspec.yaml` dagi `version: 1.0.0+1` ning `+` dan keyingi soni. Bir marta
   yuklangan raqam qayta qabul qilinmaydi.
+- `--split-debug-info` papkasidagi belgilar har bir yuklangan versiya uchun
+  saqlansin (papka nomi — build raqami) va repoga qo'shilmasin: xato hisoboti
+  faqat o'shalar bilan o'qiladi.
 - `--target-platform` bermang: usiz uchala protsessor turi ham paketga tushadi.
 
 ### 4. Play Console: ilova va ichki sinov

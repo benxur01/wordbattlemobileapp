@@ -110,8 +110,25 @@ class GameSocket {
   /// before a login, after a logout, or with the account on another device.
   void redial() {
     final waiting = _reconnectTimer?.isActive ?? false;
+    if (!waiting && (_channel == null || _heard)) return;
+    _dialAgain();
+  }
+
+  /// The session goes on with another [token], and the server is closing, or has
+  /// closed, what was opened with the last. Not waited for: until then a dial
+  /// would be made with a token that is dead.
+  ///
+  /// Where there is no socket on purpose there is still none after this, as with
+  /// [redial].
+  void renew(String token) {
+    if (_token == null) return;
+    _token = token;
+    if (_channel == null && !(_reconnectTimer?.isActive ?? false)) return;
+    _dialAgain();
+  }
+
+  void _dialAgain() {
     final channel = _channel;
-    if (!waiting && (channel == null || _heard)) return;
     _reconnectTimer?.cancel();
     _heartbeat?.cancel();
     _subscription?.cancel();

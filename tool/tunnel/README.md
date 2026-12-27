@@ -5,12 +5,51 @@ chiqadi. Tunnel o'lsa (masalan, kompyuter uxlab qolsa) keyingisining manzili
 boshqa bo'ladi. Shu papkadagi skriptlar buni o'zi hal qiladi:
 
 - `watch.sh` tunnelni kuzatadi, o'lganini aniq bilsa yangisini ochadi;
-- `publish.sh` yangi manzilni GitHub'dagi alohida `server-address` shoxiga,
-  `server.json` fayliga yozadi (`main` ga tegmaydi, CI ishga tushmaydi);
-- ilova manzilni o'sha fayldan o'qiydi va o'zi qayta ulanadi.
+- `publish.sh` yangi manzilni **imzolab**, GitHub'dagi alohida `server-address`
+  shoxiga, `server.json` fayliga yozadi (`main` ga tegmaydi, CI ishga
+  tushmaydi);
+- ilova manzilni o'sha fayldan o'qiydi, imzosini tekshiradi va o'zi qayta
+  ulanadi.
 
 GitHub faylni 5 daqiqagacha eski holida berib turadi, shuning uchun telefonlar
 yangi manzilga odatda bir necha daqiqada o'tadi.
+
+## Imzo kaliti (bir marta, eng birinchi)
+
+Ilova parollarni shu fayldagi manzilga yuboradi. Imzo bo'lmasa, repoga yoza
+olgan odam faylga o'z serverini yozib, ularni yig'ib olar edi. Endi manzil faqat
+shu kompyuterdagi kalit bilan imzolanadi, ilova boshqasini qabul qilmaydi.
+
+```bash
+tool/tunnel/make_address_key.sh                                          # asosiy kalit
+tool/tunnel/make_address_key.sh ~/wordbattle-keys/address-key-spare.pem  # zaxira
+```
+
+Har biri ikkita fayl: `.pem` — **maxfiy** kalit, `.pub` — ochiq qismi, u ilova
+build'iga ketadi. So'ng:
+
+- zaxiraning `.pem` faylini shifrlangan flesh-diskka ko'chiring va bu
+  kompyuterdan o'chiring, `.pub` fayli qolsin. U asosiysi yo'qolgan yoki
+  o'g'irlangan kun uchun (pastda);
+- asosiy `.pem` ning ham nusxasini kompyuterdan tashqarida saqlang.
+
+⚠️ Kalitda **parol yo'q**: kuzatuvchi yarim tunda ham imzolashi kerak, parol
+terib beradigan odam yo'q. Kompyuteringizdagi fayllarni o'qiy olgan odam kalitni
+ham oladi, shuning uchun disk shifrlangan bo'lgani yaxshi. Kalit repoga ham,
+xabarga ham, bulutga ham qo'yilmaydi.
+
+Kalit bo'lmasa `publish.sh` **hech narsa e'lon qilmaydi** va nima qilishni
+aytadi; tunnel esa ishlayveradi. Kalit paydo bo'lgach kuzatuvchi keyingi urinishda
+o'zi imzolaydi, uni qayta yoqish shart emas. Hozirgi manzilni darhol imzolash:
+
+```bash
+tool/tunnel/publish.sh "$(cat ~/wordbattle-local/tunnel.url)"
+```
+
+Kalit yaratilguncha avvalgidek imzosiz e'lon qilib turish uchun sozlamalar
+fayliga `TUNNEL_UNSIGNED=1` yoziladi va `TUNNEL_ADDRESS_KEY` olib tashlanadi.
+Kalit odatdagi joyida paydo bo'lishi bilan baribir u ishlatiladi. Imzosiz faylni
+faqat imzoni tekshirmaydigan eski ilovalar qabul qiladi.
 
 ## Sozlash (bir marta)
 
@@ -49,8 +88,9 @@ journalctl --user -u wordbattle-tunnel -f      # nima qilayotgani
 cat ~/wordbattle-local/tunnel.url              # hozirgi manzil
 ```
 
-«DIQQAT: manzil e'lon qilinmadi» chiqsa, `git push` ishlamayapti: telefonlar
-yangi manzilni bilmaydi. Kuzatuvchi o'zi qayta urinadi.
+«DIQQAT: manzil e'lon qilinmadi» chiqsa, telefonlar
+yangi manzilni bilmaydi. Kuzatuvchi o'zi qayta urinadi. Sababi undan oldingi
+qatorda: kalit yo'q yoki `git push` ishlamadi.
 
 ## To'xtatish
 
@@ -63,24 +103,50 @@ yangisi ochiladi.
 
 ## Ilova
 
+Avval kalitlar, keyin build: ochiq qismlari ilova ichiga yoziladi.
+
 ```bash
+KEYS="$(cat ~/wordbattle-keys/address-key.pub),$(cat ~/wordbattle-keys/address-key-spare.pub)"
 flutter build appbundle --release --build-number=<N> \
-  --dart-define=WB_API=$(cat ~/wordbattle-local/tunnel.url) \
-  --dart-define=WB_ADDRESS_URL=https://raw.githubusercontent.com/benxur01/wordbattlemobileapp/server-address/server.json
+  --obfuscate --split-debug-info="$HOME/wordbattle-symbols/<N>" \
+  --dart-define=WB_API="$(cat ~/wordbattle-local/tunnel.url)" \
+  --dart-define=WB_ADDRESS_URL=https://raw.githubusercontent.com/benxur01/wordbattlemobileapp/server-address/server.json \
+  --dart-define=WB_ADDRESS_KEYS="$KEYS"
 ```
 
-⚠️ Faylni o'zgartira olgan odam o'yinchilarning parollarini o'ziga yo'naltira
-oladi. GitHub akkauntida ikki bosqichli himoya yoqilgan bo'lsin, repoga yozish
-huquqini hech kimga bermang.
+`WB_ADDRESS_KEYS` berilmasa (yoki undagi kalit noto'g'ri bo'lsa) ilova faylga
+umuman qaramaydi va faqat `WB_API` ga boradi: tunnel almashgach u ishlamay
+qoladi. Debug build buni ishga tushganda konsolga yozadi.
+
+Ilova yana nimani tekshiradi: imzo manzil **va** vaqt ustiga qo'yiladi, oxirgi
+ko'rganidan eski vaqtli fayl qabul qilinmaydi (eski faylni qaytarib qo'yish foyda
+bermaydi), telefon soati esa hisobga olinmaydi. Telefonda eslab qolingan manzil
+ham har safar imzosi bilan tekshiriladi.
+
+GitHub akkauntida ikki bosqichli himoya baribir yoqilgan bo'lsin: faylni buzgan
+odam parollarni ololmaydi, lekin ilovani yangi manzildan bexabar qoldira oladi.
+
+## Kalit yo'qolsa yoki o'g'irlansa
+
+1. Zaxira `.pem` ni `~/wordbattle-keys/` ga qaytaring (`chmod 600`) va sozlamalarga
+   `TUNNEL_ADDRESS_KEY=~/wordbattle-keys/address-key-spare.pem` yozing. Hozirgi
+   manzilni qayta imzolang (yuqoridagi `publish.sh` buyrug'i). O'rnatilgan
+   ilovalar zaxirani biladi, ularni yangilash shart emas.
+2. Yangi zaxira yarating (boshqa nom bilan) va ilovani **eski kalitsiz** quring:
+   `WB_ADDRESS_KEYS="<hozirgi zaxira .pub>,<yangi .pub>"`.
+3. Kalit o'g'irlangan bo'lsa yangi versiyani tezroq chiqaring: yangilanmagan
+   ilovalar o'g'irlangan kalitga ham ishonaveradi. Bunga repoga yozish huquqi ham
+   kerak, shuning uchun GitHub parolini almashtirib, begona kirishlarni yoping.
 
 ## Domen olinganda
 
-1. Ilovani `WB_ADDRESS_URL` siz, `WB_API=https://<domen>` bilan quring. Shundan
-   keyin u hech qanday faylga qaramaydi.
+1. Ilovani `WB_ADDRESS_URL` va `WB_ADDRESS_KEYS` siz, `WB_API=https://<domen>`
+   bilan quring. Shundan keyin u hech qanday faylga qaramaydi.
 2. Eski ilovalar hali tunneldan foydalanadi. Hamma yangilab bo'lguncha
-   kuzatuvchini o'chirmang.
+   kuzatuvchini ham, kalitni ham o'chirmang.
 3. Keyin: `systemctl --user disable --now wordbattle-tunnel` va
-   `git push origin --delete server-address`.
+   `git push origin --delete server-address`. Kalitlar endi kerak emas,
+   ularni ham o'chirish mumkin.
 
 ## Testlar
 
@@ -89,5 +155,6 @@ tool/tunnel/test/run.sh
 ```
 
 Internet kerak emas: `cloudflared`, `curl` va `dig` o'rnida soxtalari, GitHub
-o'rnida vaqtinchalik papkadagi repo ishlaydi. `flutter test` ham ularni ishga
+o'rnida vaqtinchalik papkadagi repo ishlaydi. Kalitlar ham vaqtinchalik papkada
+yaratiladi, sizniki ochilmaydi. `flutter test` ham ularni ishga
 tushiradi.

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'address_signature.dart';
 import 'api_config.dart';
 
 /// Which address the server is at right now.
@@ -12,9 +13,10 @@ import 'api_config.dart';
 /// Until there is a domain the server stands behind a free tunnel, whose
 /// address changes every time the tunnel is opened again. Compiled in, it broke
 /// every installed copy on each change. So a build may be told of a small public
-/// file that says where the server is, `{"api": "https://…"}`:
+/// file that says where the server is, `{"api": "https://…", "t": …, "sig": …}`:
 ///
 ///   --dart-define=WB_ADDRESS_URL=https://…/server.json
+///   --dart-define=WB_ADDRESS_KEYS=C41F…,D90A…
 ///
 /// The file is written by `tool/tunnel/`. The address in use is the one read
 /// from it last, or else the last one from it that the server has answered at,
@@ -23,16 +25,22 @@ import 'api_config.dart';
 /// this once there is a domain. The web build never looks either: it is opened
 /// from the server's own address.
 ///
-/// Whoever controls the file is sent the players' passwords. So it is held to
-/// one form of answer, see [accept], and it is asked with a client of its own,
-/// which has never been told the session token.
+/// Whoever the app follows is sent the players' passwords, and the file lies
+/// where others may come to write. So what it says counts only with the owner's
+/// signature, see [AddressKeys], and never once something later has been seen.
+/// Without a key to check that against the file is not looked at: such a build
+/// is one without the file. On top of that it is held to one form of answer, see
+/// [accept], and it is asked with a client of its own, which has never been told
+/// the session token.
 class ServerAddress extends ChangeNotifier {
   ServerAddress({
     String source = const String.fromEnvironment('WB_ADDRESS_URL'),
+    String keys = const String.fromEnvironment('WB_ADDRESS_KEYS'),
     String hosts = const String.fromEnvironment('WB_ADDRESS_HOSTS', defaultValue: 'trycloudflare.com'),
     this.compiled = ApiConfig.compiledUrl,
     http.Client Function()? client,
   })  : _source = _sourceFrom(source),
+        _keys = AddressKeys(keys),
         _hosts = [
           for (final host in hosts.toLowerCase().split(','))
             if (host.trim().isNotEmpty) host.trim(),
@@ -42,8 +50,16 @@ class ServerAddress extends ChangeNotifier {
   /// The one the app goes by. Tests put their own in its place.
   static ServerAddress instance = ServerAddress();
 
+  /// The last address from the file that the server has answered at, with its
+  /// time and its signature: what is kept on the phone is believed no more than
+  /// what comes from outside.
   @visibleForTesting
   static const prefsKey = 'wb_server_address';
+
+  /// The latest one the file has named, answered at or not. Nothing older is
+  /// followed again.
+  @visibleForTesting
+  static const latestKey = 'wb_server_address_latest';
 
   /// Two looks are never closer than this. GitHub hands out the same copy of a
   /// file for about five minutes, so asking more often would only be a load.
@@ -64,12 +80,14 @@ class ServerAddress extends ChangeNotifier {
   final String compiled;
 
   final Uri? _source;
+  final AddressKeys _keys;
   final List<String> _hosts;
   final http.Client Function() _newClient;
 
   late String _inUse = compiled;
-  String? _fetched;
-  String? _remembered;
+  SignedAddress? _fetched;
+  SignedAddress? _remembered;
+  SignedAddress? _latest;
 
   Future<void>? _started;
   Future<void>? _looking;
@@ -80,7 +98,7 @@ class ServerAddress extends ChangeNotifier {
   bool _away = false;
   bool _disposed = false;
 
-  bool get enabled => _source != null;
+  bool get enabled => _source != null && !_keys.isEmpty;
 
   String get current => _inUse;
 
@@ -109,25 +127,52 @@ class ServerAddress extends ChangeNotifier {
     return _hosts.any((allowed) => host.endsWith('.$allowed')) ? said : null;
   }
 
+  /// The same, for one that comes with a signature: null unless one of the
+  /// owner's keys has signed it.
+  SignedAddress? _genuine(Object? json) {
+    final said = SignedAddress.fromJson(json);
+    return said != null && accept(said.api) != null && _keys.hold(said) ? said : null;
+  }
+
   /// Done when there is an address worth trying.
   ///
   /// With one remembered that is at once, and the file is read behind the
   /// player's back. Without one `WB_API` is all there is, and it may have been
   /// dead for weeks, so the file is waited for — [firstWait] and no longer.
-  Future<void> ready() => enabled ? _started ??= _start() : Future.value();
+  Future<void> ready() => _started ??= enabled ? _start() : _doWithout();
+
+  Future<void> _doWithout() async {
+    if (kDebugMode && _source != null) {
+      debugPrint('WB_ADDRESS_URL is set and WB_ADDRESS_KEYS holds no key: no address from the file will be '
+          'accepted, and the server is only looked for at $compiled. See tool/tunnel/README.md.');
+    }
+  }
 
   Future<void> _start() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _remembered = accept(prefs.getString(prefsKey));
+      _remembered = _kept(prefs, prefsKey);
+      _latest = _kept(prefs, latestKey);
     } catch (_) {
       // Nothing remembered, then.
     }
     if (_disposed) return;
     final remembered = _remembered;
-    if (remembered != null) _use(remembered);
+    if (remembered != null) {
+      if (remembered.follows(_latest)) _latest = remembered;
+      _use(remembered.api);
+    }
     final look = _look();
     if (remembered == null) await look.timeout(firstWait, onTimeout: () {});
+  }
+
+  SignedAddress? _kept(SharedPreferences prefs, String key) {
+    try {
+      return _genuine(jsonDecode(prefs.getString(key) ?? 'null'));
+    } catch (_) {
+      // Not what this version writes: the bare address of an earlier one.
+      return null;
+    }
   }
 
   /// The server has answered at [asked]. Only now is an address from the file
@@ -136,15 +181,16 @@ class ServerAddress extends ChangeNotifier {
     if (!enabled || asked != _inUse) return;
     _lost = false;
     _misses = 0;
-    if (asked != _fetched || asked == _remembered) return;
-    _remembered = asked;
-    unawaited(_remember(asked));
+    final fetched = _fetched;
+    if (fetched == null || asked != fetched.api || fetched.t == _remembered?.t) return;
+    _remembered = fetched;
+    unawaited(_keep(prefsKey, fetched));
   }
 
-  Future<void> _remember(String address) async {
+  Future<void> _keep(String key, SignedAddress address) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(prefsKey, address);
+      await prefs.setString(key, jsonEncode(address));
     } catch (_) {
       // The next launch waits for the file again, and that is all.
     }
@@ -176,16 +222,21 @@ class ServerAddress extends ChangeNotifier {
     _pause?.cancel();
     _spacing?.cancel();
     _spacing = Timer(spacing, () {});
-    final found = await _fetch();
+    var found = await _fetch();
     if (_disposed) return;
-    if (found != null) _fetched = found;
-    final moved = found != null && found != _inUse;
+    if (found != null && !found.follows(_latest)) found = null;
+    if (found != null) {
+      _fetched = found;
+      if (found.t != _latest?.t) unawaited(_keep(latestKey, found));
+      _latest = found;
+    }
+    final moved = found != null && found.api != _inUse;
     _misses = moved ? 0 : _misses + 1;
     final pause = spacing * (1 << (_misses - 1).clamp(0, 4));
     _pause = Timer(pause < _longestPause ? pause : _longestPause, () {
       if (_lost && !_away) unawaited(_look());
     });
-    if (moved) _use(found);
+    if (moved) _use(found.api);
   }
 
   void _use(String address) {
@@ -196,7 +247,7 @@ class ServerAddress extends ChangeNotifier {
 
   /// What the file says, or null when it could not be had or does not say
   /// anything the app would follow.
-  Future<String?> _fetch() async {
+  Future<SignedAddress?> _fetch() async {
     final client = _newClient();
     try {
       return await _read(client).timeout(_fileTimeout);
@@ -207,7 +258,7 @@ class ServerAddress extends ChangeNotifier {
     }
   }
 
-  Future<String?> _read(http.Client client) async {
+  Future<SignedAddress?> _read(http.Client client) async {
     // Followed nowhere: a redirect is somebody else answering for the file.
     final response = await client.send(http.Request('GET', _source!)..followRedirects = false);
     if (response.statusCode != 200) return null;
@@ -216,8 +267,7 @@ class ServerAddress extends ChangeNotifier {
       bytes.addAll(chunk);
       if (bytes.length > _maxFileBytes) return null;
     }
-    final json = jsonDecode(utf8.decode(bytes));
-    return json is Map<String, dynamic> ? accept(json['api']) : null;
+    return _genuine(jsonDecode(utf8.decode(bytes)));
   }
 
   @override
