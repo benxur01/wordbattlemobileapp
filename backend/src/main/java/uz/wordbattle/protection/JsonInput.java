@@ -1,15 +1,13 @@
 package uz.wordbattle.protection;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.StreamReadConstraints;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Type;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
+import org.springframework.boot.jackson.autoconfigure.JsonFactoryBuilderCustomizer;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.MethodParameter;
@@ -17,11 +15,17 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.AbstractJacksonHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.AbstractJackson2HttpMessageConverter;
 import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAdapter;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.json.JsonWriteFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.common.ApiException;
 
 /** What the JSON somebody sends may look like, before any of it is taken for a request. */
@@ -39,14 +43,28 @@ public class JsonInput {
      * socket's frames as well: there is one mapper.
      */
     @Bean
-    Jackson2ObjectMapperBuilderCustomizer jsonLimits() {
-        return builder -> builder.postConfigurer(mapper -> mapper.getFactory()
-                .setStreamReadConstraints(StreamReadConstraints.builder()
-                        .maxStringLength(MAX_STRING)
-                        .maxNestingDepth(MAX_NESTING)
-                        .maxNumberLength(MAX_NUMBER)
-                        .maxNameLength(MAX_NAME)
-                        .build()));
+    JsonFactoryBuilderCustomizer jsonLimits() {
+        return factory -> factory.streamReadConstraints(StreamReadConstraints.builder()
+                .maxStringLength(MAX_STRING)
+                .maxNestingDepth(MAX_NESTING)
+                .maxNumberLength(MAX_NUMBER)
+                .maxNameLength(MAX_NAME)
+                .build());
+    }
+
+    /**
+     * Where Jackson 3 reads or writes differently from Jackson 2 if it is left to
+     * itself. The apps on people's phones were written against the second, and
+     * WireContractTest holds the server to what it said and took then.
+     */
+    @Bean
+    JsonMapperBuilderCustomizer jsonAsTheAppsKnowIt() {
+        return mapper -> mapper
+                // A flag that is null, or left out by an app from before there was one, is false.
+                .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+                .disable(JsonWriteFeature.COMBINE_UNICODE_SURROGATES_IN_UTF8);
     }
 
     /** The answer to {@link BrokenText}, wherever it was found. */
@@ -55,7 +73,7 @@ public class JsonInput {
     }
 
     /** A socket frame, held to what the body of a request is. Null where the document is. */
-    public static <T> T read(ObjectMapper mapper, String json, Class<T> type) throws IOException {
+    public static <T> T read(ObjectMapper mapper, String json, Class<T> type) {
         try (var parser = mapper.createParser(json)) {
             if (BrokenText.in(parser)) throw brokenText();
         }
@@ -77,7 +95,7 @@ public class JsonInput {
                 @NonNull MethodParameter parameter,
                 @NonNull Type targetType,
                 @NonNull Class<? extends HttpMessageConverter<?>> converterType) {
-            return AbstractJackson2HttpMessageConverter.class.isAssignableFrom(converterType);
+            return AbstractJacksonHttpMessageConverter.class.isAssignableFrom(converterType);
         }
 
         @Override
@@ -92,7 +110,7 @@ public class JsonInput {
             byte[] body = message.getBody().readAllBytes();
             try (var parser = mapper.createParser(body)) {
                 if (BrokenText.in(parser)) throw brokenText();
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 // Not JSON, and about to be refused as such by the converter.
             }
             return new HttpInputMessage() {

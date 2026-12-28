@@ -1,7 +1,7 @@
 # Word Battle — backend
 
 Realtime 1v1 English word-chain server for the Word Battle app.
-Java 21 · Spring Boot 3.5 · PostgreSQL · WebSocket · Glicko-2.
+Java 21 · Spring Boot 4.2 · PostgreSQL · WebSocket · Glicko-2.
 
 Every rule that decides a duel lives here: the turn timer, word validation,
 who won and what it did to the ratings. The app only renders what the server
@@ -97,7 +97,8 @@ oldida proxy bor-yo'qligini o'zi bila olmaydi.) Tomcat'ning
 ishonchli proxy'dan kelganda: standart bo'yicha xususiy, loopback yoki
 link-local manzil (Docker tarmog'idagi nginx konteyneri ham shunga kiradi).
 Ochiq manzildan ulanadigan proxy'ni (masalan, to'g'ridan-to'g'ri Cloudflare)
-`server.tomcat.remoteip.internal-proxies` ga qo'shish kerak. Har ikki holda
+`server.tomcat.remoteip.internal-proxies` ga qo'shish kerak (vergul bilan
+ajratilgan CIDR ro'yxati, `10.0.0.0/8` kabi). Har ikki holda
 ham API porti faqat proxy orqali ochiq bo'lsin — masalan,
 `docker-compose.yml` ning standart sozlamasi `"127.0.0.1:8080:8080"`.
 Compose ichidagi proxy uchun host port publish qilish shart emas; u API'ga
@@ -886,6 +887,12 @@ Redis'ga ko'chirish kifoya — qolgan mantiq o'zgarmaydi.
 - `DuelWebSocketTest` — ikkita haqiqiy mijoz: juftlanish, noto'g'ri so'zlarning
   rad etilishi, zanjirning sinxronligi, taslim bo'lish va reyting hisobi;
   alohida test bot bilan jangni tekshiradi
+- `WireContractTest` — server simda aynan nima yozishi va nimani qabul qilishi:
+  REST javoblari, soketning har bir xabari, noto'g'ri JSON va manzilning har xil
+  yozilishi. `src/test/resources/contract` dagi javoblar Spring Boot 3.5 dagi
+  serverdan yozib olingan: telefonlardagi eski ilovalarni server bilan birga
+  o'zgartirib bo'lmaydi. Farq chiqsa fayllarni qayta yozmang — ilova buni ko'tarishi
+  aniq bo'lsa, `SINCE_THEN` ga sababi bilan qo'shing.
 
 ### Migratsiya testlari
 

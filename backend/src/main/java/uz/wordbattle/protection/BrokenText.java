@@ -1,8 +1,7 @@
 package uz.wordbattle.protection;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
-import java.io.IOException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 
 /**
  * Text that is not text: a zero character, or half of a character that takes two.
@@ -33,10 +32,10 @@ public final class BrokenText {
      * parts nobody asks for included. What is not JSON is not answered for:
      * whoever reads it next will find that out for themselves.
      */
-    static boolean in(JsonParser json) throws IOException {
+    static boolean in(JsonParser json) {
         for (JsonToken token = json.nextToken(); token != null; token = json.nextToken()) {
-            if (token == JsonToken.FIELD_NAME && in(json.currentName())) return true;
-            if (token == JsonToken.VALUE_STRING && in(json.getText())) return true;
+            if (token == JsonToken.PROPERTY_NAME && in(json.currentName())) return true;
+            if (token == JsonToken.VALUE_STRING && in(json.getString())) return true;
         }
         return false;
     }

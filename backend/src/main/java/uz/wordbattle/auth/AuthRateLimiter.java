@@ -1,6 +1,5 @@
 package uz.wordbattle.auth;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ServletRequestPathUtils;
 import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.protection.ClientAddress;
 import uz.wordbattle.protection.KeyedBuckets;

@@ -3,7 +3,6 @@ package uz.wordbattle.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Jwks;
 import java.security.KeyPair;
@@ -16,6 +15,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.config.BuiltInDefaults;

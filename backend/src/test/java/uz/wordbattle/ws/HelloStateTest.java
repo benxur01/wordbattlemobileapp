@@ -6,8 +6,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.willAnswer;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +20,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import uz.wordbattle.auth.JwtService;
 import uz.wordbattle.friend.FriendService;
 import uz.wordbattle.match.DuelService;
@@ -149,9 +150,9 @@ class HelloStateTest {
      */
     @Test
     void whatIsNotThereIsWrittenEvenWhereNullsAreLeftOut() throws Exception {
-        ObjectMapper asInProduction = new ObjectMapper()
-                .findAndRegisterModules()
-                .setSerializationInclusion(JsonInclude.Include.NON_NULL);
+        ObjectMapper asInProduction = JsonMapper.builder()
+                .changeDefaultPropertyInclusion(nulls -> nulls.withValueInclusion(JsonInclude.Include.NON_NULL))
+                .build();
 
         String nothing = asInProduction.writeValueAsString(new LiveState(null, null, null, null, false));
         assertThat(nothing)

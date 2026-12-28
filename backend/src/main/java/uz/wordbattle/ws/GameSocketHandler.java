@@ -1,6 +1,5 @@
 package uz.wordbattle.ws;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -15,6 +14,9 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.MissingNode;
 import uz.wordbattle.auth.JwtService;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.common.RepeatedFailures;
@@ -419,21 +421,37 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 .toString();
     }
 
-    private String text(Envelope envelope, String field) {
-        return envelope.payload() == null ? null : envelope.payload().path(field).asText(null);
+    // Read as Jackson 2 read them, for the apps written against it: whatever is
+    // not what was asked for is the nearest thing to it, and never an exception.
+
+    private static JsonNode field(Envelope envelope, String field) {
+        return envelope.payload() == null ? MissingNode.getInstance() : envelope.payload().path(field);
+    }
+
+    /** Null where there is none, and empty for what is no text and cannot be read as any. */
+    private static String text(Envelope envelope, String field) {
+        JsonNode value = field(envelope, field);
+        return value.isContainer() ? "" : value.asString(null);
     }
 
     /** False when it is not there, which is what an app that does not know of the field sends. */
-    private boolean flag(Envelope envelope, String field) {
-        return envelope.payload() != null && envelope.payload().path(field).asBoolean();
+    private static boolean flag(Envelope envelope, String field) {
+        return field(envelope, field).asBoolean(false);
     }
 
-    private long longValue(Envelope envelope, String field) {
-        return envelope.payload() == null ? 0L : envelope.payload().path(field).asLong();
+    private static long longValue(Envelope envelope, String field) {
+        JsonNode value = field(envelope, field);
+        return value.canConvertToLong() ? value.asLong(0) : (long) doubleValue(envelope, field);
     }
 
     /** A missing or unreadable number reads as 0, which the receiver clamps. */
-    private double doubleValue(Envelope envelope, String field) {
-        return envelope.payload() == null ? 0 : envelope.payload().path(field).asDouble();
+    private static double doubleValue(Envelope envelope, String field) {
+        JsonNode value = field(envelope, field);
+        if (!value.isString()) return value.asDouble(0);
+        try {
+            return Double.parseDouble(value.stringValue());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }

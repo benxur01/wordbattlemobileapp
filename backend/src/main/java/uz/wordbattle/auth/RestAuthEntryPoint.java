@@ -1,15 +1,14 @@
 package uz.wordbattle.auth;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
-import uz.wordbattle.common.ApiError;
+import tools.jackson.databind.ObjectMapper;
+import uz.wordbattle.protection.Refusals;
 
 /**
  * Without this Spring answers a missing token with 403, which tells a mobile
@@ -29,9 +28,6 @@ public class RestAuthEntryPoint implements AuthenticationEntryPoint {
     public void commence(
             HttpServletRequest request, HttpServletResponse response, AuthenticationException authException)
             throws IOException {
-        response.setStatus(HttpStatus.UNAUTHORIZED.value());
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        mapper.writeValue(
-                response.getOutputStream(), ApiError.of("unauthorized", "Avtorizatsiya talab qilinadi"));
+        Refusals.write(response, mapper, HttpStatus.UNAUTHORIZED, "unauthorized", "Avtorizatsiya talab qilinadi");
     }
 }

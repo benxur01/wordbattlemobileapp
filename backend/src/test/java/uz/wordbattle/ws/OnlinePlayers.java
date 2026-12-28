@@ -5,9 +5,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.mock;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.HashMap;
@@ -19,6 +16,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.tournament.TournamentMatch;
 
 /**
@@ -118,7 +117,7 @@ public final class OnlinePlayers {
             }
         }
 
-        private static JsonNode read(TextMessage message) throws JsonProcessingException {
+        private static JsonNode read(TextMessage message) {
             return MAPPER.readTree(message.getPayload());
         }
 

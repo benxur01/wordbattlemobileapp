@@ -2,8 +2,6 @@ package uz.wordbattle.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -14,10 +12,11 @@ import org.apache.catalina.util.ServerInfo;
 import org.apache.coyote.http11.AbstractHttp11Protocol;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.web.embedded.tomcat.TomcatWebServer;
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -25,6 +24,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.match.DuelService;
 import uz.wordbattle.match.DuelSession;
@@ -38,6 +39,7 @@ import uz.wordbattle.match.DuelSession;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "spring.config.location=file:src/main/resources/application.yml")
+@AutoConfigureTestRestTemplate
 class ShippedServerTest {
 
     @DynamicPropertySource
@@ -66,10 +68,13 @@ class ShippedServerTest {
     @Autowired
     private PanelSession panel;
 
-    /** Newer than the parent brings, on purpose: see the pom. */
+    /**
+     * What the parent brings, written down because both once came with published
+     * vulnerabilities and had to be overridden in the pom. Goes up with the parent.
+     */
     @Test
     void runsOnTheLibrariesThatWerePicked() throws SQLException {
-        assertThat(ServerInfo.getServerNumber()).startsWith("10.1.63");
+        assertThat(ServerInfo.getServerNumber()).startsWith("11.0.30");
         try (Connection connection = dataSource.getConnection()) {
             assertThat(connection.getMetaData().getDriverVersion()).startsWith("42.7.15");
         }

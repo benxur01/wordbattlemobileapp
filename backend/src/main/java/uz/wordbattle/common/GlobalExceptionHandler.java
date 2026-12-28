@@ -1,6 +1,7 @@
 package uz.wordbattle.common;
 
 import java.util.stream.Collectors;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -68,6 +69,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .map(e -> e.getField() + ": " + e.getDefaultMessage())
                 .collect(Collectors.joining(", "));
         return handleExceptionInternal(ex, ApiError.of("validation_failed", message), headers, status, request);
+    }
+
+    /**
+     * Too many parameters, or one that is no text once it is unescaped. Tomcat
+     * used to leave out such a one without a word. Since 11 it refuses them all,
+     * and says so to whoever asks for the first — which would be a 500 below.
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    public ResponseEntity<Object> handleParameters(InvalidParameterException ex, WebRequest request) {
+        return handleExceptionInternal(ex, null, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
     }
 
     /**

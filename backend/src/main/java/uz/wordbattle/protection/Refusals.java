@@ -1,10 +1,10 @@
 package uz.wordbattle.protection;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.common.ApiError;
 
 /**
@@ -22,6 +22,8 @@ public final class Refusals {
             throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        mapper.writeValue(response.getOutputStream(), ApiError.of(code, message));
+        // Made first and then sent: a caller who has hung up meanwhile is an
+        // IOException, as Tomcat expects it to be, and not one of Jackson's.
+        response.getOutputStream().write(mapper.writeValueAsBytes(ApiError.of(code, message)));
     }
 }

@@ -2,8 +2,6 @@ package uz.wordbattle.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -22,6 +20,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.config.BuiltInDefaults;
 
@@ -40,7 +39,7 @@ class AuthRateLimiterTest {
     private static final String REGISTER = "/api/auth/register";
     private static final String ADDRESS = "203.0.113.7";
 
-    private static final ObjectMapper JSON = new ObjectMapper().registerModule(new JavaTimeModule());
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Counts what got through, since a pass-through leaves no mark on the response. */
     private static final class RecordingChain implements FilterChain {

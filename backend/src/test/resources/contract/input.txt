@@ -1,0 +1,357 @@
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q"}
+HTTP/1.1 400 content-type: application/json
+{"code":"terms_required","message":"Akkaunt ochish uchun foydalanish shartlari va maxfiylik siyosatiga rozilik bering","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":null}
+HTTP/1.1 400 content-type: application/json
+{"code":"terms_required","message":"Akkaunt ochish uchun foydalanish shartlari va maxfiylik siyosatiga rozilik bering","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":true}
+HTTP/1.1 400 content-type: application/json
+{"code":"password_too_short","message":"Parol kamida 8 ta belgidan iborat bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":false}
+HTTP/1.1 400 content-type: application/json
+{"code":"terms_required","message":"Akkaunt ochish uchun foydalanish shartlari va maxfiylik siyosatiga rozilik bering","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":"true"}
+HTTP/1.1 400 content-type: application/json
+{"code":"password_too_short","message":"Parol kamida 8 ta belgidan iborat bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":"TRUE"}
+HTTP/1.1 400 content-type: application/json
+{"code":"password_too_short","message":"Parol kamida 8 ta belgidan iborat bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":"yes"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":""}
+HTTP/1.1 400 content-type: application/json
+{"code":"terms_required","message":"Akkaunt ochish uchun foydalanish shartlari va maxfiylik siyosatiga rozilik bering","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":" "}
+HTTP/1.1 400 content-type: application/json
+{"code":"terms_required","message":"Akkaunt ochish uchun foydalanish shartlari va maxfiylik siyosatiga rozilik bering","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":1}
+HTTP/1.1 400 content-type: application/json
+{"code":"password_too_short","message":"Parol kamida 8 ta belgidan iborat bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":0}
+HTTP/1.1 400 content-type: application/json
+{"code":"terms_required","message":"Akkaunt ochish uchun foydalanish shartlari va maxfiylik siyosatiga rozilik bering","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":1.0}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":[]}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":[true]}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"wire_x","email":"x@example.test","password":"q","acceptedTerms":{}}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/auth/password-reset/complete {"email":"x@example.test","code":"1","newPassword":"sinov-parol-1"}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_recovery_code","message":"Kod noto'g'ri yoki muddati tugagan","timestamp":"<instant>"}
+> POST /api/auth/password-reset/complete {"email":"x@example.test","code":"1","newPassword":"sinov-parol-1","rememberDevice":null}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_recovery_code","message":"Kod noto'g'ri yoki muddati tugagan","timestamp":"<instant>"}
+> POST /api/auth/password-reset/complete {"email":"x@example.test","code":"1","newPassword":"sinov-parol-1","rememberDevice":"true"}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_recovery_code","message":"Kod noto'g'ri yoki muddati tugagan","timestamp":"<instant>"}
+> POST /api/auth/password-reset/complete {"email":"x@example.test","code":"1","newPassword":"sinov-parol-1","rememberDevice":2}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_recovery_code","message":"Kod noto'g'ri yoki muddati tugagan","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":9000000000}
+HTTP/1.1 404 content-type: application/json
+{"code":"user_not_found","message":"Foydalanuvchi topilmadi","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":"9000000000"}
+HTTP/1.1 404 content-type: application/json
+{"code":"user_not_found","message":"Foydalanuvchi topilmadi","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":" 9000000000 "}
+HTTP/1.1 404 content-type: application/json
+{"code":"user_not_found","message":"Foydalanuvchi topilmadi","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":9000000000.0}
+HTTP/1.1 404 content-type: application/json
+{"code":"user_not_found","message":"Foydalanuvchi topilmadi","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":9000000000.7}
+HTTP/1.1 404 content-type: application/json
+{"code":"user_not_found","message":"Foydalanuvchi topilmadi","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":"9000000000.7"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":9e9}
+HTTP/1.1 404 content-type: application/json
+{"code":"user_not_found","message":"Foydalanuvchi topilmadi","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":null}
+HTTP/1.1 400 content-type: application/json
+{"code":"user_id_required","message":"Foydalanuvchi ko'rsatilmagan","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":""}
+HTTP/1.1 400 content-type: application/json
+{"code":"user_id_required","message":"Foydalanuvchi ko'rsatilmagan","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":" "}
+HTTP/1.1 400 content-type: application/json
+{"code":"user_id_required","message":"Foydalanuvchi ko'rsatilmagan","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":"null"}
+HTTP/1.1 400 content-type: application/json
+{"code":"user_id_required","message":"Foydalanuvchi ko'rsatilmagan","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":"abc"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":true}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":[9000000000]}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":{}}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":99999999999999999999}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":-1}
+HTTP/1.1 404 content-type: application/json
+{"code":"user_not_found","message":"Foydalanuvchi topilmadi","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":0x10}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":<id>}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":+1}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":NaN}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":1.}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/friends/requests {"userId":.5}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":3}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_size","message":"O'lcham 4, 8, 16 yoki 32 bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":"3"}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_size","message":"O'lcham 4, 8, 16 yoki 32 bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":3.0}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_size","message":"O'lcham 4, 8, 16 yoki 32 bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":3.9}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_size","message":"O'lcham 4, 8, 16 yoki 32 bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":"3.9"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":null}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_size","message":"O'lcham 4, 8, 16 yoki 32 bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":""}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_size","message":"O'lcham 4, 8, 16 yoki 32 bo'lishi kerak","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":true}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":3000000000}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm","size":"abc"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> POST /api/tournaments {"name":"Hajm"}
+HTTP/1.1 400 content-type: application/json
+{"code":"invalid_size","message":"O'lcham 4, 8, 16 yoki 32 bo'lishi kerak","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":"Buxoro"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Buxoro","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":7}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"7","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":7.50}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"7.50","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":1e3}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"1e3","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":true}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"true","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":null}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":""}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":[]}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":{}}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":["a"]}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city null
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city []
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city ""
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city "a"
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city 7
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city true
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city 
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city  
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":"a"
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":"a"}}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"a","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":"b"} {"city":"c"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"b","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":"d"} x
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"d","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":"e"}\n\n
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"e","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":"f","city":"g"}
+HTTP/1.1 500 content-type: application/json
+{"code":"internal_error","message":"Kutilmagan xatolik","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":"h","boshqa":{"a":[1,null]}}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"h","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"City":"i"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {'city':'j'}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {city:"k"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":"l",}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city /* m */{"city":"m"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":"n\nn"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":"\q"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city <BOM>{"city":"o"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"o","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city [{"city":"p"}]
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_request","message":"So'rov noto'g'ri","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":"\u0000"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_text","message":"Matnda ruxsat etilmagan belgi bor","timestamp":"<instant>"}
+> PUT /api/users/me/city {"city":"\ud83d"}
+HTTP/1.1 400 content-type: application/json
+{"code":"bad_text","message":"Matnda ruxsat etilmagan belgi bor","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: application/json] {"city":"Navoiy"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city [Content-Type: application/json;charset=utf-8] {"city":"Navoiy"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city [Content-Type: application/json;charset=ISO-8859-1] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: application/json; charset="UTF-8"] {"city":"Navoiy"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city [Content-Type: APPLICATION/JSON] {"city":"Navoiy"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city [Content-Type: application/vnd.api+json] {"city":"Navoiy"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city [Content-Type: application/cbor] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: text/plain] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: text/json] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: application/xml] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: application/x-www-form-urlencoded] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: */*] {"city":"Navoiy"}
+HTTP/1.1 500 content-type: application/json
+{"code":"internal_error","message":"Kutilmagan xatolik","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: json] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: ] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> PUT /api/users/me/city [Content-Type: application/json;foo] {"city":"Navoiy"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city [Content-Type: application/json;charset=yoq] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> PUT /api/users/me/city [-Content-Type] {"city":"Navoiy"}
+HTTP/1.1 415 content-type: application/json
+{"code":"unsupported_media_type","message":"So'rov formati qo'llab-quvvatlanmaydi","timestamp":"<instant>"}
+> GET /api/users/me [Accept: application/json]
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> GET /api/users/me [Accept: */*]
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> GET /api/users/me [Accept: ]
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> GET /api/users/me [Accept: text/html]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Accept: application/xml]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Accept: text/html,*/*;q=0.1]
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> GET /api/users/me [Accept: application/cbor]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Accept: application/*+json]
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> GET /api/users/me [Accept: buzuq]
+HTTP/1.1 406
+
+> GET /api/users/me [Accept: application/json;foo]
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_input","displayName":"wire_input","initial":"W","city":"Navoiy","rating":400,"streakDays":0,"provisional":true}
+> GET /api/users/me [Accept: application/json;q=2]
+HTTP/1.1 406
+

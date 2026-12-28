@@ -1,6 +1,5 @@
 package uz.wordbattle.ws;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
@@ -13,6 +12,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.friend.PresenceService;
 
@@ -246,7 +247,12 @@ public class SocketRegistry implements PresenceService.ConnectedPlayers {
     }
 
     private TextMessage frame(String type, Object payload) throws IOException {
-        return new TextMessage(mapper.writeValueAsString(Map.of("type", type, "payload", payload)));
+        try {
+            return new TextMessage(mapper.writeValueAsString(Map.of("type", type, "payload", payload)));
+        } catch (JacksonException e) {
+            // Unchecked, and whoever sends a frame may be in the middle of a duel.
+            throw new IOException(e.getOriginalMessage(), e);
+        }
     }
 
     public void sendError(Long userId, String code, String message) {

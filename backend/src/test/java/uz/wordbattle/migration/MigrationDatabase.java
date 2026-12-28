@@ -5,7 +5,7 @@ import java.io.IOException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.testcontainers.DockerClientFactory;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * The one real PostgreSQL the migration tests share.
@@ -63,7 +63,7 @@ final class MigrationDatabase {
 
     private static Handle start() {
         if (dockerAvailable()) {
-            PostgreSQLContainer<?> container = new PostgreSQLContainer<>(IMAGE);
+            PostgreSQLContainer container = new PostgreSQLContainer(IMAGE);
             container.start();
             log.info("Migration tests are using Testcontainers ({})", IMAGE);
             return new Handle(container.getJdbcUrl(), container.getUsername(), container.getPassword());

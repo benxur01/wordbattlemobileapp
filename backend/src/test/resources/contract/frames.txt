@@ -1,0 +1,165 @@
+{"type":"pong","payload":{}}
+{"type":"error","payload":{"code":"bad_frame"}}
+{"type":"session.replaced","payload":{"message":"Hisobingiz boshqa qurilmada ochildi"}}
+{"type":"queue.joined","payload":{"since":"<instant>"}}
+{"type":"team.queue.joined","payload":{"since":"<instant>"}}
+{"type":"queue.left","payload":{}}
+{"type":"team.queue.left","payload":{}}
+{"type":"invite.sent","payload":{"to":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false}}}
+{"type":"invite.incoming","payload":{"from":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true}}}
+{"type":"invite.incoming","payload":{"expiresInSeconds":12}}
+{"type":"invite.declined","payload":{"inviteId":"a-b-c"}}
+{"type":"invite.expired","payload":{"inviteId":"a-b-c"}}
+{"type":"team_invite.sent","payload":{"to":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false}}}
+{"type":"team_invite.incoming","payload":{"from":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true}}}
+{"type":"team_invite.incoming","payload":{"expiresInSeconds":12}}
+{"type":"team_invite.declined","payload":{"inviteId":"a-b-c"}}
+{"type":"team_invite.expired","payload":{"inviteId":"a-b-c"}}
+{"type":"team.formed","payload":{"partner":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false}}}
+{"type":"team.formed","payload":{"teamId":<id>}}
+{"type":"team.disbanded","payload":{"reason":"cancelled"}}
+{"type":"match.found","payload":{"duelId":"d","opponent":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"rated":true,"theme":"Hayvonlar","yourTurn":true,"seedWord":"tax","needLetter":"a","substitutedFrom":"x","turnSeconds":15,"chain":[{"word":"river","mine":true,"spentMs":1234},{"word":"rocket","mine":false,"spentMs":0}]}}
+{"type":"match.found","payload":{"duelId":"d","opponent":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"rated":false,"yourTurn":false,"seedWord":"river","needLetter":"r","turnSeconds":15,"chain":[]}}
+{"type":"duel.update","payload":{"duelId":"d","opponent":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"rated":true,"theme":"Hayvonlar","chain":[{"word":"river","mine":true,"spentMs":1234},{"word":"rocket","mine":false,"spentMs":0}],"yourTurn":true,"needLetter":"a","substitutedFrom":"x","substitutionReason":"rare_letter","timeLeftMs":14321,"turnSeconds":15,"yourWords":4,"opponentWords":5,"opponentThinking":true}}
+{"type":"duel.update","payload":{"duelId":"d","opponent":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"rated":false,"chain":[],"yourTurn":false,"needLetter":"r","timeLeftMs":0,"turnSeconds":15,"yourWords":0,"opponentWords":0,"opponentThinking":false}}
+{"type":"duel.rejected","payload":{"code":"not_a_word","message":"Bunday so'z yo'q"}}
+{"type":"duel.chat","payload":{"text":"Salom \"/\\ <b>   é 😀"}}
+{"type":"duel.reaction","payload":{"emoji":"🔥"}}
+{"type":"duel.spectate_ended","payload":{"reason":"stopped"}}
+{"type":"duel.aborted","payload":{"message":"Jang bekor qilindi"}}
+{"type":"team_duel.rejected","payload":{"code":"not_a_word","message":"Bunday so'z yo'q"}}
+{"type":"team_duel.chat","payload":{"text":"Salom \"/\\ <b>   é 😀"}}
+{"type":"team_duel.reaction","payload":{"emoji":"🔥"}}
+{"type":"team_duel.spectate_ended","payload":{"reason":"stopped"}}
+{"type":"team_duel.aborted","payload":{"message":"Jang bekor qilindi"}}
+{"type":"duel.power_up","payload":{"type":"hint","words":["river"]}}
+{"type":"duel.power_up","payload":{"type":"skip","words":[]}}
+{"type":"duel.spectate_state","payload":{"duelId":"d","playerOne":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"playerTwo":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"chain":[{"word":"river","playerId":<id>,"spentMs":5}],"turnPlayerId":<id>,"needLetter":"a","substitutedFrom":"x","timeLeftMs":1,"turnSeconds":15,"playerOneWords":4,"playerTwoWords":5}}
+{"type":"duel.spectate_state","payload":{"duelId":"d","playerOne":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"playerTwo":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"chain":[],"turnPlayerId":<id>,"needLetter":"r","timeLeftMs":1,"turnSeconds":15,"playerOneWords":0,"playerTwoWords":0}}
+{"type":"duel.finished","payload":{"duelId":"d","opponentId":<id>,"opponentIsBot":true,"result":"win","reason":"words_limit","rated":true,"delta":-12,"ratingBefore":1512,"ratingAfter":1500,"chainLength":17,"yourWords":9,"averageMs":3210,"newWords":2,"streakDays":3,"stuckLetter":"x","hints":["xenon"]}}
+{"type":"duel.finished","payload":{"duelId":"d","opponentId":<id>,"opponentIsBot":false,"result":"loss","reason":"timeout","rated":false,"delta":0,"ratingBefore":400,"ratingAfter":400,"chainLength":0,"yourWords":0,"averageMs":0,"newWords":0,"streakDays":0,"hints":[]}}
+{"type":"team_duel.match_found","payload":{"duelId":"t","partner":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"opponentOne":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"opponentTwo":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"rated":true,"yourTurn":false,"turnPlayerId":<id>,"seedWord":"tax","needLetter":"a","substitutedFrom":"x","turnSeconds":15,"chain":[{"word":"river","playerId":3000000000,"mine":false,"ally":true,"spentMs":1234}]}}
+{"type":"team_duel.match_found","payload":{"duelId":"t","partner":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"opponentOne":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"opponentTwo":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"rated":false,"yourTurn":true,"turnPlayerId":<id>,"seedWord":"river","needLetter":"r","turnSeconds":15,"chain":[]}}
+{"type":"team_duel.update","payload":{"duelId":"t","partner":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"opponentOne":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"opponentTwo":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"rated":true,"chain":[{"word":"river","playerId":3000000000,"mine":false,"ally":true,"spentMs":1234}],"yourTurn":false,"turnPlayerId":<id>,"needLetter":"a","substitutedFrom":"x","timeLeftMs":14321,"turnSeconds":15,"yourWords":1,"partnerWords":2,"opponentOneWords":3,"opponentTwoWords":4}}
+{"type":"team_duel.update","payload":{"duelId":"t","partner":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"opponentOne":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"opponentTwo":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"rated":false,"chain":[],"yourTurn":true,"turnPlayerId":<id>,"needLetter":"r","timeLeftMs":0,"turnSeconds":15,"yourWords":0,"partnerWords":0,"opponentOneWords":0,"opponentTwoWords":0}}
+{"type":"team_duel.spectate_state","payload":{"duelId":"t","teamAOne":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"teamATwo":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"teamBOne":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"teamBTwo":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"chain":[{"word":"river","playerId":<id>,"spentMs":5}],"turnPlayerId":<id>,"needLetter":"a","timeLeftMs":1,"turnSeconds":15,"teamAOneWords":1,"teamATwoWords":2,"teamBOneWords":3,"teamBTwoWords":4}}
+{"type":"team_duel.finished","payload":{"duelId":"t","result":"win","reason":"words_limit","rated":true,"delta":12,"ratingBefore":1500,"ratingAfter":1512,"chainLength":17,"yourWords":9,"averageMs":3210,"newWords":2,"streakDays":3,"stuckLetter":"x","hints":["xenon"],"partner":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"opponentOne":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"opponentTwo":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false}}}
+{"type":"team_duel.finished","payload":{"duelId":"t","result":"loss","reason":"forfeit","rated":false,"delta":0,"ratingBefore":400,"ratingAfter":400,"chainLength":0,"yourWords":0,"averageMs":0,"newWords":0,"streakDays":0,"hints":[],"partner":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"opponentOne":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"opponentTwo":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false}}}
+{"type":"tournament.invite","payload":{"tournamentId":<id>,"name":"Kubok","size":4,"participantStatus":"invited","organizer":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"format":"solo","kind":"friend"}}
+{"type":"tournament.invite","payload":{"tournamentId":<id>,"name":"Kubok","size":4,"participantStatus":"accepted","format":"team","teammate":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"kind":"global"}}
+{"type":"tournament.match_ready","payload":{"tournamentMatchId":<id>,"tournamentId":<id>,"tournamentName":"Kubok","round":1,"totalRounds":2,"opponent":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"format":"solo","deadline":"<instant>","walkover":false}}
+{"type":"tournament.match_ready","payload":{"tournamentMatchId":<id>,"tournamentId":<id>,"tournamentName":"Kubok","round":2,"totalRounds":2,"opponent":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"format":"team","partner":{"id":<id>,"displayName":"O'yinchi","initial":"😀","rating":400,"streakDays":0,"provisional":true},"opponentPartner":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"deadline":"<instant>","walkover":true}}
+{"type":"tournament.match_ready","payload":{"tournamentMatchId":<id>,"tournamentId":<id>,"tournamentName":"Kubok","round":2,"totalRounds":2,"format":"solo","walkover":false}}
+{"type":"tournament.match_walkover","payload":{"match":{"tournamentMatchId":<id>,"tournamentId":<id>,"tournamentName":"Kubok","round":1,"totalRounds":2,"opponent":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"format":"solo","deadline":"<instant>","walkover":false},"winnerUserId":<id>,"advanced":true,"reason":"no_show","message":"Raqibingiz jangga kelmadi"}}
+{"type":"tournament.match_walkover","payload":{"match":{"tournamentMatchId":<id>,"tournamentId":<id>,"tournamentName":"Kubok","round":1,"totalRounds":2,"opponent":{"id":<id>,"nickname":"lola","displayName":"Lola K.","initial":"L","city":"Farg‘ona","rating":1512,"streakDays":3,"provisional":false},"format":"solo","deadline":"<instant>","walkover":false},"advanced":false,"reason":"rating","message":"Jang o'ynalmadi"}}
+{"type":"tournament.bracket_update","payload":{"tournamentId":<id>}}
+{"type":"tournament.cancelled","payload":{"name":"Kubok"}}
+{"type":"tournament.removed","payload":{"message":"Turnirdan chiqarildingiz"}}
+{"type":"hello","payload":{"user":{"id":<id>,"nickname":"wire_frames","displayName":"wire_frames","initial":"W","rating":400,"streakDays":0,"provisional":true},"rules":{"inviteTimeoutSeconds":12,"minWordLength":3,"ratedDuelsPerPairPerDay":3,"turnSeconds":15,"wordsToWin":9},"onlineCount":<n>,"pendingFriendRequests":0,"state":{"duelId":null,"teamDuelId":null,"team":null,"queue":null,"missedResult":false}}}
+> {"type":"ping"}
+{"type":"pong","payload":{}}
+> {"type":"ping","payload":{"away":true}}
+{"type":"pong","payload":{}}
+> {"payload":null,"type":"ping","boshqa":[1]}
+{"type":"pong","payload":{}}
+> {"type":"ping"} x
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> {"type":"ping"}{}
+{"type":"pong","payload":{}}
+> {"type":"ping","type":"boshqa"}
+{"type":"error","payload":{"code":"unknown_type","message":"Noma'lum xabar turi: boshqa"}}
+> {"type":null}
+{"type":"error","payload":{"code":"unknown_type","message":"Noma'lum xabar turi: "}}
+> {}
+{"type":"error","payload":{"code":"unknown_type","message":"Noma'lum xabar turi: "}}
+> null
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> []
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> "ping"
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> 
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+>  
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> {
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> {"type":7}
+{"type":"error","payload":{"code":"unknown_type","message":"Noma'lum xabar turi: 7"}}
+> {"type":7.50}
+{"type":"error","payload":{"code":"unknown_type","message":"Noma'lum xabar turi: 7.50"}}
+> {"type":true}
+{"type":"error","payload":{"code":"unknown_type","message":"Noma'lum xabar turi: true"}}
+> {"type":{}}
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> {"type":["ping"]}
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> {"type":"PING"}
+{"type":"error","payload":{"code":"unknown_type","message":"Noma'lum xabar turi: PING"}}
+> {"type":"\ud83d"}
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> {"type":"a\u0000"}
+{"type":"error","payload":{"code":"bad_frame","message":"Xabarni o'qib bo'lmadi"}}
+> {"type":"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}
+{"type":"error","payload":{"code":"unknown_type","message":"Noma'lum xabar turi: 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}}
+> {"type":"queue.leave","payload":7}
+> {"type":"duel.submit","payload":{"word":{}}}
+{"type":"error","payload":{"code":"no_duel","message":"Faol jang topilmadi"}}
+> {"type":"duel.power_up","payload":{"type":7}}
+{"type":"error","payload":{"code":"unknown_power_up","message":"Noma'lum kuchaytirgich"}}
+> {"type":"invite.send","payload":{"userId":<friend>}}
+{"type":"error","payload":{"code":"opponent_offline","message":"Raqib oflayn"}}
+> {"type":"invite.send","payload":{"userId":"<friend>"}}
+{"type":"error","payload":{"code":"opponent_offline","message":"Raqib oflayn"}}
+> {"type":"invite.send","payload":{"userId":<friend>.7}}
+{"type":"error","payload":{"code":"opponent_offline","message":"Raqib oflayn"}}
+> {"type":"invite.send","payload":{"userId":"<friend>.7"}}
+{"type":"error","payload":{"code":"opponent_offline","message":"Raqib oflayn"}}
+> {"type":"invite.send","payload":{"userId":<friend>e0}}
+{"type":"error","payload":{"code":"opponent_offline","message":"Raqib oflayn"}}
+> {"type":"invite.send","payload":{"userId":" <friend> "}}
+{"type":"error","payload":{"code":"opponent_offline","message":"Raqib oflayn"}}
+> {"type":"invite.send","payload":{"userId":[<friend>]}}
+{"type":"error","payload":{"code":"not_friends","message":"Avval do'st bo'lish kerak"}}
+> {"type":"invite.send","payload":{"userId":null}}
+{"type":"error","payload":{"code":"not_friends","message":"Avval do'st bo'lish kerak"}}
+> {"type":"invite.send","payload":{"userId":""}}
+{"type":"error","payload":{"code":"not_friends","message":"Avval do'st bo'lish kerak"}}
+> {"type":"invite.send","payload":{"userId":"abc"}}
+{"type":"error","payload":{"code":"not_friends","message":"Avval do'st bo'lish kerak"}}
+> {"type":"invite.send","payload":{"userId":true}}
+{"type":"error","payload":{"code":"not_friends","message":"Avval do'st bo'lish kerak"}}
+> {"type":"invite.send","payload":{"userId":{}}}
+{"type":"error","payload":{"code":"not_friends","message":"Avval do'st bo'lish kerak"}}
+> {"type":"invite.send","payload":{"userId":1e400}}
+{"type":"error","payload":{"code":"not_friends","message":"Avval do'st bo'lish kerak"}}
+> {"type":"invite.send","payload":{"userId":99999999999999999999999}}
+{"type":"error","payload":{"code":"not_friends","message":"Avval do'st bo'lish kerak"}}
+> {"type":"invite.send","payload":{"userId":-9223372036854775808}}
+{"type":"error","payload":{"code":"not_friends","message":"Avval do'st bo'lish kerak"}}
+> queue.bot 612
+"rating":612
+> queue.bot "612"
+"rating":612
+> queue.bot 612.6
+"rating":613
+> queue.bot "612.6"
+"rating":613
+> queue.bot "NaN"
+"rating":200
+> queue.bot null
+"rating":200
+> queue.bot true
+"rating":200
+> queue.bot {}
+"rating":200
+> queue.bot ""
+"rating":200
+> queue.bot "abc"
+"rating":200
+> queue.bot 1e400
+"rating":2000
+> queue.bot -1e400
+"rating":200
+> queue.bot 99999999999999999999999
+"rating":2000

@@ -90,13 +90,28 @@ server:
   # from a public one — Cloudflare's edge, say — has to be named in
   # server.tomcat.remoteip.internal-proxies as well. Either way the API port
   # must then be reachable through the proxy alone.
-  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
+  #
+  # Spring Boot 4.2 renamed both the setting and `native`, which is `web-server`
+  # to it. The variable keeps its word: `forwarded-headers` below translates it,
+  # and whatever is not there is handed over as it was written.
+  request:
+    header:
+      forwarded:
+        strategy: ${forwarded-headers.${FORWARD_HEADERS_STRATEGY:none}:${FORWARD_HEADERS_STRATEGY}}
+
+forwarded-headers:
+  none: none
+  native: web-server
+  NATIVE: web-server
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+    # With the rest of the API's JSON, or its fields are put in another order.
+    jackson:
+      isolated-json-mapper: false
   endpoint:
     health:
       probes:

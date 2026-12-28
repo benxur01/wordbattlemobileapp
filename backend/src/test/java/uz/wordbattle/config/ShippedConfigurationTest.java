@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.lang.reflect.RecordComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -13,10 +14,13 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.web.server.autoconfigure.ForwardedHeaderStrategy;
 import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
@@ -132,6 +136,30 @@ class ShippedConfigurationTest {
                 .as("no field in AppProperties answers to this — check the spelling, "
                         + "because binding drops unknown keys without a word")
                 .isSubsetOf(known);
+    }
+
+    /**
+     * {@code FORWARD_HEADERS_STRATEGY} is in the .env of a server that is running,
+     * with the word Spring Boot had for it before 4.2. Read as anything else it
+     * would have every player behind the proxy share one sign-in limit.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        ", NONE", "none, NONE", "NONE, NONE", "native, WEB_SERVER", "NATIVE, WEB_SERVER", "web-server, WEB_SERVER",
+        "framework, FRAMEWORK"
+    })
+    void theProxyIsStillCalledNative(String variable, ForwardedHeaderStrategy meant) {
+        List<PropertySource<?>> sources = new ArrayList<>(loadShipped());
+        if (variable != null) {
+            sources.addFirst(new MapPropertySource("environment", Map.of("FORWARD_HEADERS_STRATEGY", variable)));
+        }
+
+        assertThat(new Binder(
+                                ConfigurationPropertySources.from(sources),
+                                new PropertySourcesPlaceholdersResolver(sources))
+                        .bind("server.request.header.forwarded.strategy", ForwardedHeaderStrategy.class)
+                        .get())
+                .isEqualTo(meant);
     }
 
     // --------------------------------------------------------------- helpers

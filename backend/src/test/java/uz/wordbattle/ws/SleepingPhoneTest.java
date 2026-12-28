@@ -3,7 +3,6 @@ package uz.wordbattle.ws;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -14,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.web.socket.TextMessage;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.auth.JwtService;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.friend.FriendDto;

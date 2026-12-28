@@ -9,12 +9,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.catalina.Engine;
+import org.apache.catalina.LifecycleException;
 import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
+import org.apache.catalina.core.StandardService;
 import org.apache.catalina.valves.ValveBase;
-import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
+import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
-import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 
 /**
@@ -49,7 +51,7 @@ import org.springframework.stereotype.Component;
  * request, and a request with nothing left on it is not a local one.
  */
 @Component
-class LocalRequests implements WebServerFactoryCustomizer<TomcatServletWebServerFactory>, Ordered {
+class LocalRequests implements WebServerFactoryCustomizer<TomcatServletWebServerFactory> {
 
     private static final String LOCAL = LocalRequests.class.getName();
 
@@ -66,21 +68,39 @@ class LocalRequests implements WebServerFactoryCustomizer<TomcatServletWebServer
         return Boolean.TRUE.equals(request.getAttribute(LOCAL));
     }
 
-    /** Ahead of Spring Boot's own, which is the one that adds {@code RemoteIpValve}. */
-    @Override
-    public int getOrder() {
-        return -1;
-    }
-
+    /**
+     * Spring Boot adds {@code RemoteIpValve} to the engine as it makes one, ahead
+     * of every valve it is given for it. The connector is there before the engine
+     * is, so the valve is put in from there, the moment there is one to put it in.
+     */
     @Override
     public void customize(TomcatServletWebServerFactory tomcat) {
-        tomcat.addEngineValves(new ValveBase(true) {
-            @Override
-            public void invoke(Request request, Response response) throws IOException, ServletException {
-                request.setAttribute(LOCAL, looksLocal(request));
-                getNext().invoke(request, response);
+        tomcat.addConnectorCustomizers(connector -> ((StandardService) connector.getService())
+                .addPropertyChangeListener(change -> {
+                    if (change.getNewValue() instanceof Engine engine) engine.getPipeline().addValve(new FirstLook());
+                }));
+    }
+
+    private static final class FirstLook extends ValveBase {
+
+        FirstLook() {
+            super(true);
+        }
+
+        /** What this finds is worth nothing behind another valve, so the server does not start with one before it. */
+        @Override
+        protected void startInternal() throws LifecycleException {
+            if (getContainer().getPipeline().getFirst() != this) {
+                throw new LifecycleException("LocalRequests is not the first valve");
             }
-        });
+            super.startInternal();
+        }
+
+        @Override
+        public void invoke(Request request, Response response) throws IOException, ServletException {
+            request.setAttribute(LOCAL, looksLocal(request));
+            getNext().invoke(request, response);
+        }
     }
 
     static boolean looksLocal(HttpServletRequest request) {

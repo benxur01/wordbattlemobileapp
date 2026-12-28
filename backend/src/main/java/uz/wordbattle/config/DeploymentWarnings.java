@@ -37,7 +37,7 @@ public class DeploymentWarnings implements ApplicationRunner {
 
     public DeploymentWarnings(
             Environment environment,
-            @Value("${server.forward-headers-strategy:}") String forwardHeadersStrategy,
+            @Value("${server.request.header.forwarded.strategy:}") String forwardHeadersStrategy,
             @Value("${spring.datasource.url:}") String databaseUrl) {
         this.environment = environment;
         this.forwardHeadersStrategy = forwardHeadersStrategy;

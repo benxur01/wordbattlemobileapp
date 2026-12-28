@@ -3,6 +3,7 @@ package uz.wordbattle.ws;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
@@ -65,7 +66,11 @@ public class HandshakeAuthInterceptor implements HandshakeInterceptor {
 
         String token = bearerToken(request);
         if (tokenInQuery && token == null && request instanceof ServletServerHttpRequest servletRequest) {
-            token = servletRequest.getServletRequest().getParameter("token");
+            try {
+                token = servletRequest.getServletRequest().getParameter("token");
+            } catch (InvalidParameterException e) {
+                // Of some other parameter. Tomcat gives out none then, and the token is looked for below.
+            }
         }
         if (tokenInQuery && token == null) {
             String query = request.getURI().getQuery();

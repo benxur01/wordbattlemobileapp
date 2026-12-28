@@ -1,0 +1,216 @@
+> POST /api/auth/register {"nickname":"wire_lola","email":"wire_lola@example.test","password":"sinov-parol-1","acceptedTerms":true}
+HTTP/1.1 200 content-type: application/json
+{"token":"<session>","user":{"id":<id>,"nickname":"wire_lola","displayName":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"needsNickname":false,"recoveryEmailSent":false,"deviceToken":"<token>"}
+> POST /api/auth/register {"nickname":"wire_karim","email":"wire_karim@example.test","password":"sinov-parol-1","acceptedTerms":true}
+HTTP/1.1 200 content-type: application/json
+{"token":"<session>","user":{"id":<id>,"nickname":"wire_karim","displayName":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"needsNickname":false,"recoveryEmailSent":false,"deviceToken":"<token>"}
+> POST /api/auth/register {"nickname":"wire_lola","email":"wire_lola@example.test","password":"sinov-parol-1","acceptedTerms":true}
+HTTP/1.1 409 content-type: application/json
+{"code":"nickname_taken","message":"Bu taxallus band","timestamp":"<instant>"}
+> POST /api/auth/login {"nickname":"wire_lola","password":"sinov-parol-1"}
+HTTP/1.1 200 content-type: application/json
+{"token":"<session>","user":{"id":<id>,"nickname":"wire_lola","displayName":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"needsNickname":false,"deviceToken":"<token>"}
+> POST /api/auth/login {"nickname":"wire_lola","password":"boshqa-parol"}
+HTTP/1.1 401 content-type: application/json
+{"code":"invalid_credentials","message":"Login yoki parol xato","timestamp":"<instant>"}
+> POST /api/auth/register {"nickname":"","email":"a@b.uz","password":"sinov-parol-1"}
+HTTP/1.1 400 content-type: application/json
+{"code":"validation_failed","message":"nickname: must not be blank","timestamp":"<instant>"}
+> POST /api/auth/google {"idToken":"yolg'on"}
+HTTP/1.1 401 content-type: application/json
+{"code":"id_token_invalid","message":"Token formati noto'g'ri","timestamp":"<instant>"}
+> GET /api/auth/recovery-email/status
+HTTP/1.1 200 content-type: application/json
+{"passwordResetAvailable":true,"verified":false,"pendingEmail":"wire_lola@example.test","verificationResendAfterSeconds":0}
+> POST /api/auth/password-reset/request {"email":"hech-kim@example.test"}
+HTTP/1.1 200 content-type: application/json
+{"deliveryAvailable":false}
+> GET /api/users/me
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_lola","displayName":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":"Farg‘ona — 😀 \"/\" <b>"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_lola","displayName":"wire_lola","initial":"W","city":"Farg‘ona — \uD83D\uDE00 \"/\" <b>","rating":400,"streakDays":0,"provisional":true}
+> PUT /api/users/me/city {"city":null}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_lola","displayName":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true}
+> GET /api/users/nickname/check?value=wire_yangi
+HTTP/1.1 200 content-type: application/json
+{"available":true,"suggestions":[]}
+> GET /api/users/nickname/check?value=ab
+HTTP/1.1 200 content-type: application/json
+{"available":false,"reason":"Kamida 3 ta belgi","suggestions":[]}
+> GET /api/users/search?q=wire_kar
+HTTP/1.1 200 content-type: application/json
+[{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true}]
+> POST /api/users/me/favorites {"word":"river","ipa":"ˈrɪvə","meaning":"daryo"}
+HTTP/1.1 201 content-type: application/json
+{"word":"river","ipa":"ˈrɪvə","meaning":"daryo","savedAt":"<instant>"}
+> GET /api/users/me/favorites
+HTTP/1.1 200 content-type: application/json
+[{"word":"river","ipa":"ˈrɪvə","meaning":"daryo","savedAt":"<instant>"}]
+> DELETE /api/users/me/favorites/river
+HTTP/1.1 204
+
+> GET /api/users/me/favorites
+HTTP/1.1 200 content-type: application/json
+[]
+> POST /api/friends/requests {"userId":<id>}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"status":"PENDING"}
+> GET /api/friends/requests/count
+HTTP/1.1 200 content-type: application/json
+{"count":1}
+> GET /api/friends/requests
+HTTP/1.1 200 content-type: application/json
+[{"id":<id>,"user":{"id":<id>,"nickname":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"mutualFriends":0,"createdAt":"<instant>"}]
+> POST /api/friends/requests/<id>/accept
+HTTP/1.1 200
+
+> GET /api/friends
+HTTP/1.1 200 content-type: application/json
+[{"user":{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"online":false,"inBattle":false}]
+> GET /api/friends/<id>/head-to-head
+HTTP/1.1 200 content-type: application/json
+{"opponent":{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"totalMatches":0,"wins":0,"losses":0,"myStreak":0,"opponentStreak":0,"bestChain":0,"recentMatches":[]}
+> GET /api/matches
+HTTP/1.1 200 content-type: application/json
+[{"id":<id>,"opponent":{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"botOpponent":false,"won":true,"rated":true,"delta":13,"ratingAfter":413,"chainLength":2,"endReason":"words_limit","finishedAt":"<instant>"}]
+> GET /api/matches/<id>
+HTTP/1.1 200 content-type: application/json
+{"summary":{"id":<id>,"opponent":{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"botOpponent":false,"won":true,"rated":true,"delta":13,"ratingAfter":413,"chainLength":2,"endReason":"words_limit","finishedAt":"<instant>"},"chain":[{"word":"river","mine":true,"spentMs":1500},{"word":"rocket","mine":false,"spentMs":0}]}
+> GET /api/matches/<id>
+HTTP/1.1 200 content-type: application/json
+{"summary":{"id":<id>,"opponent":{"id":<id>,"nickname":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"botOpponent":false,"won":false,"rated":true,"delta":-12,"ratingAfter":388,"chainLength":2,"endReason":"words_limit","finishedAt":"<instant>"},"chain":[{"word":"river","mine":false,"spentMs":1500},{"word":"rocket","mine":true,"spentMs":0}]}
+> GET /api/friends/<id>/head-to-head
+HTTP/1.1 200 content-type: application/json
+{"opponent":{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"totalMatches":1,"wins":1,"losses":0,"myStreak":1,"opponentStreak":0,"bestChain":2,"recentMatches":[{"id":<id>,"opponent":{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"botOpponent":false,"won":true,"rated":true,"delta":13,"ratingAfter":413,"chainLength":2,"endReason":"words_limit","finishedAt":"<instant>"}]}
+> GET /api/users/me/profile
+HTTP/1.1 200 content-type: application/json
+{"user":{"id":<id>,"nickname":"wire_lola","displayName":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"globalRank":<n>,"battles":0,"wins":0,"winPercent":0,"longestChain":0,"wordsLearned":0,"streakDays":0,"weeklyDelta":-13,"ratingHistory":[{"at":"<instant>","rating":413}],"badges":[{"code":"first_battle","label":"Ilk jang","unlocked":false,"progress":0,"target":1},{"code":"streak_7","label":"7 kun","unlocked":false,"progress":0,"target":7},{"code":"wins_50","label":"50 g'alaba","unlocked":false,"progress":0,"target":50},{"code":"chain_20","label":"20 zanjir","unlocked":false,"progress":0,"target":20},{"code":"rating_1500","label":"1500","unlocked":false,"progress":400,"target":1500},{"code":"streak_30","label":"30 kun","unlocked":false,"progress":0,"target":30},{"code":"friend_top","label":"Do'st №1","unlocked":false,"progress":0,"target":1},{"code":"words_1000","label":"1000 so'z","unlocked":false,"progress":0,"target":1000}]}
+> GET /api/users/<id>/profile
+HTTP/1.1 200 content-type: application/json
+{"user":{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"globalRank":<n>,"battles":0,"wins":0,"winPercent":0,"longestChain":0,"wordsLearned":0,"streakDays":0,"weeklyDelta":0,"ratingHistory":[],"badges":[{"code":"first_battle","label":"Ilk jang","unlocked":false,"progress":0,"target":1},{"code":"streak_7","label":"7 kun","unlocked":false,"progress":0,"target":7},{"code":"wins_50","label":"50 g'alaba","unlocked":false,"progress":0,"target":50},{"code":"chain_20","label":"20 zanjir","unlocked":false,"progress":0,"target":20},{"code":"rating_1500","label":"1500","unlocked":false,"progress":400,"target":1500},{"code":"streak_30","label":"30 kun","unlocked":false,"progress":0,"target":30},{"code":"friend_top","label":"Do'st №1","unlocked":false,"progress":0,"target":1},{"code":"words_1000","label":"1000 so'z","unlocked":false,"progress":0,"target":1000}]}
+> GET /api/leaderboard/friends
+HTTP/1.1 200 content-type: application/json
+{"rows":[{"rank":<n>,"user":{"id":<id>,"nickname":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"self":true},{"rank":<n>,"user":{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"self":false}],"me":{"rank":<n>,"user":{"id":<id>,"nickname":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"self":true}}
+> GET /api/themes
+HTTP/1.1 200 content-type: application/json
+[{"id":"animals","name":"Hayvonlar"},{"id":"food","name":"Ovqat"},{"id":"nature","name":"Tabiat"},{"id":"sports","name":"Sport"},{"id":"technology","name":"Texnologiya"},{"id":"travel","name":"Sayohat"},{"id":"body","name":"Tana va sog'liq"},{"id":"jobs","name":"Kasblar"}]
+> GET /api/practice/check?word=river&requiredLetter=r
+HTTP/1.1 200 content-type: application/json
+{"word":"river","valid":true}
+> GET /api/practice/check?word=apple&requiredLetter=r
+HTTP/1.1 200 content-type: application/json
+{"word":"apple","valid":false,"reason":"«R» harfi bilan boshlanishi kerak"}
+> GET /api/practice/drills?offset=1
+HTTP/1.1 200 content-type: application/json
+[{"letter":"x","badge":"NOYOB · X","title":"X harfi hujumi","subtitle":"Raqib X bilan tugagan so'z tashlaganda tez javob bering","tip":"Ingliz tilida X bilan boshlanadigan so'zlar kam: xenon, xylem, xerox, xray, xylophone ni yodda tuting.","promptWord":"<today's>","promptIpa":"<today's>","promptMeaning":"<today's>","targetCount":5,"hints":[<today's>]},{"letter":"q","badge":"NOYOB · Q","title":"Q harfi strategiyasi","subtitle":"«Qu-» birikmali tezkor so'z zanjirini mustahkamlang","tip":"Q dan keyin deyarli doim U keladi: quest, quartz, quench, quiver, quorum — kuchli javoblar.","promptWord":"<today's>","promptIpa":"<today's>","promptMeaning":"<today's>","targetCount":5,"hints":[<today's>]}]
+> POST /api/tournaments {"name":"Kubok","size":4}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"name":"Kubok","size":4,"status":"open","visibility":"private","kind":"friend","acceptedCount":0,"format":"solo"}
+> GET /api/tournaments/mine
+HTTP/1.1 200 content-type: application/json
+{"invites":[],"readyMatches":[]}
+> GET /api/tournaments/<id>
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"name":"Kubok","size":4,"status":"open","totalRounds":2,"rounds":[],"organizer":{"id":<id>,"nickname":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"visibility":"private","kind":"friend","format":"solo"}
+> POST /api/tournaments/<id>/invite {"userId":<id>}
+HTTP/1.1 200
+
+> GET /api/tournaments/mine
+HTTP/1.1 200 content-type: application/json
+{"invites":[{"tournamentId":<id>,"name":"Kubok","size":4,"participantStatus":"invited","organizer":{"id":<id>,"nickname":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"format":"solo","kind":"friend"}],"readyMatches":[]}
+> GET /api/tournaments/<id>/participants
+HTTP/1.1 200 content-type: application/json
+[{"userId":<id>,"user":{"id":<id>,"nickname":"wire_karim","initial":"W","rating":400,"streakDays":0,"provisional":true},"status":"invited"}]
+> POST /api/tournaments/<id>/invite {"userId":null}
+HTTP/1.1 400 content-type: application/json
+{"code":"validation_failed","message":"userId: Foydalanuvchi ko'rsatilmagan","timestamp":"<instant>"}
+> POST /api/tournaments/<id>/start
+HTTP/1.1 400 content-type: application/json
+{"code":"not_ready","message":"0/4 o'yinchi qabul qildi","timestamp":"<instant>"}
+> POST /api/tournaments/<id>/cancel
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"name":"Kubok","size":4,"status":"cancelled","visibility":"private","kind":"friend","acceptedCount":0,"format":"solo"}
+> POST /api/tournaments {"name":"Jamoalar","size":4,"visibility":"public","format":"team"}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"name":"Jamoalar","size":4,"status":"open","visibility":"public","kind":"friend","acceptedCount":0,"format":"team"}
+> GET /api/tournaments/<id>
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"name":"Jamoalar","size":4,"status":"open","totalRounds":2,"rounds":[],"organizer":{"id":<id>,"nickname":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"visibility":"public","kind":"friend","format":"team"}
+> POST /api/users/<id>/report {"reason":"other","details":"sabab","context":"profile"}
+HTTP/1.1 201 content-type: application/json
+{"id":<id>}
+> POST /api/users/<id>/block
+HTTP/1.1 204
+
+> GET /api/users/me/blocks
+HTTP/1.1 200 content-type: application/json
+[{"user":{"id":<id>,"nickname":"wire_lola","initial":"W","rating":400,"streakDays":0,"provisional":true},"blockedAt":"<instant>"}]
+> DELETE /api/users/<id>/block
+HTTP/1.1 204
+
+> GET /api/admin/second-factor
+HTTP/1.1 200 content-type: application/json
+{"ready":true,"here":true,"recoveryCodesLeft":0}
+> GET /api/admin/users?q=wire_lola
+HTTP/1.1 200 content-type: application/json
+{"items":[{"id":<id>,"nickname":"wire_lola","displayName":"wire_lola","rating":400,"battles":0,"wins":0,"admin":false,"banned":false,"deleted":false,"createdAt":"<instant>"}],"page":0,"size":20,"total":<n>,"totalPages":<n>}
+> GET /api/admin/users/<id>
+HTTP/1.1 200 content-type: application/json
+{"user":{"id":<id>,"nickname":"wire_lola","displayName":"wire_lola","rating":400,"battles":0,"wins":0,"admin":false,"banned":false,"deleted":false,"createdAt":"<instant>"},"globalRank":<n>,"winPercent":0,"longestChain":0,"wordsLearned":0,"streakDays":0,"googleSignIn":false,"passwordSignIn":true}
+> GET /api/admin/matches?size=1
+HTTP/1.1 200 content-type: application/json
+{"items":[{"id":<id>,"playerOneId":<id>,"playerOne":"wire_lola","playerTwoId":<id>,"playerTwo":"wire_karim","botOpponent":false,"winnerId":<id>,"endReason":"words_limit","chainLength":2,"startedAt":"<instant>","finishedAt":"<instant>"}],"page":0,"size":1,"total":<n>,"totalPages":<n>}
+> GET /api/admin/reports?size=1
+HTTP/1.1 200 content-type: application/json
+{"items":[{"id":<id>,"reporterId":<id>,"reporter":"wire_karim","reportedId":<id>,"reported":"wire_lola","reason":"other","details":"sabab","context":"profile","status":"open","createdAt":"<instant>"}],"page":0,"size":1,"total":<n>,"totalPages":<n>}
+> GET /api/admin/metrics
+HTTP/1.1 200 content-type: application/json
+{"totalUsers":<n>,"bannedUsers":<n>,"battlesToday":<n>,"botBattles":<n>,"humanBattles":<n>}
+> GET /api/admin/pace
+HTTP/1.1 200 content-type: application/json
+{"limits":{"machineMsPerLetter":80,"steadySpreadPercent":5,"windowDays":30},"players":[]}
+> POST /api/admin/users/<id>/ban
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_karim","displayName":"wire_karim","rating":400,"battles":0,"wins":0,"admin":false,"banned":true,"bannedAt":"<instant>","deleted":false,"createdAt":"<instant>"}
+> GET /api/users/me
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> POST /api/admin/users/<id>/unban
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_karim","displayName":"wire_karim","rating":400,"battles":0,"wins":0,"admin":false,"banned":false,"deleted":false,"createdAt":"<instant>"}
+> GET /api/admin/audit-log?size=2
+HTTP/1.1 200 content-type: application/json
+{"items":[{"id":<id>,"adminUserId":<id>,"admin":"wire_admin","action":"user_unban","targetUserId":<id>,"target":"wire_karim","createdAt":"<instant>"},{"id":<id>,"adminUserId":<id>,"admin":"wire_admin","action":"user_ban","targetUserId":<id>,"target":"wire_karim","createdAt":"<instant>"}],"page":0,"size":2,"total":<n>,"totalPages":<n>}
+> POST /api/admin/tournaments {"name":"Reyting","size":4,"minRating":350.5}
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"name":"Reyting","size":4,"status":"open","format":"solo","createdAt":"<instant>"}
+> GET /api/admin/tournaments/<id>
+HTTP/1.1 200 content-type: application/json
+{"tournament":{"id":<id>,"name":"Reyting","size":4,"status":"open","format":"solo","createdAt":"<instant>"},"participants":[]}
+> POST /api/auth/logout
+HTTP/1.1 204
+
+> GET /api/users/me
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> DELETE /api/users/me
+HTTP/1.1 204
+
+> GET /api/users/me
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /.well-known/assetlinks.json
+HTTP/1.1 200 content-type: application/json
+[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"uz.wordbattle.app","sha256_cert_fingerprints":["AA:BB"]}}]
+> GET /actuator/health/liveness
+HTTP/1.1 200 content-type: application/vnd.spring-boot.actuator.v3+json
+{"status":"UP"}
+> GET /actuator/health/readiness
+HTTP/1.1 200 content-type: application/vnd.spring-boot.actuator.v3+json
+{"status":"UP"}
+> GET /actuator/info
+HTTP/1.1 200 content-type: application/vnd.spring-boot.actuator.v3+json
+{}

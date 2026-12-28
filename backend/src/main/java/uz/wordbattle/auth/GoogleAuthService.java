@@ -1,7 +1,5 @@
 package uz.wordbattle.auth;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -27,6 +25,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.config.AppProperties;
 import uz.wordbattle.protection.CleanText;
@@ -144,8 +145,8 @@ public class GoogleAuthService {
         if (dot > 0) {
             try {
                 JsonNode header = mapper.readTree(Base64.getUrlDecoder().decode(idToken.substring(0, dot)));
-                kid = header.path("kid").asText(null);
-            } catch (IOException | IllegalArgumentException e) {
+                kid = header.path("kid").asString(null);
+            } catch (JacksonException | IllegalArgumentException e) {
                 throw ApiException.unauthorized("id_token_invalid", "Token sarlavhasini o'qib bo'lmadi");
             }
         }

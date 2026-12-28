@@ -1,0 +1,865 @@
+GET /
+  401 unauthorized
+GET / (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api
+  401 unauthorized
+GET /api (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/
+  401 unauthorized
+GET /api/ (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/yoq
+  401 unauthorized
+GET /api/yoq (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /error
+  401 unauthorized
+GET /error (signed in)
+  500 {"timestamp":"<a time with +00:00>","status":999,"error":"None"}
+GET /login
+  401 unauthorized
+GET /login (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /logout
+  302 | content-length: 0 | location: http://localhost/login?logout
+GET /logout (signed in)
+  302 | content-length: 0 | location: http://localhost/login?logout
+GET /favicon.ico
+  401 unauthorized
+GET /favicon.ico (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /index.html
+  401 unauthorized
+GET /index.html (signed in)
+  404 not_found | content-disposition: inline;filename=f.txt | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/users/me
+  401 unauthorized
+GET /api/users/me (signed in)
+  200 {"id":<id>,"nickname":"wire_doors","displayName":"wire_doors","initial":"W","rating":400,"streakDays":0,"provisional":true}
+GET /api/users/me/
+  401 unauthorized
+GET /api/users/me/ (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/users//me
+  401 unauthorized | without the usual headers
+GET /api/users//me (signed in)
+  401 unauthorized | without the usual headers
+GET //api/users/me
+  401 unauthorized | without the usual headers
+GET //api/users/me (signed in)
+  401 unauthorized | without the usual headers
+GET /api//users/me
+  401 unauthorized | without the usual headers
+GET /api//users/me (signed in)
+  401 unauthorized | without the usual headers
+GET /api/users/me;a=b
+  401 unauthorized | without the usual headers
+GET /api/users/me;a=b (signed in)
+  401 unauthorized | without the usual headers
+GET /api/users;a/me
+  401 unauthorized | without the usual headers
+GET /api/users;a/me (signed in)
+  401 unauthorized | without the usual headers
+GET /api/users/./me
+  401 unauthorized | without the usual headers
+GET /api/users/./me (signed in)
+  401 unauthorized | without the usual headers
+GET /api/users/../users/me
+  401 unauthorized | without the usual headers
+GET /api/users/../users/me (signed in)
+  401 unauthorized | without the usual headers
+GET /api/users/%6de
+  401 unauthorized
+GET /api/users/%6de (signed in)
+  200 {"id":<id>,"nickname":"wire_doors","displayName":"wire_doors","initial":"W","rating":400,"streakDays":0,"provisional":true}
+GET /api/users%2Fme
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users%2Fme (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me%2F
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me%2F (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users%5Cme
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users%5Cme (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api\users\me
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api\users\me (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/%2e%2e/users/me
+  401 unauthorized | without the usual headers
+GET /api/users/%2e%2e/users/me (signed in)
+  401 unauthorized | without the usual headers
+GET /api/users/me%00
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me%00 (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me%0a
+  401 unauthorized | without the usual headers
+GET /api/users/me%0a (signed in)
+  401 unauthorized | without the usual headers
+GET /api/users/me%
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me% (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me%zz
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me%zz (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me%25
+  401 unauthorized | without the usual headers
+GET /api/users/me%25 (signed in)
+  401 unauthorized | without the usual headers
+GET /api/users/me%3Bx
+  401 unauthorized | without the usual headers
+GET /api/users/me%3Bx (signed in)
+  401 unauthorized | without the usual headers
+GET /API/users/me
+  401 unauthorized
+GET /API/users/me (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/users/me.json
+  401 unauthorized
+GET /api/users/me.json (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/users/me?a=%zz
+  401 unauthorized
+GET /api/users/me?a=%zz (signed in)
+  200 {"id":<id>,"nickname":"wire_doors","displayName":"wire_doors","initial":"W","rating":400,"streakDays":0,"provisional":true}
+GET /api/users/me?a=%ff
+  401 unauthorized
+GET /api/users/me?a=%ff (signed in)
+  200 {"id":<id>,"nickname":"wire_doors","displayName":"wire_doors","initial":"W","rating":400,"streakDays":0,"provisional":true}
+GET /api/users/me#a
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me#a (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me?a={b}
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me?a={b} (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/{a}
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/{a} (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me|
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me| (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me"
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/me" (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/%F0%9F%98%80
+  401 unauthorized
+GET /api/users/%F0%9F%98%80 (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/users/%ff
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/%ff (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/users/abc/profile
+  401 unauthorized
+GET /api/users/abc/profile (signed in)
+  400 bad_request
+GET /api/users/0/profile
+  401 unauthorized
+GET /api/users/0/profile (signed in)
+  404 user_not_found
+GET /api/users/%30/profile
+  401 unauthorized
+GET /api/users/%30/profile (signed in)
+  404 user_not_found
+GET /api/admin
+  401 unauthorized
+GET /api/admin (signed in)
+  403 forbidden
+GET /api/admin (signed in)
+  403 second_factor_required
+GET /api/admin (an administrator)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/admin/
+  401 unauthorized
+GET /api/admin/ (signed in)
+  403 forbidden
+GET /api/admin/ (signed in)
+  403 second_factor_required
+GET /api/admin/ (an administrator)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/admin/metrics
+  401 unauthorized
+GET /api/admin/metrics (signed in)
+  403 forbidden
+GET /api/admin/metrics (signed in)
+  403 second_factor_required
+GET /api/admin/metrics (an administrator)
+  200 {"totalUsers":<n>,"bannedUsers":<n>,"battlesToday":<n>,"botBattles":<n>,"humanBattles":<n>}
+GET /api/admin/metrics/
+  401 unauthorized
+GET /api/admin/metrics/ (signed in)
+  403 forbidden
+GET /api/admin/metrics/ (signed in)
+  403 second_factor_required
+GET /api/admin/metrics/ (an administrator)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/%61dmin/metrics
+  401 unauthorized
+GET /api/%61dmin/metrics (signed in)
+  403 forbidden
+GET /api/%61dmin/metrics (signed in)
+  403 forbidden
+GET /api/%61dmin/metrics (an administrator)
+  403 forbidden
+GET /api/admin%2Fmetrics
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/admin%2Fmetrics (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/admin%2Fmetrics (signed in)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/admin%2Fmetrics (an administrator)
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+GET /api/admin//metrics
+  401 unauthorized | without the usual headers
+GET /api/admin//metrics (signed in)
+  401 unauthorized | without the usual headers
+GET /api/admin//metrics (signed in)
+  401 unauthorized | without the usual headers
+GET /api/admin//metrics (an administrator)
+  401 unauthorized | without the usual headers
+GET //api/admin/metrics
+  401 unauthorized | without the usual headers
+GET //api/admin/metrics (signed in)
+  401 unauthorized | without the usual headers
+GET //api/admin/metrics (signed in)
+  401 unauthorized | without the usual headers
+GET //api/admin/metrics (an administrator)
+  401 unauthorized | without the usual headers
+GET /api/admin;a/metrics
+  401 unauthorized | without the usual headers
+GET /api/admin;a/metrics (signed in)
+  401 unauthorized | without the usual headers
+GET /api/admin;a/metrics (signed in)
+  401 unauthorized | without the usual headers
+GET /api/admin;a/metrics (an administrator)
+  401 unauthorized | without the usual headers
+GET /api/admin/metrics;a
+  401 unauthorized | without the usual headers
+GET /api/admin/metrics;a (signed in)
+  401 unauthorized | without the usual headers
+GET /api/admin/metrics;a (signed in)
+  401 unauthorized | without the usual headers
+GET /api/admin/metrics;a (an administrator)
+  401 unauthorized | without the usual headers
+GET /api/ADMIN/metrics
+  401 unauthorized
+GET /api/ADMIN/metrics (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/ADMIN/metrics (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/ADMIN/metrics (an administrator)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/administrators
+  401 unauthorized
+GET /api/administrators (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/administrators (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/administrators (an administrator)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/admin/second-factor
+  401 unauthorized
+GET /api/admin/second-factor (signed in)
+  403 forbidden
+GET /api/admin/second-factor (signed in)
+  200 {"ready":true,"here":true,"recoveryCodesLeft":0}
+GET /api/admin/second-factor (an administrator)
+  200 {"ready":true,"here":true,"recoveryCodesLeft":0}
+GET /api/admin/second-factor/
+  401 unauthorized
+GET /api/admin/second-factor/ (signed in)
+  403 forbidden
+GET /api/admin/second-factor/ (signed in)
+  403 second_factor_required
+GET /api/admin/second-factor/ (an administrator)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/admin/yoq
+  401 unauthorized
+GET /api/admin/yoq (signed in)
+  403 forbidden
+GET /api/admin/yoq (signed in)
+  403 second_factor_required
+GET /api/admin/yoq (an administrator)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/x/../admin/metrics
+  401 unauthorized | without the usual headers
+GET /api/x/../admin/metrics (signed in)
+  401 unauthorized | without the usual headers
+GET /api/x/../admin/metrics (signed in)
+  401 unauthorized | without the usual headers
+GET /api/x/../admin/metrics (an administrator)
+  401 unauthorized | without the usual headers
+GET /api/auth/yoq
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/auth/yoq (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/auth/recovery-email/status
+  401 unauthorized
+GET /api/auth/recovery-email/status (signed in)
+  200 {"passwordResetAvailable":true,"verified":false,"pendingEmail":"wire_doors@example.test","verificationResendAfterSeconds":0}
+GET /api/auth/recovery-email
+  401 unauthorized
+GET /api/auth/recovery-email (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /api/auth/recovery-emai%6c/status
+  401 unauthorized
+GET /api/auth/recovery-emai%6c/status (signed in)
+  200 {"passwordResetAvailable":true,"verified":false,"pendingEmail":"wire_doors@example.test","verificationResendAfterSeconds":0}
+GET /api/auth/recovery-email/status/
+  401 unauthorized
+GET /api/auth/recovery-email/status/ (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /actuator
+  401 unauthorized
+GET /actuator (signed in)
+  200 links to [http://localhost/actuator, http://localhost/actuator/health, http://localhost/actuator/health/{*path}, http://localhost/actuator/info] | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/
+  401 unauthorized
+GET /actuator/ (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /actuator/health
+  503 {"status":"DOWN","groups":["liveness","readiness"]} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/health (signed in)
+  503 {"status":"DOWN","groups":["liveness","readiness"]} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/health/
+  503 {"status":"DOWN","groups":["liveness","readiness"]} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/health/ (signed in)
+  503 {"status":"DOWN","groups":["liveness","readiness"]} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/health/yoq
+  404 | content-length: 0
+GET /actuator/health/yoq (signed in)
+  404 | content-length: 0
+GET /actuator/health/liveness
+  200 {"status":"UP"} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/health/liveness (signed in)
+  200 {"status":"UP"} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/healt%68
+  503 {"status":"DOWN","groups":["liveness","readiness"]} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/healt%68 (signed in)
+  503 {"status":"DOWN","groups":["liveness","readiness"]} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/info
+  200 {} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/info (signed in)
+  200 {} | content-type: application/vnd.spring-boot.actuator.v3+json
+GET /actuator/env
+  401 unauthorized
+GET /actuator/env (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /actuator/heapdump
+  401 unauthorized
+GET /actuator/heapdump (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /actuator/loggers
+  401 unauthorized
+GET /actuator/loggers (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /ws
+  200 | content-length: 0
+GET /ws (signed in)
+  400 Can "Upgrade" only to "WebSocket".
+GET /ws/
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /ws/ (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /ws/yoq
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /ws/yoq (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /.well-known/assetlinks.json
+  200 [{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"uz.wordbattle.app","sha256_cert_fingerprints":["AA:BB"]}}]
+GET /.well-known/assetlinks.json (signed in)
+  200 [{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"uz.wordbattle.app","sha256_cert_fingerprints":["AA:BB"]}}]
+GET /.well-known/yoq
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /.well-known/yoq (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /.well-known/assetlinks.json/
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /.well-known/assetlinks.json/ (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /privacy/
+  401 unauthorized
+GET /privacy/ (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /privac%79
+  200 a page: Maxfiylik siyosati — Word Battle | content-type: text/html;charset=UTF-8
+GET /privac%79 (signed in)
+  200 a page: Maxfiylik siyosati — Word Battle | content-type: text/html;charset=UTF-8
+GET /t/0
+  200 a page: Word Battle turniri | content-security-policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none' | content-type: text/html;charset=UTF-8 | referrer-policy: no-referrer | x-robots-tag: noindex
+GET /t/0 (signed in)
+  200 a page: Word Battle turniri | content-security-policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none' | content-type: text/html;charset=UTF-8 | referrer-policy: no-referrer | x-robots-tag: noindex
+GET /t/abc
+  200 a page: Word Battle turniri | content-security-policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none' | content-type: text/html;charset=UTF-8 | referrer-policy: no-referrer | x-robots-tag: noindex
+GET /t/abc (signed in)
+  200 a page: Word Battle turniri | content-security-policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none' | content-type: text/html;charset=UTF-8 | referrer-policy: no-referrer | x-robots-tag: noindex
+GET /t/0/
+  401 unauthorized
+GET /t/0/ (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /t/0/1
+  401 unauthorized
+GET /t/0/1 (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /t/
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+GET /t/ (signed in)
+  404 not_found | vary: origin,access-control-request-method,access-control-request-headers
+HEAD /api/users/me
+  401
+HEAD /api/users/me (signed in)
+  200
+HEAD /privacy
+  401
+HEAD /privacy (signed in)
+  200 | content-type: text/html;charset=UTF-8
+HEAD /actuator/health/liveness
+  200 | content-type: application/vnd.spring-boot.actuator.v3+json
+HEAD /actuator/health/liveness (signed in)
+  200 | content-type: application/vnd.spring-boot.actuator.v3+json
+HEAD /api/admin/metrics
+  401
+HEAD /api/admin/metrics (signed in)
+  403
+HEAD /ws
+  200
+HEAD /ws (signed in)
+  405 | allow: CONNECT, GET
+HEAD /api/auth/login
+  405 | allow: POST
+HEAD /api/auth/login (signed in)
+  405 | allow: POST
+HEAD /t/0
+  401
+HEAD /t/0 (signed in)
+  200 | content-security-policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none' | content-type: text/html;charset=UTF-8 | referrer-policy: no-referrer | x-robots-tag: noindex
+OPTIONS /api/users/me
+  200 | accept-patch:  | allow: DELETE, GET, HEAD, OPTIONS | content-length: 0
+OPTIONS /api/users/me (signed in)
+  200 | accept-patch:  | allow: DELETE, GET, HEAD, OPTIONS | content-length: 0
+OPTIONS /privacy
+  200 | accept-patch:  | allow: GET, HEAD, OPTIONS | content-length: 0
+OPTIONS /privacy (signed in)
+  200 | accept-patch:  | allow: GET, HEAD, OPTIONS | content-length: 0
+OPTIONS /actuator/health/liveness
+  200 | accept-patch:  | allow: GET, HEAD, OPTIONS | content-length: 0
+OPTIONS /actuator/health/liveness (signed in)
+  200 | accept-patch:  | allow: GET, HEAD, OPTIONS | content-length: 0
+OPTIONS /api/admin/metrics
+  200 | accept-patch:  | allow: GET, HEAD, OPTIONS | content-length: 0
+OPTIONS /api/admin/metrics (signed in)
+  200 | accept-patch:  | allow: GET, HEAD, OPTIONS | content-length: 0
+OPTIONS /ws
+  200 | allow: DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, TRACE | content-length: 0
+OPTIONS /ws (signed in)
+  405 | allow: CONNECT, GET | content-length: 0
+OPTIONS /api/auth/login
+  200 | accept-patch:  | allow: OPTIONS, POST | content-length: 0
+OPTIONS /api/auth/login (signed in)
+  200 | accept-patch:  | allow: OPTIONS, POST | content-length: 0
+OPTIONS /t/0
+  200 | accept-patch:  | allow: GET, HEAD, OPTIONS | content-length: 0
+OPTIONS /t/0 (signed in)
+  200 | accept-patch:  | allow: GET, HEAD, OPTIONS | content-length: 0
+POST /api/users/me
+  401 unauthorized
+POST /api/users/me (signed in)
+  405 method_not_allowed | allow: DELETE, GET
+POST /privacy
+  401 unauthorized
+POST /privacy (signed in)
+  405 method_not_allowed | allow: GET
+POST /actuator/health/liveness
+  405 method_not_allowed | allow: GET
+POST /actuator/health/liveness (signed in)
+  405 method_not_allowed | allow: GET
+POST /api/admin/metrics
+  401 unauthorized
+POST /api/admin/metrics (signed in)
+  403 forbidden
+POST /ws
+  200 | content-length: 0
+POST /ws (signed in)
+  405 | allow: CONNECT, GET | content-length: 0
+POST /api/auth/login
+  400 bad_request
+POST /api/auth/login (signed in)
+  400 bad_request
+POST /t/0
+  401 unauthorized
+POST /t/0 (signed in)
+  405 method_not_allowed | allow: GET
+PUT /api/users/me
+  401 unauthorized
+PUT /api/users/me (signed in)
+  405 method_not_allowed | allow: DELETE, GET
+PUT /privacy
+  401 unauthorized
+PUT /privacy (signed in)
+  405 method_not_allowed | allow: GET
+PUT /actuator/health/liveness
+  405 method_not_allowed | allow: GET
+PUT /actuator/health/liveness (signed in)
+  405 method_not_allowed | allow: GET
+PUT /api/admin/metrics
+  401 unauthorized
+PUT /api/admin/metrics (signed in)
+  403 forbidden
+PUT /ws
+  200 | content-length: 0
+PUT /ws (signed in)
+  405 | allow: CONNECT, GET | content-length: 0
+PUT /api/auth/login
+  405 method_not_allowed | allow: POST
+PUT /api/auth/login (signed in)
+  405 method_not_allowed | allow: POST
+PUT /t/0
+  401 unauthorized
+PUT /t/0 (signed in)
+  405 method_not_allowed | allow: GET
+PATCH /api/users/me
+  401 unauthorized
+PATCH /api/users/me (signed in)
+  405 method_not_allowed | allow: DELETE, GET
+PATCH /privacy
+  401 unauthorized
+PATCH /privacy (signed in)
+  405 method_not_allowed | allow: GET
+PATCH /actuator/health/liveness
+  405 method_not_allowed | allow: GET
+PATCH /actuator/health/liveness (signed in)
+  405 method_not_allowed | allow: GET
+PATCH /api/admin/metrics
+  401 unauthorized
+PATCH /api/admin/metrics (signed in)
+  403 forbidden
+PATCH /ws
+  200 | content-length: 0
+PATCH /ws (signed in)
+  405 | allow: CONNECT, GET | content-length: 0
+PATCH /api/auth/login
+  405 method_not_allowed | allow: POST
+PATCH /api/auth/login (signed in)
+  405 method_not_allowed | allow: POST
+PATCH /t/0
+  401 unauthorized
+PATCH /t/0 (signed in)
+  405 method_not_allowed | allow: GET
+TRACE /api/users/me
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /api/users/me (signed in)
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /privacy
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /privacy (signed in)
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /actuator/health/liveness
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /actuator/health/liveness (signed in)
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /api/admin/metrics
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /api/admin/metrics (signed in)
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /ws
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /ws (signed in)
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /api/auth/login
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /api/auth/login (signed in)
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /t/0
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+TRACE /t/0 (signed in)
+  400 | without the usual headers | allow: DELETE, GET, HEAD, OPTIONS, POST, PUT | content-length: 0
+FOO /api/users/me
+  400 | without the usual headers | content-length: 0
+FOO /api/users/me (signed in)
+  400 | without the usual headers | content-length: 0
+FOO /privacy
+  400 | without the usual headers | content-length: 0
+FOO /privacy (signed in)
+  400 | without the usual headers | content-length: 0
+FOO /actuator/health/liveness
+  400 | without the usual headers | content-length: 0
+FOO /actuator/health/liveness (signed in)
+  400 | without the usual headers | content-length: 0
+FOO /api/admin/metrics
+  400 | without the usual headers | content-length: 0
+FOO /api/admin/metrics (signed in)
+  400 | without the usual headers | content-length: 0
+FOO /ws
+  400 | without the usual headers | content-length: 0
+FOO /ws (signed in)
+  400 | without the usual headers | content-length: 0
+FOO /api/auth/login
+  400 | without the usual headers | content-length: 0
+FOO /api/auth/login (signed in)
+  400 | without the usual headers | content-length: 0
+FOO /t/0
+  400 | without the usual headers | content-length: 0
+FOO /t/0 (signed in)
+  400 | without the usual headers | content-length: 0
+get /api/users/me
+  400 | without the usual headers | content-length: 0
+get /api/users/me (signed in)
+  400 | without the usual headers | content-length: 0
+get /privacy
+  400 | without the usual headers | content-length: 0
+get /privacy (signed in)
+  400 | without the usual headers | content-length: 0
+get /actuator/health/liveness
+  400 | without the usual headers | content-length: 0
+get /actuator/health/liveness (signed in)
+  400 | without the usual headers | content-length: 0
+get /api/admin/metrics
+  400 | without the usual headers | content-length: 0
+get /api/admin/metrics (signed in)
+  400 | without the usual headers | content-length: 0
+get /ws
+  400 | without the usual headers | content-length: 0
+get /ws (signed in)
+  400 | without the usual headers | content-length: 0
+get /api/auth/login
+  400 | without the usual headers | content-length: 0
+get /api/auth/login (signed in)
+  400 | without the usual headers | content-length: 0
+get /t/0
+  400 | without the usual headers | content-length: 0
+get /t/0 (signed in)
+  400 | without the usual headers | content-length: 0
+Get /api/users/me
+  400 | without the usual headers | content-length: 0
+Get /api/users/me (signed in)
+  400 | without the usual headers | content-length: 0
+Get /privacy
+  400 | without the usual headers | content-length: 0
+Get /privacy (signed in)
+  400 | without the usual headers | content-length: 0
+Get /actuator/health/liveness
+  400 | without the usual headers | content-length: 0
+Get /actuator/health/liveness (signed in)
+  400 | without the usual headers | content-length: 0
+Get /api/admin/metrics
+  400 | without the usual headers | content-length: 0
+Get /api/admin/metrics (signed in)
+  400 | without the usual headers | content-length: 0
+Get /ws
+  400 | without the usual headers | content-length: 0
+Get /ws (signed in)
+  400 | without the usual headers | content-length: 0
+Get /api/auth/login
+  400 | without the usual headers | content-length: 0
+Get /api/auth/login (signed in)
+  400 | without the usual headers | content-length: 0
+Get /t/0
+  400 | without the usual headers | content-length: 0
+Get /t/0 (signed in)
+  400 | without the usual headers | content-length: 0
+CONNECT /api/users/me
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /api/users/me (signed in)
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /privacy
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /privacy (signed in)
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /actuator/health/liveness
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /actuator/health/liveness (signed in)
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /api/admin/metrics
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /api/admin/metrics (signed in)
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /ws
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /ws (signed in)
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /api/auth/login
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /api/auth/login (signed in)
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /t/0
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+CONNECT /t/0 (signed in)
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+DELETE /api/users/me
+  401 unauthorized
+DELETE /api/users/me (signed in)
+  204
+DELETE /privacy
+  401 unauthorized
+DELETE /privacy (signed in)
+  401 unauthorized
+DELETE /actuator/health/liveness
+  405 method_not_allowed | allow: GET
+DELETE /actuator/health/liveness (signed in)
+  405 method_not_allowed | allow: GET
+DELETE /api/admin/metrics
+  401 unauthorized
+DELETE /api/admin/metrics (signed in)
+  401 unauthorized
+DELETE /ws
+  200 | content-length: 0
+DELETE /ws (signed in)
+  200 | content-length: 0
+DELETE /api/auth/login
+  405 method_not_allowed | allow: POST
+DELETE /api/auth/login (signed in)
+  405 method_not_allowed | allow: POST
+DELETE /t/0
+  401 unauthorized
+DELETE /t/0 (signed in)
+  401 unauthorized
+> GET /api/users/me [Authorization: ]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Authorization: Bearer]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Authorization: Bearer ]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Authorization: Bearer  a]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Authorization: Bearer a.b.c]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Authorization: bearer <session>]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Authorization: Basic YTpi]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Authorization: <session>]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Authorization: Bearer <session> ]
+HTTP/1.1 200 content-type: application/json
+{"id":<id>,"nickname":"wire_gate","displayName":"wire_gate","initial":"W","rating":400,"streakDays":0,"provisional":true}
+> GET /api/users/me [Authorization: Bearer <session>]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+> GET /api/users/me [Authorization: Bearer <session>]
+HTTP/1.1 401 content-type: application/json
+{"code":"unauthorized","message":"Avtorizatsiya talab qilinadi","timestamp":"<instant>"}
+OPTIONS /api/users/me [Origin: https://yomon.example] [Access-Control-Request-Method: POST] [Access-Control-Request-Headers: authorization]
+  403 Invalid CORS request | vary: Access-Control-Request-Headers | vary: Access-Control-Request-Method | vary: Origin
+GET /api/users/me [Origin: https://yomon.example] (signed in)
+  200 {"id":<id>,"nickname":"wire_gate","displayName":"wire_gate","initial":"W","rating":400,"streakDays":0,"provisional":true}
+OPTIONS /api/auth/login [Origin: https://yomon.example] [Access-Control-Request-Method: POST] [Access-Control-Request-Headers: authorization]
+  403 Invalid CORS request | vary: Access-Control-Request-Headers | vary: Access-Control-Request-Method | vary: Origin
+GET /api/auth/login [Origin: https://yomon.example] (signed in)
+  405 method_not_allowed | allow: POST
+OPTIONS /privacy [Origin: https://yomon.example] [Access-Control-Request-Method: POST] [Access-Control-Request-Headers: authorization]
+  403 Invalid CORS request | vary: Access-Control-Request-Headers | vary: Access-Control-Request-Method | vary: Origin
+GET /privacy [Origin: https://yomon.example] (signed in)
+  200 a page: Maxfiylik siyosati — Word Battle | content-type: text/html;charset=UTF-8
+OPTIONS /ws [Origin: https://yomon.example] [Access-Control-Request-Method: POST] [Access-Control-Request-Headers: authorization]
+  403 Invalid CORS request | vary: Access-Control-Request-Headers | vary: Access-Control-Request-Method | vary: Origin
+GET /ws [Origin: https://yomon.example] (signed in)
+  403 | content-length: 0
+no host
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+two hosts
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+a host that is none
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+http/1.0
+  200 {"status":"UP"} | content-type: application/vnd.spring-boot.actuator.v3+json
+http/3.0
+  505 a page: HTTP Status 505 – HTTP Version Not Supported | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+not http
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+a long header
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+a header with no name
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+a folded header
+  200 {} | content-type: application/vnd.spring-boot.actuator.v3+json
+a length that is none
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+a length below zero
+  400 a page: HTTP Status 400 – Bad Request | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+a length and chunks
+  400 bad_request
+chunks that are none
+  401 unauthorized | without the usual headers
+an encoding nobody has
+  501 a page: HTTP Status 501 – Not Implemented | without the usual headers | content-language: en | content-type: text/html;charset=utf-8
+a body that is too long
+  413 payload_too_large | without the usual headers
+a body that is waited for
+  100, then 400 validation_failed
+too many parameters
+  200 []
+GET /api/users/search?q=%zz (signed in)
+  400 bad_request
+GET /api/users/search?q=% (signed in)
+  400 bad_request
+GET /api/users/search?q=%ff (signed in)
+  200 []
+GET /api/users/search?q=a&b=%zz (signed in)
+  200 []
+GET /api/users/search?q=a&%zz=b (signed in)
+  200 []
+GET /api/users/search?q=a&=b (signed in)
+  200 []
+GET /api/users/search?q=a&& (signed in)
+  200 []
+GET /api/users/search?q=a&q=b (signed in)
+  200 []
+GET /api/users/search?q=a&limit=%zz (signed in)
+  200 []
+GET /api/users/search?limit=1 (signed in)
+  400 bad_request
+GET /api/users/search?q=a+b%20c (signed in)
+  200 []
+GET /api/users/search?q=%D0%B0 (signed in)
+  200 []
+GET /api/users/search?q=a;limit=1 (signed in)
+  200 []
+GET /api/users/search?q=a%26limit=1 (signed in)
+  200 []
+GET /api/users/search?q=a&limit=1&limit=2 (signed in)
+  200 []
+a socket by its address, beside something else
+  401 unauthorized
+a socket
+  200 | content-length: 0
+a socket, signed in
+  101 | connection: upgrade | sec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo= | upgrade: websocket
+a socket, Origin: http://localhost
+  200 | content-length: 0
+a socket, Origin: http://localhost, signed in
+  101 | connection: upgrade | sec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo= | upgrade: websocket
+a socket, Origin: https://yomon.example
+  200 | content-length: 0
+a socket, Origin: https://yomon.example, signed in
+  403 | content-length: 0
+a socket, Origin: null
+  200 | content-length: 0
+a socket, Origin: null, signed in
+  403 | content-length: 0
+a socket of another version
+  426 | content-length: 0 | sec-websocket-version: 13
+a socket by its address
+  101 | connection: upgrade | sec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo= | upgrade: websocket
+a socket with compression
+  101 | connection: upgrade | sec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo= | sec-websocket-extensions: permessage-deflate;client_max_window_bits=15 | upgrade: websocket

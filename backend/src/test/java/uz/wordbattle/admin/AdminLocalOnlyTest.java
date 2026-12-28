@@ -2,7 +2,6 @@ package uz.wordbattle.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -19,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The panel kept to the machine it runs on, with a tunnel on that same machine
@@ -27,7 +27,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"wordbattle.admin.local-only=true", "server.forward-headers-strategy=native"})
+        properties = {"wordbattle.admin.local-only=true", "server.request.header.forwarded.strategy=web-server"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AdminLocalOnlyTest {
 

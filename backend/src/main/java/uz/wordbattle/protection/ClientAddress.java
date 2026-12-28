@@ -17,7 +17,7 @@ import java.util.HexFormat;
  * <p>A reverse proxy in front turns that around — without the header every
  * player in the world shares a single allowance belonging to the proxy. That
  * case is handled one layer down rather than here, by {@code
- * server.forward-headers-strategy=native} (see application.yml): Tomcat's {@code
+ * FORWARD_HEADERS_STRATEGY=native} (see application.yml): Tomcat's {@code
  * RemoteIpValve} rewrites the remote address from the header before any filter
  * runs, and only when the request's peer is a trusted proxy — which is why the
  * API port then has to be reachable through the proxy alone. The default, {@code
