@@ -117,7 +117,11 @@ O'yin qoidalari `application.yml` dagi `wordbattle.duel` va
   kunda nechta jangi reytingga ta'sir qilishi;
 - `wordbattle.rating.rated-friend-duels-per-day` (`3`) — bitta o'yinchining
   chaqiruv orqali o'ynagan janglaridan bir kunda nechtasi reytingga ta'sir
-  qilishi, kim bilan bo'lishidan qat'i nazar;
+  qilishi, kim bilan bo'lishidan qat'i nazar. 2v2 da jamoani chaqirib bo'lmaydi,
+  shuning uchun u yerda do'stlar maydonning ikki tomonida turgan jang sanaladi;
+- `wordbattle.rating.rated-tournament-duels-per-day` (`4`) — bitta o'yinchining
+  o'yinchilar tuzgan turnirlardagi janglaridan (1v1 va 2v2 birga) bir kunda
+  nechtasi reytingga ta'sir qilishi. Admin va Global turnirlarda bu chek yo'q;
 - `wordbattle.presence.silence-limit` (`PT65S`) — ulanishi ochiq, lekin shuncha
   vaqt jim turgan o'yinchi onlayn hisoblanmaydi (ilova har 25 soniyada `ping`
   yuboradi, shuning uchun 50 soniyadan kam qilmang). Ulanish yopilmaydi;
@@ -312,14 +316,25 @@ aytib qo'yardi. Allaqachon boshlangan jang davom etadi, faqat jim.
 ### Turnirlar
 
 Pulsiz, admin tomonidan boshqariladigan yagona eliminatsiya turnirlari — o'z
-ro'yxatdan o'tish yo'q, hech qanday to'lov yo'q. `GET /{id}` istisno: u boshqa
-har qanday tizimga kirgan foydalanuvchi uchun ham ochiq — bracket tomosha
-qilish uchun, qatnashchi bo'lish shart emas.
+ro'yxatdan o'tish yo'q, hech qanday to'lov yo'q. Ochiq (`PUBLIC`) va Global
+turnirning bracketi tizimga kirgan har kimga ko'rinadi — tomosha qilish uchun
+qatnashchi bo'lish shart emas.
+
+**Yopiq turnir** (`PRIVATE`, do'stlarniki ham, adminniki ham) faqat o'z
+odamlariniki: tashkilotchisi, unda joyi borlar (2v2 da jamoaning ikkalasi),
+taklifga hali javob bermaganlar va adminlar. Taklifni rad etgan yoki ro'yxatdan
+chiqarilgan o'yinchi uni boshqa ko'rmaydi — qayta taklif qilinsa, yana ko'radi.
+Qolganlar uchun u yo'q: ro'yxatlarda chiqmaydi, har bir yo'l esa mavjud bo'lmagan
+id bilan aynan bir xil javob beradi (`404 tournament_not_found`,
+`/accept` va `/decline` da `404 invite_not_found`; soketda begona jang id'siga
+`match_not_found`). Id'lar ketma-ket berilgani uchun har qanday farq ularni sanab
+chiqishga yo'l ochardi — so'rovlar soni ham bir xil
+(`TournamentService#requireVisible`).
 
 | Method | Path | Izoh |
 |---|---|---|
-| GET | `/tournaments/active` | hozir o'ynalayotgan turnirlar — lobbi kartochkasi uchun |
-| GET | `/tournaments/{id}` | to'liq bracket: barcha bosqichlar, har bir jangning holati va g'olibi |
+| GET | `/tournaments/active` | hozir o'ynalayotgan, shu o'yinchi ko'ra oladigan turnirlar — lobbi kartochkasi uchun |
+| GET | `/tournaments/{id}` | to'liq bracket: barcha bosqichlar, har bir jangning holati va g'olibi. Yopiq turnirniki — faqat o'z odamlariga |
 | GET | `/tournaments/mine` | javobsiz takliflar va boshlashga tayyor janglar — jonli soket kadrining REST zaxira nusxasi |
 | POST | `/tournaments/{id}/accept` · `/decline` | faqat shu taklifning egasi uchun. Hamma joy band bo'lsa qabul qilish `409 tournament_full`, turnir boshlangan bo'lsa `400 tournament_not_open` qaytaradi |
 | POST | `/tournaments/{id}/cancel` | faqat tashkilotchi uchun — o'zi tashkil qilgan turnirni bekor qiladi |
@@ -355,6 +370,9 @@ Har bir turnir tashqariga `https://<WB_LINK_HOST>/t/<id>` ko'rinishidagi
 havola sifatida ulashilishi mumkin (native share sheet, `organize_tournament_manage_screen.dart`
 va `tournament_bracket_screen.dart`dagi ulashish tugmasi). Android'da bu havola
 App Links orqali ilovani to'g'ridan-to'g'ri o'sha turnirning bracketiga ochadi.
+Yopiq turnirning havolasi faqat taklif qilinganlarga ish beradi: ulashish matni
+shuni aytadi, taklif qilinmagan o'yinchiga esa ilova turnir yopiq yoki endi yo'q
+ekanini va tashkilotchidan taklif so'rash kerakligini tushuntiradi.
 Buning uchun uch joy bir xil domenni aytishi kerak: ilovaning
 `--dart-define=WB_LINK_HOST`, Android manifestini quradigan `wbLinkHost` Gradle
 xossasi, va shu domenda turgan bu server — u `GET /.well-known/assetlinks.json`
@@ -621,9 +639,14 @@ ko'tarishning oldini oladi (`RatedDuels`). To'rtinchisidan boshlab janglar oddiy
 o'ynaladi: statistika, streak, so'zlar va tarix yoziladi, faqat reyting
 o'zgarmaydi (`rated: false`). Bundan tashqari, chaqiruv orqali o'ynalgan
 janglardan har bir o'yinchiga kuniga jami uchtasi reytingli — aks holda har bir
-qo'shimcha akkaunt yana bir juftlik bo'lardi (`matches.invited`). Kun — `TIME_ZONE` bo'yicha, jang **boshlangan**
-paytdagi kun. Qanday topishgani farqsiz: navbat, chaqiruv, turnir. 2v2 da xuddi
-shu ikki jamoa sanaladi. Qaror jang boshida olinadi va `match.found` /
+qo'shimcha akkaunt yana bir juftlik bo'lardi (`matches.invited`). 2v2 da navbat
+topgan jamoada do'sti bor jang ham shu uchtaga kiradi
+(`team_matches.among_friends`). O'yinchilar o'zlari tuzgan turnirlarda har bir
+o'yinchiga kuniga jami to'rtta reytingli jang (`player_tournament`): 16 kishilik
+bracketning hamma bosqichi. Admin va Global turnirlar bundan mustasno, bracket
+esa reytingsiz jangdan keyin ham odatdagidek davom etadi. Kun — `TIME_ZONE`
+bo'yicha, jang **boshlangan** paytdagi kun. Juftlik cheki uchun qanday topishgani
+farqsiz: navbat, chaqiruv, turnir. 2v2 da xuddi shu ikki jamoa sanaladi. Qaror jang boshida olinadi va `match.found` /
 `team_duel.match_found` da aytiladi, shuning uchun bir vaqtda tugagan janglar ham
 chegaradan oshira olmaydi.
 
@@ -667,6 +690,9 @@ Flyway migratsiyalari `src/main/resources/db/migration`:
 
 - V21 `friendships.friend_id`, `tournament_participants.partner_user_id` va
   `tournaments.created_by_admin_id` ga indeks, `matches` ga `invited` qo'shadi.
+- V22 `matches` va `team_matches` ga `player_tournament`, `team_matches` ga
+  `among_friends` qo'shadi — reytingli janglarning kunlik cheklari server qayta
+  ishga tushgandan keyin ham shulardan sanaladi.
 
 Taxalluslar registrga bog'liq bo'lmagan holda unikal: `lower(nickname)`
 ustidagi unikal indeks. Ikki o'yinchi bir vaqtda bir nomni so'rasa, biri

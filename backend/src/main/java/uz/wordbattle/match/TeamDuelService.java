@@ -197,7 +197,12 @@ public class TeamDuelService {
      */
     public TeamDuelSession start(
             long teamAMemberOne, long teamAMemberTwo, long teamBMemberOne, long teamBMemberTwo) {
-        return start(teamAMemberOne, teamAMemberTwo, teamBMemberOne, teamBMemberTwo, null);
+        // The queue finds a team by its rating, and does not mind who is in it.
+        DuelOrigin origin = friends.anyAcross(
+                        List.of(teamAMemberOne, teamAMemberTwo), List.of(teamBMemberOne, teamBMemberTwo))
+                ? DuelOrigin.FRIENDS
+                : DuelOrigin.DRAWN;
+        return start(teamAMemberOne, teamAMemberTwo, teamBMemberOne, teamBMemberTwo, null, origin);
     }
 
     /** {@code tournamentMatchId} is null for every duel but a tournament's — see {@code DuelService.start}. */
@@ -206,7 +211,8 @@ public class TeamDuelService {
             long teamAMemberTwo,
             long teamBMemberOne,
             long teamBMemberTwo,
-            Long tournamentMatchId) {
+            Long tournamentMatchId,
+            DuelOrigin origin) {
         String seed = SEED_WORDS.get(ThreadLocalRandom.current().nextInt(SEED_WORDS.size()));
         TeamDuelSession session = new TeamDuelSession(
                 UUID.randomUUID().toString(),
@@ -223,7 +229,8 @@ public class TeamDuelService {
         }
 
         Roster roster = new Roster(UserDto.of(a1), UserDto.of(a2), UserDto.of(b1), UserDto.of(b2));
-        RatedDuels.Tally today = ratedDuels.tally(teamA(session), teamB(session), session.startedAt());
+        RatedDuels.Tally today = ratedDuels.tally(teamA(session), teamB(session), session.startedAt(), origin);
+        session.setOrigin(origin);
 
         boolean registered = live.register(session.order(), () -> {
             // Ahead of everything else, as in DuelService.start.
@@ -265,14 +272,20 @@ public class TeamDuelService {
      * the bracket seeded, paired and will advance the winning team by, and the
      * one reported back as the winner. Null under the same conditions
      * {@link #start} is: any of the four already playing, or banned.
+     *
+     * @param playersOwn whether a player made that tournament, as in {@code
+     *     DuelService.startTournamentMatch}.
      */
     public TeamDuelSession startTournamentMatch(
             long teamAMemberOne,
             long teamAMemberTwo,
             long teamBMemberOne,
             long teamBMemberTwo,
-            long tournamentMatchId) {
-        return start(teamAMemberOne, teamAMemberTwo, teamBMemberOne, teamBMemberTwo, tournamentMatchId);
+            long tournamentMatchId,
+            boolean playersOwn) {
+        return start(
+                teamAMemberOne, teamAMemberTwo, teamBMemberOne, teamBMemberTwo, tournamentMatchId,
+                playersOwn ? DuelOrigin.PLAYERS_TOURNAMENT : DuelOrigin.DRAWN);
     }
 
     private List<Long> teamA(TeamDuelSession session) {

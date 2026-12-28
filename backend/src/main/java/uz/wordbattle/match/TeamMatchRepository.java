@@ -28,4 +28,28 @@ public interface TeamMatchRepository extends JpaRepository<TeamMatchEntity, Long
             @Param("one") Collection<Long> one,
             @Param("other") Collection<Long> other,
             @Param("since") Instant since);
+
+    /** {@code MatchRepository.findRatedInvitedDuelIds} for the duels of two teams. */
+    @Query("""
+            select m.duelId from TeamMatchEntity m
+            where m.amongFriends = true
+              and m.rated = true
+              and m.startedAt >= :since
+              and m.finishedAt >= :since
+              and (m.teamAMemberOneId = :userId or m.teamAMemberTwoId = :userId
+                   or m.teamBMemberOneId = :userId or m.teamBMemberTwoId = :userId)
+            """)
+    List<String> findRatedAmongFriendsDuelIds(@Param("userId") Long userId, @Param("since") Instant since);
+
+    /** {@code MatchRepository.findRatedPlayerTournamentDuelIds} for the duels of two teams. */
+    @Query("""
+            select m.duelId from TeamMatchEntity m
+            where m.playerTournament = true
+              and m.rated = true
+              and m.startedAt >= :since
+              and m.finishedAt >= :since
+              and (m.teamAMemberOneId = :userId or m.teamAMemberTwoId = :userId
+                   or m.teamBMemberOneId = :userId or m.teamBMemberTwoId = :userId)
+            """)
+    List<String> findRatedPlayerTournamentDuelIds(@Param("userId") Long userId, @Param("since") Instant since);
 }

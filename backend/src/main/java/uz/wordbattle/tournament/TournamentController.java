@@ -13,12 +13,12 @@ import uz.wordbattle.auth.CurrentUser;
  * — since {@code TournamentService#createByUser} — organizing one of your own
  * among friends instead of waiting for an admin to run one.
  *
- * <p>{@link #detail} is deliberately open to any signed-in player rather than
- * only this tournament's participants — the bracket is meant to be watched by
- * whoever wants to look, opt-in and never forced on anyone. Only the writes
- * below it — accepting or declining an invite, joining a public tournament,
- * and the organizer-only actions at the bottom — are about one player's own
- * stake in the bracket and stay that way.
+ * <p>The bracket of a public or a Global tournament — {@link #detail} — is open
+ * to any signed-in player rather than only its participants: it is meant to be
+ * watched by whoever wants to look, opt-in and never forced on anyone. A private
+ * one is there for its own people alone, and on every route here anybody else
+ * gets the answer of an id that does not exist: see {@code
+ * TournamentService#requireVisible}.
  */
 @RestController
 @RequestMapping("/api/tournaments")
@@ -35,21 +35,22 @@ public class TournamentController {
     /** The browse screen's discoverable list — see {@code TournamentService#browse} for what it does and does not show. */
     @GetMapping
     public List<TournamentSummaryDto> browse(
+            @CurrentUser AuthPrincipal principal,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "" + DEFAULT_BROWSE_PAGE_SIZE) int size) {
-        return tournaments.browse(page, size);
+        return tournaments.browse(principal.userId(), page, size);
     }
 
-    /** The lobby's spectator discovery card: every tournament currently being played. */
+    /** The lobby's spectator discovery card: every tournament being played that this player may see. */
     @GetMapping("/active")
-    public List<TournamentSummaryDto> active() {
-        return tournaments.active();
+    public List<TournamentSummaryDto> active(@CurrentUser AuthPrincipal principal) {
+        return tournaments.active(principal.userId());
     }
 
     /** The whole bracket — see the class note on who may read this. */
     @GetMapping("/{id}")
-    public TournamentDetailDto detail(@PathVariable("id") long id) {
-        return tournaments.detail(id);
+    public TournamentDetailDto detail(@CurrentUser AuthPrincipal principal, @PathVariable("id") long id) {
+        return tournaments.detail(id, principal.userId());
     }
 
     /** Invites nobody has answered yet, and matches ready to start — the REST fallback to the live socket push. */

@@ -141,31 +141,31 @@ class TournamentServiceTest {
         assertThat(finished.getChampionUserId()).isEqualTo(ids[0]);
         assertThat(finished.getFinishedAt()).isNotNull();
 
-        // The bracket is readable by a signed-in player who was never in it —
-        // opt-in spectating, not participant-only.
+        // The bracket is readable by those who were in it, the first to go out
+        // included, and an administrator's is nobody else's.
         String outsider = login("Tomoshabin");
-        JsonNode detail = json(get("/api/tournaments/" + tournament.getId()).header("Authorization", "Bearer " + outsider));
+        mvc.perform(get("/api/tournaments/" + tournament.getId()).header("Authorization", "Bearer " + outsider))
+                .andExpect(status().isNotFound());
+        JsonNode detail = mapper.valueToTree(tournaments.detail(tournament.getId(), ids[7]));
         assertThat(detail.get("status").asText()).isEqualTo("completed");
         assertThat(detail.get("champion").get("id").asLong()).isEqualTo(ids[0]);
         assertThat(detail.get("rounds")).hasSize(3);
 
         // A completed tournament is no longer "active" — the discovery card is
         // for the one currently being played.
-        JsonNode active = json(get("/api/tournaments/active").header("Authorization", "Bearer " + outsider));
-        for (JsonNode row : active) {
-            assertThat(row.get("id").asLong()).isNotEqualTo(tournament.getId());
-        }
+        assertThat(tournaments.active(ids[0]))
+                .extracting(TournamentSummaryDto::id)
+                .doesNotContain(tournament.getId());
     }
 
     @Test
-    void aTournamentInProgressIsDiscoverableByAnyoneSignedIn() throws Exception {
-        long adminId = adminUserId();
+    void aPublicTournamentInProgressIsDiscoverableByAnyoneSignedIn() throws Exception {
         long[] ids = {createPlayer("tbact0", 1500), createPlayer("tbact1", 1400),
                 createPlayer("tbact2", 1300), createPlayer("tbact3", 1200)};
-        TournamentEntity tournament = tournaments.create(adminId, "Faol turnir", 4);
-        for (long id : ids) tournaments.invite(adminId, tournament.getId(), id);
-        for (long id : ids) tournaments.accept(id, tournament.getId());
-        tournaments.start(adminId, tournament.getId());
+        TournamentEntity tournament =
+                tournaments.createByUser(ids[0], "Faol turnir", 4, TournamentEntity.Visibility.PUBLIC);
+        // The last of them starts it.
+        for (long id : ids) tournaments.join(id, tournament.getId());
 
         String outsider = login("Tashqi");
         JsonNode active = json(get("/api/tournaments/active").header("Authorization", "Bearer " + outsider));

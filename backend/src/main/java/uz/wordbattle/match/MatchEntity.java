@@ -80,6 +80,14 @@ public class MatchEntity {
     @Column(name = "invited", nullable = false)
     private boolean invited;
 
+    /**
+     * Whether it was a round of a tournament that a player had made, and not an
+     * administrator or the server. False for every row from before this was kept.
+     */
+    @ColumnDefault("false")
+    @Column(name = "player_tournament", nullable = false)
+    private boolean playerTournament;
+
     /** The id it had while it was played. Null for a duel from before this was kept. */
     @Column(name = "duel_id", length = 64)
     private String duelId;
@@ -117,7 +125,11 @@ public class MatchEntity {
     public boolean isRated() { return rated; }
     public void setRated(boolean rated) { this.rated = rated; }
     public boolean isInvited() { return invited; }
-    public void setInvited(boolean invited) { this.invited = invited; }
+    public boolean isPlayerTournament() { return playerTournament; }
+    public void setOrigin(DuelOrigin origin) {
+        this.invited = origin == DuelOrigin.FRIENDS;
+        this.playerTournament = origin == DuelOrigin.PLAYERS_TOURNAMENT;
+    }
     public String getDuelId() { return duelId; }
     public void setDuelId(String duelId) { this.duelId = duelId; }
 }

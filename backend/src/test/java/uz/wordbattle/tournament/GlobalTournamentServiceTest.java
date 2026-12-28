@@ -465,7 +465,8 @@ class GlobalTournamentServiceTest {
     }
 
     private List<Long> browsableIds() {
-        return tournaments.browse(0, 100).stream().map(TournamentSummaryDto::id).toList();
+        // As somebody who has no part in any of them.
+        return tournaments.browse(0, 0, 100).stream().map(TournamentSummaryDto::id).toList();
     }
 
     /** Whoever a round is drawn between — a team's primary member standing for the pair, as the bracket knows it. */

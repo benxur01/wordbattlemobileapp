@@ -47,13 +47,13 @@ class MigrationChainTest {
     void anEmptySchemaGetsEveryMigrationInOrder() throws SQLException {
         MigrateResult result = migrate("fresh", null);
 
-        assertThat(result.migrationsExecuted).isEqualTo(21);
+        assertThat(result.migrationsExecuted).isEqualTo(22);
         assertThat(query(
                         "fresh",
                         "select version from flyway_schema_history where type = 'SQL' order by installed_rank"))
                 .containsExactly(
                         "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21");
+                        "17", "18", "19", "20", "21", "22");
         // Two row types are expected: the SQL migrations, and the rank-0 row
         // Flyway writes to record that it created the schema itself. A BASELINE
         // row is the one that must never appear — it marks a migration applied
@@ -216,7 +216,7 @@ class MigrationChainTest {
                 where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
                 """);
 
-        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(19);
+        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(20);
 
         // The rows are the point: an upgrade that empties the users table would
         // have passed every assertion in the test above.
@@ -453,7 +453,7 @@ class MigrationChainTest {
                     from users a, users b where a.nickname = 'aziza_m' and b.nickname = 'dilnoza'
                 """);
 
-        assertThat(migrate("from_v20", null).migrationsExecuted).isEqualTo(1);
+        assertThat(migrate("from_v20", "21").migrationsExecuted).isEqualTo(1);
 
         assertThat(indexDefinition("from_v20", "ix_friendships_friend")).contains("(friend_id)");
         assertThat(indexDefinition("from_v20", "ix_tournament_participants_partner_user"))
@@ -464,6 +464,41 @@ class MigrationChainTest {
         assertThat(query("from_v20", "select invited from matches")).containsExactly("f");
         assertThat(query("from_v20", "select count(*) from friendships")).containsExactly("6");
         assertThat(query("from_v20", "select count(*) from tournament_participants")).containsExactly("6");
+    }
+
+    /** {@code V22} over duels that were settled before anybody asked what brought their players together. */
+    @Test
+    void settledDuelsAreNobodysTournament() throws SQLException {
+        assertThat(migrate("from_v21", "21").migrationsExecuted).isEqualTo(21);
+        execute(
+                "from_v21",
+                """
+                insert into users (nickname, display_name, rating_period_at) values
+                    ('aziza_m', 'Aziza', now()), ('bekzod_99', 'Bekzod', now()),
+                    ('dilnoza', 'Dilnoza', now()), ('sardor_x', 'Sardor', now());
+                insert into matches (player_one_id, player_two_id, bot_opponent, winner_id, end_reason,
+                        player_one_rating_before, player_one_rating_after, started_at, finished_at, invited)
+                    select a.id, b.id, false, a.id, 'TIMEOUT', 400, 420, now(), now(), true
+                    from users a, users b where a.nickname = 'aziza_m' and b.nickname = 'dilnoza';
+                insert into team_matches (team_a_member_one_id, team_a_member_two_id, team_b_member_one_id,
+                        team_b_member_two_id, team_a_won, end_reason,
+                        team_a_member_one_rating_before, team_a_member_one_rating_after,
+                        team_a_member_two_rating_before, team_a_member_two_rating_after,
+                        team_b_member_one_rating_before, team_b_member_one_rating_after,
+                        team_b_member_two_rating_before, team_b_member_two_rating_after,
+                        started_at, finished_at)
+                    select a.id, b.id, c.id, d.id, true, 'TIMEOUT', 400, 410, 400, 410, 400, 390, 400, 390, now(), now()
+                    from users a, users b, users c, users d
+                    where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
+                        and c.nickname = 'dilnoza' and d.nickname = 'sardor_x'
+                """);
+
+        assertThat(migrate("from_v21", null).migrationsExecuted).isEqualTo(1);
+
+        assertThat(query("from_v21", "select player_tournament from matches")).containsExactly("f");
+        assertThat(query("from_v21", "select invited from matches")).as("as it was").containsExactly("t");
+        assertThat(query("from_v21", "select player_tournament or among_friends from team_matches"))
+                .containsExactly("f");
     }
 
     // --------------------------------------------------------------- helpers

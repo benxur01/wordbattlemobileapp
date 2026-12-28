@@ -269,9 +269,19 @@ public record AppProperties(
              * count for rating in one local day, whoever they were with. The
              * limit above is one per pair, and a second account is easily made:
              * with ten of them it was thirty duels a day arranged to be won. The
-             * queue chooses the opponent itself and is not counted here.
+             * queue chooses the opponent itself and is not counted here — except
+             * in 2v2, where it has found a team with a friend of theirs in it.
              */
-            @DefaultValue("3") int ratedFriendDuelsPerDay) {}
+            @DefaultValue("3") int ratedFriendDuelsPerDay,
+            /**
+             * How many duels of tournaments that players made count for rating
+             * for one player in one local day, 1v1 and 2v2 together. A bracket
+             * of one's own can be filled with second accounts as well, and each
+             * of them is another pair. Four is every round of a bracket of
+             * sixteen. An administrator's tournament and the server's own are
+             * not counted here.
+             */
+            @DefaultValue("4") int ratedTournamentDuelsPerDay) {}
 
     /**
      * What stands between the server and somebody who means it harm: how much,

@@ -57,7 +57,7 @@ class FrameRateLimiterTest {
                 new AppProperties.Google(""),
                 new AppProperties.Duel(15, 3, 9, 12, Set.of('x', 'z')),
                 new AppProperties.Matchmaking(75, 40, 500, 3, 35, 75),
-                new AppProperties.Rating(Duration.ofHours(24), 3, 3),
+                new AppProperties.Rating(Duration.ofHours(24), 3, 3, 4),
                 new AppProperties.Cors(List.of()),
                 new AppProperties.Limits(framesPerSecond, burst, 64),
                 new AppProperties.Presence(Duration.ofSeconds(65), Duration.ofSeconds(10)),

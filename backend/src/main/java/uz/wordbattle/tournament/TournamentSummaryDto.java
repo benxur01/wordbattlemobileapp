@@ -2,8 +2,8 @@ package uz.wordbattle.tournament;
 
 /**
  * The lobby's "an active tournament exists" discovery card, and the browse
- * list's row — anyone signed in may read either. {@code acceptedCount}/{@code
- * size} is the "12/32" a stranger reads before deciding whether to join;
+ * list's row, neither of which names a private tournament to a player who has no
+ * part in it. {@code acceptedCount}/{@code size} is the "12/32" a stranger reads before deciding whether to join;
  * {@code minRating} is set only on a {@code GLOBAL} row.
  *
  * <p>{@code format} is {@code "solo"} or {@code "team"}, and {@code

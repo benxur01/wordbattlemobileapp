@@ -84,6 +84,17 @@ public interface MatchRepository extends JpaRepository<MatchEntity, Long> {
             """)
     List<String> findRatedInvitedDuelIds(@Param("userId") Long userId, @Param("since") Instant since);
 
+    /** And for the ones they played in tournaments that players had made. */
+    @Query("""
+            select m.duelId from MatchEntity m
+            where m.playerTournament = true
+              and m.rated = true
+              and m.startedAt >= :since
+              and m.finishedAt >= :since
+              and (m.playerOneId = :userId or m.playerTwoId = :userId)
+            """)
+    List<String> findRatedPlayerTournamentDuelIds(@Param("userId") Long userId, @Param("since") Instant since);
+
     // ------------------------------------------------------------- admin panel
 
     /**

@@ -40,6 +40,9 @@ public class TeamDuelSession {
     /** Whether this duel moves its players' ratings — {@link DuelSession#rated()}, with no bot to ask about. */
     private boolean rated = true;
 
+    /** What brought the two teams together — {@code DuelSession}'s of the same name. */
+    private DuelOrigin origin = DuelOrigin.DRAWN;
+
     private final Instant startedAt = Instant.now();
     private final List<DuelSession.ChainWord> chain = new ArrayList<>();
     private final Set<String> used = new HashSet<>();
@@ -78,6 +81,7 @@ public class TeamDuelSession {
     public List<Long> teamB() { return teamB; }
     public List<Long> order() { return order; }
     public boolean rated() { return rated; }
+    public DuelOrigin origin() { return origin; }
     public Instant startedAt() { return startedAt; }
     public List<DuelSession.ChainWord> chain() { return List.copyOf(chain); }
     public Set<String> used() { return Set.copyOf(used); }
@@ -89,6 +93,11 @@ public class TeamDuelSession {
     /** These two teams have had their rated duels for today — see {@link RatedDuels}. Only while the duel is being let in. */
     void playUnrated() {
         rated = false;
+    }
+
+    /** Only before anybody was told of the duel, like the one above. */
+    void setOrigin(DuelOrigin origin) {
+        this.origin = origin;
     }
 
     public boolean isTeamA(long playerId) {

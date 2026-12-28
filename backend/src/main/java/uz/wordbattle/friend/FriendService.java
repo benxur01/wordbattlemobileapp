@@ -1,5 +1,6 @@
 package uz.wordbattle.friend;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -79,6 +80,11 @@ public class FriendService {
 
     public boolean areFriends(Long a, Long b) {
         return friendships.existsByUserIdAndFriendId(a, b);
+    }
+
+    /** Whether anybody of the one side is a friend of anybody of the other. */
+    public boolean anyAcross(Collection<Long> oneSide, Collection<Long> otherSide) {
+        return friendships.existsByUserIdInAndFriendIdIn(oneSide, otherSide);
     }
 
     public List<FriendRequestDto> incomingRequests(Long userId) {

@@ -75,11 +75,12 @@ class TournamentSelfServiceTest {
         TournamentEntity started = tournaments.startByUser(organizerId, tournament.getId());
         assertThat(started.getStatus()).isEqualTo(TournamentEntity.Status.IN_PROGRESS);
 
-        // Readable by anyone signed in, same as an admin's tournament, and names
-        // its organizer.
+        // Readable by those who play in it, same as an admin's tournament, and
+        // names its organizer. For anybody else it is not there.
+        assertThat(tournaments.detail(tournament.getId(), friendIds[3]).organizer().id()).isEqualTo(organizerId);
         String outsider = login("SelfOutsider");
-        JsonNode detail = json(get("/api/tournaments/" + tournament.getId()).header("Authorization", "Bearer " + outsider));
-        assertThat(detail.get("organizer").get("id").asLong()).isEqualTo(organizerId);
+        mvc.perform(get("/api/tournaments/" + tournament.getId()).header("Authorization", "Bearer " + outsider))
+                .andExpect(status().isNotFound());
 
         // None of this touched the admin audit log.
         assertThat(auditLog.count()).isEqualTo(before);
@@ -105,6 +106,14 @@ class TournamentSelfServiceTest {
         TournamentEntity tournament =
                 tournaments.createByUser(organizerId, "Boshqasiniki", 4, TournamentEntity.Visibility.PRIVATE);
 
+        // It is private, so somebody with no part in it is not told that there is one.
+        assertThatThrownBy(() -> tournaments.inviteByUser(otherId, tournament.getId(), friendId))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("tournament_not_found"));
+        assertThatThrownBy(() -> tournaments.startByUser(otherId, tournament.getId()))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("tournament_not_found"));
+
+        befriend(organizerId, otherId);
+        tournaments.inviteByUser(organizerId, tournament.getId(), otherId);
         assertThatThrownBy(() -> tournaments.inviteByUser(otherId, tournament.getId(), friendId))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("not_organizer"));
         assertThatThrownBy(() -> tournaments.startByUser(otherId, tournament.getId()))
@@ -124,6 +133,10 @@ class TournamentSelfServiceTest {
                 tournaments.createByUser(organizerId, "O'zimniki", 4, TournamentEntity.Visibility.PRIVATE);
 
         assertThatThrownBy(() -> tournaments.cancelByUser(strangerId, tournament.getId()))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("tournament_not_found"));
+        befriend(organizerId, strangerId);
+        tournaments.inviteByUser(organizerId, tournament.getId(), strangerId);
+        assertThatThrownBy(() -> tournaments.cancelByUser(strangerId, tournament.getId()))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("not_organizer"));
 
         TournamentEntity cancelled = tournaments.cancelByUser(organizerId, tournament.getId());
@@ -140,8 +153,17 @@ class TournamentSelfServiceTest {
 
         mvc.perform(get("/api/tournaments/" + tournament.getId() + "/participants")
                         .header("Authorization", "Bearer " + outsider))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("tournament_not_found"));
+        // Nor is it for somebody invited, who may see the tournament itself.
+        long outsiderId = userId(outsider);
+        befriend(organizerId, outsiderId);
+        tournaments.inviteByUser(organizerId, tournament.getId(), outsiderId);
+        mvc.perform(get("/api/tournaments/" + tournament.getId() + "/participants")
+                        .header("Authorization", "Bearer " + outsider))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("not_organizer"));
+        tournaments.removeByUser(organizerId, tournament.getId(), outsiderId);
 
         JsonNode rows = json(get("/api/tournaments/" + tournament.getId() + "/participants")
                 .header("Authorization", "Bearer " + organizer));

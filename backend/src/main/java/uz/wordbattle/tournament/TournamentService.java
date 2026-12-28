@@ -277,17 +277,60 @@ public class TournamentService {
      * Refuses anyone but the organizer who created this tournament — the
      * self-service path's only gate the admin path skips. A {@code GLOBAL}
      * tournament has no organizer at all, so this refuses everyone for one —
-     * there is nobody it could ever let through.
+     * there is nobody it could ever let through. Whoever may not so much as see
+     * the tournament is not told that it has an organizer: see {@link
+     * #requireVisible}.
      */
-    private void requireOrganizer(TournamentEntity tournament, long userId) {
-        if (!Objects.equals(tournament.getCreatedByAdminId(), userId)) {
+    private TournamentEntity requireOrganizer(Optional<TournamentEntity> found, long tournamentId, long userId) {
+        TournamentEntity tournament = requireVisible(found, tournamentId, userId);
+        if (!isOrganizer(tournament, userId)) {
             throw ApiException.forbidden("not_organizer", "Bu turnirni faqat tashkilotchisi boshqara oladi");
         }
+        return tournament;
+    }
+
+    private static boolean isOrganizer(TournamentEntity tournament, long userId) {
+        return Objects.equals(tournament.getCreatedByAdminId(), userId);
+    }
+
+    /**
+     * The tournament, for somebody it may be shown to. A public one and a {@code
+     * GLOBAL} one are everybody's. A private one is its organizer's, an
+     * administrator's, and that of whoever has a seat in it, a team's two each
+     * for themselves, whether or not they have answered the invite yet.
+     *
+     * <p>Not that of somebody who said no, or whose seat was taken back: neither
+     * has any part in what follows, and a new invite is all it takes to change
+     * that.
+     *
+     * <p>For everybody else there is no such tournament. Ids are given out one
+     * after another, so the answer has to be the one an id nobody has been given
+     * yet gets — and take as long: the two questions below are asked about that
+     * one as well. {@link TournamentRepository#findBrowsable} and {@code
+     * findActive} draw the same line for the lists.
+     */
+    private TournamentEntity requireVisible(Optional<TournamentEntity> found, long tournamentId, long viewerId) {
+        TournamentEntity tournament = found.orElse(null);
+        if (tournament != null
+                && (tournament.getVisibility() == TournamentEntity.Visibility.PUBLIC
+                        || tournament.getKind() == TournamentEntity.Kind.GLOBAL
+                        || isOrganizer(tournament, viewerId))) {
+            return tournament;
+        }
+        boolean seated = participants.findSeatOf(tournamentId, viewerId)
+                .filter(seat -> seat.answerOf(viewerId) != TournamentParticipant.Status.DECLINED)
+                .isPresent();
+        boolean admin = users.isAdmin(viewerId);
+        if (tournament == null || !(seated || admin)) throw notFound();
+        return tournament;
+    }
+
+    private static ApiException notFound() {
+        return ApiException.notFound("tournament_not_found", "Turnir topilmadi");
     }
 
     public TournamentEntity require(long id) {
-        return tournaments.findById(id)
-                .orElseThrow(() -> ApiException.notFound("tournament_not_found", "Turnir topilmadi"));
+        return tournaments.findById(id).orElseThrow(TournamentService::notFound);
     }
 
     /**
@@ -310,8 +353,12 @@ public class TournamentService {
      * wait for the lock turned out to be.
      */
     private TournamentEntity lock(long id) {
-        return tournaments.lockById(id)
-                .orElseThrow(() -> ApiException.notFound("tournament_not_found", "Turnir topilmadi"));
+        return tournaments.lockById(id).orElseThrow(TournamentService::notFound);
+    }
+
+    /** {@link #lock}, for what only the organizer may do. */
+    private TournamentEntity lockAsOrganizer(long id, long userId) {
+        return requireOrganizer(tournaments.lockById(id), id, userId);
     }
 
     /** One match, read under its bracket's {@link #lock}. Empty when there is no such match. */
@@ -378,8 +425,7 @@ public class TournamentService {
      */
     @Transactional
     public void inviteByUser(long organizerId, long tournamentId, long userId) {
-        TournamentEntity tournament = lock(tournamentId);
-        requireOrganizer(tournament, organizerId);
+        TournamentEntity tournament = lockAsOrganizer(tournamentId, organizerId);
         if (!friends.areFriends(organizerId, userId)) {
             throw ApiException.badRequest("not_friends", "Faqat do'stlaringizni turnirga taklif qila olasiz");
         }
@@ -416,8 +462,7 @@ public class TournamentService {
      */
     @Transactional
     public void inviteTeamByUser(long organizerId, long tournamentId, long primaryUserId, long partnerUserId) {
-        TournamentEntity tournament = lock(tournamentId);
-        requireOrganizer(tournament, organizerId);
+        TournamentEntity tournament = lockAsOrganizer(tournamentId, organizerId);
         if (tournament.getFormat() != TournamentEntity.Format.TEAM) {
             throw ApiException.badRequest("not_a_team_tournament", "Bu turnirga jamoa taklif qilinmaydi");
         }
@@ -510,8 +555,7 @@ public class TournamentService {
      */
     @Transactional
     public void removeByUser(long organizerId, long tournamentId, long userId) {
-        TournamentEntity tournament = lock(tournamentId);
-        requireOrganizer(tournament, organizerId);
+        TournamentEntity tournament = lockAsOrganizer(tournamentId, organizerId);
         takeSeatBack(tournament, organizerId, userId);
     }
 
@@ -898,8 +942,7 @@ public class TournamentService {
     /** The friends-screen equivalent of {@link #start} — the organizer only, no audit log. */
     @Transactional
     public TournamentEntity startByUser(long organizerId, long tournamentId) {
-        TournamentEntity tournament = lock(tournamentId);
-        requireOrganizer(tournament, organizerId);
+        TournamentEntity tournament = lockAsOrganizer(tournamentId, organizerId);
         return startInternal(tournament);
     }
 
@@ -1047,7 +1090,7 @@ public class TournamentService {
     @Transactional
     public TournamentEntity join(long userId, long tournamentId) {
         User user = userService.require(userId);
-        TournamentEntity tournament = lock(tournamentId);
+        TournamentEntity tournament = requireVisible(tournaments.lockById(tournamentId), tournamentId, userId);
         if (tournament.getStatus() != TournamentEntity.Status.OPEN
                 || tournament.getVisibility() != TournamentEntity.Visibility.PUBLIC
                 || tournament.getFormat() != TournamentEntity.Format.SOLO) {
@@ -1094,8 +1137,7 @@ public class TournamentService {
     /** The friends-screen equivalent of {@link #cancel} — the organizer only, no audit log. */
     @Transactional
     public TournamentEntity cancelByUser(long organizerId, long tournamentId) {
-        TournamentEntity tournament = lock(tournamentId);
-        requireOrganizer(tournament, organizerId);
+        TournamentEntity tournament = lockAsOrganizer(tournamentId, organizerId);
         return cancelInternal(tournament);
     }
 
@@ -1214,9 +1256,13 @@ public class TournamentService {
      */
     @Transactional
     public void startMatch(long userId, long tournamentMatchId) {
-        TournamentMatch match = lockMatch(tournamentMatchId)
-                .orElseThrow(() -> ApiException.notFound("match_not_found", "Jang topilmadi"));
+        TournamentMatch match = lockMatch(tournamentMatchId).orElseThrow(TournamentService::noSuchMatch);
         if (!match.hasPlayer(userId)) {
+            try {
+                requireVisible(tournaments.findById(match.getTournamentId()), match.getTournamentId(), userId);
+            } catch (ApiException hidden) {
+                throw noSuchMatch();
+            }
             throw ApiException.badRequest("not_your_match", "Bu turnir jangi sizniki emas");
         }
         TournamentEntity tournament = require(match.getTournamentId());
@@ -1250,6 +1296,10 @@ public class TournamentService {
             matches.save(match);
             broadcastBracketUpdate(match.getTournamentId());
         }
+    }
+
+    private static ApiException noSuchMatch() {
+        return ApiException.notFound("match_not_found", "Jang topilmadi");
     }
 
     /**
@@ -1286,17 +1336,19 @@ public class TournamentService {
      *     who is already playing or banned.
      */
     private boolean startDuelFor(TournamentEntity tournament, TournamentMatch match) {
+        boolean playersOwn = tournament.getKind() == TournamentEntity.Kind.FRIEND;
         if (tournament.getFormat() == TournamentEntity.Format.TEAM) {
             TeamDuelSession session = teamDuels.startTournamentMatch(
                     match.getPlayerOneUserId(),
                     match.getPlayerOnePartnerUserId(),
                     match.getPlayerTwoUserId(),
                     match.getPlayerTwoPartnerUserId(),
-                    match.getId());
+                    match.getId(),
+                    playersOwn);
             return session != null;
         }
-        DuelSession session =
-                duels.startTournamentMatch(match.getPlayerOneUserId(), match.getPlayerTwoUserId(), match.getId());
+        DuelSession session = duels.startTournamentMatch(
+                match.getPlayerOneUserId(), match.getPlayerTwoUserId(), match.getId(), playersOwn);
         return session != null;
     }
 
@@ -1849,9 +1901,14 @@ public class TournamentService {
 
     public record Mine(List<TournamentInviteDto> invites, List<TournamentMatchPromptDto> readyMatches) {}
 
-    /** Discoverable by anyone signed in — the opt-in spectator entry point. Bounded to the most recent handful. */
-    public List<TournamentSummaryDto> active() {
-        return tournaments.findActive(PageRequest.of(0, ACTIVE_LIMIT)).stream().map(this::summaryOf).toList();
+    /**
+     * What is being played that this player may see — the opt-in spectator entry
+     * point. Bounded to the most recent handful.
+     */
+    public List<TournamentSummaryDto> active(long viewerId) {
+        return tournaments.findActive(viewerId, users.isAdmin(viewerId), PageRequest.of(0, ACTIVE_LIMIT)).stream()
+                .map(this::summaryOf)
+                .toList();
     }
 
     /**
@@ -1859,9 +1916,11 @@ public class TournamentService {
      * TournamentRepository#findBrowsable} for exactly which tournaments that
      * is.
      */
-    public List<TournamentSummaryDto> browse(int page, int size) {
+    public List<TournamentSummaryDto> browse(long viewerId, int page, int size) {
         PageRequest pageRequest = Pages.of(page, size, MAX_BROWSE_PAGE_SIZE, Sort.unsorted());
-        return tournaments.findBrowsable(pageRequest).stream().map(this::summaryOf).toList();
+        return tournaments.findBrowsable(viewerId, users.isAdmin(viewerId), pageRequest).stream()
+                .map(this::summaryOf)
+                .toList();
     }
 
     /** The row every write below hands back — including the accepted headcount a "12/32" reads off of. */
@@ -1880,11 +1939,21 @@ public class TournamentService {
     }
 
     /**
-     * The full bracket. Deliberately open to any signed-in player, not only
-     * this tournament's participants — the bracket is meant to be watched.
+     * The full bracket, for whoever may see it. A public or a Global one is
+     * meant to be watched and open to any signed-in player, not only to those
+     * who play in it; for a private one see {@link #requireVisible}.
      */
+    public TournamentDetailDto detail(long tournamentId, long viewerId) {
+        return detailOf(requireVisible(tournaments.findById(tournamentId), tournamentId, viewerId));
+    }
+
+    /** The same with nobody to ask about: for the admin panel, whose routes have asked already. */
     public TournamentDetailDto detail(long tournamentId) {
-        TournamentEntity tournament = require(tournamentId);
+        return detailOf(require(tournamentId));
+    }
+
+    private TournamentDetailDto detailOf(TournamentEntity tournament) {
+        long tournamentId = tournament.getId();
         List<TournamentMatch> all = matches.findByTournamentIdOrderByRoundAscSlotAsc(tournamentId);
 
         Set<Long> ids = new HashSet<>();
@@ -1956,7 +2025,7 @@ public class TournamentService {
      * Every seat and how it was answered, for the organizer's own setup screen.
      */
     public List<TournamentParticipantDto> participantViews(long tournamentId, long viewerId) {
-        requireOrganizer(require(tournamentId), viewerId);
+        requireOrganizer(tournaments.findById(tournamentId), tournamentId, viewerId);
         return participantViewsInternal(tournamentId);
     }
 

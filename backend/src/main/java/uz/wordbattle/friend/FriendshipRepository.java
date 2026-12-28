@@ -17,5 +17,7 @@ public interface FriendshipRepository extends JpaRepository<Friendship, Long> {
 
     boolean existsByUserIdAndFriendId(Long userId, Long friendId);
 
+    boolean existsByUserIdInAndFriendIdIn(Collection<Long> userIds, Collection<Long> friendIds);
+
     void deleteByUserIdAndFriendId(Long userId, Long friendId);
 }

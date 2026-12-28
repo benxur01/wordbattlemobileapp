@@ -307,6 +307,7 @@ public class TeamMatchResultService {
         match.setTeamBMemberTwoRatingAfter(b2.getRating());
         match.setFinishedAt(now);
         match.setRated(session.rated());
+        match.setOrigin(session.origin());
         match.setDuelId(session.id());
         matches.save(match);
 

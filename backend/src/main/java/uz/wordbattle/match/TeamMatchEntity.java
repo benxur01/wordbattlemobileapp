@@ -76,6 +76,20 @@ public class TeamMatchEntity {
     @Column(name = "rated", nullable = false)
     private boolean rated = true;
 
+    /**
+     * Whether there were friends on both sides of the board, as there are where
+     * {@code MatchEntity}'s row was invited to. False for every row from before
+     * this was kept, like the one below.
+     */
+    @ColumnDefault("false")
+    @Column(name = "among_friends", nullable = false)
+    private boolean amongFriends;
+
+    /** Whether it was a round of a tournament that a player had made. */
+    @ColumnDefault("false")
+    @Column(name = "player_tournament", nullable = false)
+    private boolean playerTournament;
+
     /** The id it had while it was played. Null for a duel from before this was kept. */
     @Column(name = "duel_id", length = 64)
     private String duelId;
@@ -127,6 +141,12 @@ public class TeamMatchEntity {
     public void setFinishedAt(Instant finishedAt) { this.finishedAt = finishedAt; }
     public boolean isRated() { return rated; }
     public void setRated(boolean rated) { this.rated = rated; }
+    public boolean isAmongFriends() { return amongFriends; }
+    public boolean isPlayerTournament() { return playerTournament; }
+    public void setOrigin(DuelOrigin origin) {
+        this.amongFriends = origin == DuelOrigin.FRIENDS;
+        this.playerTournament = origin == DuelOrigin.PLAYERS_TOURNAMENT;
+    }
     public String getDuelId() { return duelId; }
     public void setDuelId(String duelId) { this.duelId = duelId; }
 }

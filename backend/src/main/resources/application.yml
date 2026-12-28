@@ -271,9 +271,14 @@ wordbattle:
     # played and recorded as usual and move nobody's rating.
     rated-duels-per-pair-per-day: 3
     # Duels one player was invited to, or invited somebody to, that count in one
-    # local day, whoever the others were. The queue and tournaments are not
-    # counted here.
+    # local day, whoever the others were — and in 2v2, where nobody can invite a
+    # team, those with friends on both sides of the board. The rest of what the
+    # queue finds is not counted here, and neither are tournaments.
     rated-friend-duels-per-day: 3
+    # Duels of tournaments made by players, 1v1 and 2v2 together, that count for
+    # one player in one local day: as many as a bracket of sixteen has rounds. The
+    # administrators' tournaments and the Global ones have no such limit.
+    rated-tournament-duels-per-day: 4
   tournament:
     # How long a match waits for its players once both sides are known. Past it
     # the match is decided without a duel: the side more of whose players came

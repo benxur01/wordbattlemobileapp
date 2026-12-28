@@ -57,8 +57,8 @@ public class DuelSession {
      */
     private boolean rated;
 
-    /** Whether one of the two asked the other for it — see {@link RatedDuels}. */
-    private boolean invited;
+    /** What brought the two of them together — see {@link RatedDuels}. */
+    private DuelOrigin origin = DuelOrigin.DRAWN;
 
     private final Instant startedAt = Instant.now();
     private final List<ChainWord> chain = new ArrayList<>();
@@ -156,7 +156,7 @@ public class DuelSession {
     public double botRating() { return botRating; }
     public WordTheme theme() { return theme; }
     public boolean rated() { return rated; }
-    public boolean invited() { return invited; }
+    public DuelOrigin origin() { return origin; }
     public Instant startedAt() { return startedAt; }
     public List<ChainWord> chain() { return List.copyOf(chain); }
     public Set<String> used() { return Set.copyOf(used); }
@@ -172,8 +172,8 @@ public class DuelSession {
     }
 
     /** Only before anybody was told of the duel, like the one above. */
-    void markInvited() {
-        invited = true;
+    void setOrigin(DuelOrigin origin) {
+        this.origin = origin;
     }
 
     public long opponentOf(long playerId) {

@@ -251,7 +251,7 @@ public class DuelService {
 
     /** Starts a human-vs-human duel and tells both sides. Null if either is busy. */
     public DuelSession start(long playerOne, long playerTwo) {
-        return start(playerOne, playerTwo, false, null, null, null, false);
+        return start(playerOne, playerTwo, false, null, null, null, DuelOrigin.DRAWN);
     }
 
     /**
@@ -260,7 +260,7 @@ public class DuelService {
      * see {@link RatedDuels}.
      */
     public DuelSession startInvited(long playerOne, long playerTwo) {
-        return start(playerOne, playerTwo, false, null, null, null, true);
+        return start(playerOne, playerTwo, false, null, null, null, DuelOrigin.FRIENDS);
     }
 
     /**
@@ -268,7 +268,7 @@ public class DuelService {
      * themselves — see {@code wordbattle.matchmaking.bot-rating-offset}.
      */
     public DuelSession startAgainstBot(long player) {
-        return start(player, DuelSession.BOT_ID, true, null, null, null, false);
+        return start(player, DuelSession.BOT_ID, true, null, null, null, DuelOrigin.DRAWN);
     }
 
     /**
@@ -285,7 +285,7 @@ public class DuelService {
         // Not a number is what a frame can say too, and no clamp takes hold of it.
         double clamped =
                 Double.isNaN(botRating) ? MIN_BOT_RATING : Math.clamp(botRating, MIN_BOT_RATING, MAX_BOT_RATING);
-        return start(player, DuelSession.BOT_ID, true, clamped, theme, null, false);
+        return start(player, DuelSession.BOT_ID, true, clamped, theme, null, DuelOrigin.DRAWN);
     }
 
     /**
@@ -293,9 +293,15 @@ public class DuelService {
      * reports its result back to {@link TournamentService} instead of only to
      * the two players. Null under the same conditions {@link #start} is: either
      * player already playing, or banned.
+     *
+     * @param playersOwn whether a player made that tournament: such duels count
+     *     for rating only so many times a day, see {@link RatedDuels}.
      */
-    public DuelSession startTournamentMatch(long playerOne, long playerTwo, long tournamentMatchId) {
-        return start(playerOne, playerTwo, false, null, null, tournamentMatchId, false);
+    public DuelSession startTournamentMatch(
+            long playerOne, long playerTwo, long tournamentMatchId, boolean playersOwn) {
+        return start(
+                playerOne, playerTwo, false, null, null, tournamentMatchId,
+                playersOwn ? DuelOrigin.PLAYERS_TOURNAMENT : DuelOrigin.DRAWN);
     }
 
     /**
@@ -332,7 +338,7 @@ public class DuelService {
             Double chosenBotRating,
             WordTheme theme,
             Long tournamentMatchId,
-            boolean invited) {
+            DuelOrigin origin) {
         // The database calls on this path — this and the tally below — are made
         // before the lock: that one is shared by every duel start on the server,
         // and a slow query underneath it would stall all of them. Registering the
@@ -375,8 +381,8 @@ public class DuelService {
 
         Players players = new Players(UserDto.of(userOne), bot ? botProfile(botRating) : UserDto.of(userTwo));
         RatedDuels.Tally today =
-                bot ? null : ratedDuels.tally(List.of(playerOne), List.of(playerTwo), session.startedAt(), invited);
-        if (invited) session.markInvited();
+                bot ? null : ratedDuels.tally(List.of(playerOne), List.of(playerTwo), session.startedAt(), origin);
+        session.setOrigin(origin);
 
         boolean registered = live.register(bot ? List.of(playerOne) : List.of(playerOne, playerTwo), () -> {
             // First of all, because from the next line on it can be asked about.

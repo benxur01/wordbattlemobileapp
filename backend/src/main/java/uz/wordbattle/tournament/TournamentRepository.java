@@ -13,6 +13,25 @@ import org.springframework.data.repository.query.Param;
 
 public interface TournamentRepository extends JpaRepository<TournamentEntity, Long> {
 
+    /**
+     * Whether a tournament may be named to {@code :viewerId} — the line {@code
+     * TournamentService#requireVisible} draws for a single one, where the
+     * reasons for it are.
+     */
+    String SHOWN_TO_VIEWER = """
+            (t.visibility = uz.wordbattle.tournament.TournamentEntity.Visibility.PUBLIC
+             or t.kind = uz.wordbattle.tournament.TournamentEntity.Kind.GLOBAL
+             or t.createdByAdminId = :viewerId
+             or :admin = true
+             or exists (
+                 select p.id from TournamentParticipant p
+                 where p.tournamentId = t.id
+                   and ((p.userId = :viewerId
+                         and p.status <> uz.wordbattle.tournament.TournamentParticipant.Status.DECLINED)
+                     or (p.partnerUserId = :viewerId
+                         and p.partnerStatus <> uz.wordbattle.tournament.TournamentParticipant.Status.DECLINED))))
+            """;
+
     Page<TournamentEntity> findAllByOrderByIdDesc(Pageable pageable);
 
     /**
@@ -29,25 +48,30 @@ public interface TournamentRepository extends JpaRepository<TournamentEntity, Lo
      * first" for why a {@code GLOBAL} one, if one is being played, is worth
      * sorting ahead of everything else rather than just the most recent.
      */
-    @Query("select t from TournamentEntity t where t.status = uz.wordbattle.tournament.TournamentEntity.Status.IN_PROGRESS "
+    @Query("select t from TournamentEntity t where t.status = uz.wordbattle.tournament.TournamentEntity.Status.IN_PROGRESS and "
+            + SHOWN_TO_VIEWER
             + "order by case when t.kind = uz.wordbattle.tournament.TournamentEntity.Kind.GLOBAL then 0 else 1 end, "
             + "t.startedAt desc")
-    List<TournamentEntity> findActive(Pageable pageable);
+    List<TournamentEntity> findActive(
+            @Param("viewerId") Long viewerId, @Param("admin") boolean admin, Pageable pageable);
 
     /**
      * The browse screen's discoverable list. A tournament that is {@code OPEN}
      * and {@code PRIVATE} is only ever waiting on a guest list — its
      * organizer's, or the ladder's own for a {@code GLOBAL} one — which is
      * meaningless to a stranger scrolling past it, so this is everything else:
-     * open to the public, in progress (spectating is already open to all), or
-     * finished. A Global bracket therefore appears here the moment it starts
-     * and not before, which is the moment there is anything to watch.
+     * open to the public, in progress, or finished — of those the viewer may
+     * see, so that a private one stays off a stranger's list for good. A Global
+     * bracket therefore appears here the moment it starts and not before, which
+     * is the moment there is anything to watch.
      */
     @Query("select t from TournamentEntity t where not ("
             + "t.status = uz.wordbattle.tournament.TournamentEntity.Status.OPEN "
-            + "and t.visibility = uz.wordbattle.tournament.TournamentEntity.Visibility.PRIVATE) "
+            + "and t.visibility = uz.wordbattle.tournament.TournamentEntity.Visibility.PRIVATE) and "
+            + SHOWN_TO_VIEWER
             + "order by t.id desc")
-    List<TournamentEntity> findBrowsable(Pageable pageable);
+    List<TournamentEntity> findBrowsable(
+            @Param("viewerId") Long viewerId, @Param("admin") boolean admin, Pageable pageable);
 
     /**
      * The weekly scheduler's own "don't overlap" guard — one Global tournament

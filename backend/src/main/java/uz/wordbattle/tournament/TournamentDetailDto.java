@@ -6,9 +6,9 @@ import uz.wordbattle.user.UserDto;
 
 /**
  * The whole bracket, exactly as {@code tournament_bracket_screen.dart} draws
- * it. Readable by any signed-in player, participant or not — the bracket is
- * meant to be watched, and nothing in it is worth hiding from a spectator who
- * only wants to look.
+ * it. A public or a Global one is readable by any signed-in player, participant
+ * or not — the bracket is meant to be watched — and a private one by its own
+ * people: see {@code TournamentService#requireVisible}.
  *
  * <p>{@code organizer} is null if that account has since been deleted, or if
  * there never was one — a {@code GLOBAL} tournament has nobody running it. See
