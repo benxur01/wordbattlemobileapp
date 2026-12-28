@@ -26,6 +26,11 @@ public class AdminAuditService {
     public static final String TOURNAMENT_CANCEL = "tournament_cancel";
     public static final String REPORT_RESOLVE = "report_resolve";
     public static final String PACE_REVIEW = "pace_review";
+    public static final String SECOND_FACTOR_SET_UP = "second_factor_set_up";
+    public static final String SECOND_FACTOR_CODES_RENEWED = "second_factor_codes_renewed";
+    public static final String SECOND_FACTOR_RECOVERY_USED = "second_factor_recovery_used";
+    public static final String SECOND_FACTOR_WRONG_CODES = "second_factor_wrong_codes";
+    public static final String SECOND_FACTOR_REMOVED = "second_factor_removed";
 
     private final AdminAuditLogRepository entries;
 

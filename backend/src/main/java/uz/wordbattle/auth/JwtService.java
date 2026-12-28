@@ -56,11 +56,11 @@ public class JwtService {
     }
 
     /**
-     * A key for something else that has to be signed. Made from the same secret,
+     * A key for something else that has to be signed, or kept secret. Made from the same secret,
      * so that there is one to keep and not two, and yet another key: what is
      * signed with it is no session, and a session is none of it.
      */
-    byte[] keyFor(String purpose) {
+    public byte[] keyFor(String purpose) {
         return DeviceTokens.derive(key.getEncoded(), purpose);
     }
 

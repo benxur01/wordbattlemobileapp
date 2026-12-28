@@ -42,6 +42,9 @@ class AdminLocalOnlyTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private PanelSession panel;
+
     private final HttpClient http = HttpClient.newHttpClient();
     private String token;
 
@@ -59,8 +62,8 @@ class AdminLocalOnlyTest {
     }
 
     private HttpResponse<String> ask(String host, String path, Map<String, String> headers) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://" + host + ":" + port + path))
-                .header("Authorization", "Bearer " + admin());
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://" + host + ":" + port + path));
+        panel.of(admin()).toSingleValueMap().forEach(request::header);
         headers.forEach(request::header);
         return http.send(request.build(), BodyHandlers.ofString());
     }

@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uz.wordbattle.admin.AdminAuditLogRepository;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.user.UserRepository;
 
 /**
@@ -34,6 +35,9 @@ import uz.wordbattle.user.UserRepository;
 @SpringBootTest
 @AutoConfigureMockMvc
 class BlockAndReportTest {
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -312,7 +316,7 @@ class BlockAndReportTest {
     }
 
     private ResultActions call(MockHttpServletRequestBuilder request, String token, String body) throws Exception {
-        request.header("Authorization", "Bearer " + token);
+        request.headers(panel.of(token));
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(body);
         return mvc.perform(request);
     }

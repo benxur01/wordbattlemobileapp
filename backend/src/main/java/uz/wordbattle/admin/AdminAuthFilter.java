@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -43,6 +44,10 @@ import uz.wordbattle.user.UserRepository;
  * {@code UsernamePasswordAuthenticationToken} are immutable, which is the point
  * of them. Non-admins are left exactly as they were, and {@code SecurityConfig}
  * refuses them.
+ *
+ * <p>An admin is one here only with the {@link AdminSecondFactors second factor}
+ * shown as well. Whoever lacks it is told so, and only once they are known to be
+ * an admin: anybody else is answered as if there were no such thing.
  */
 @Component
 public class AdminAuthFilter extends OncePerRequestFilter {
@@ -50,16 +55,34 @@ public class AdminAuthFilter extends OncePerRequestFilter {
     /** The prefix {@code SecurityConfig} closes as {@code /api/admin/**}. */
     private static final String ADMIN_ROOT = "/api/admin";
 
+    /** What the panel sends its pass in, beside the session in {@code Authorization}. */
+    static final String PASS_HEADER = "X-Admin-Pass";
+
+    /**
+     * What an admin reaches without a pass, being the way to one. Whole paths and
+     * no prefix: a route added below one of them is closed until it is named here.
+     */
+    static final Set<String> WITHOUT_A_PASS = Set.of(
+            "/api/admin/second-factor",
+            "/api/admin/second-factor/pass",
+            "/api/admin/second-factor/set-up",
+            "/api/admin/second-factor/confirm");
+
     private static final GrantedAuthority ROLE_ADMIN = new SimpleGrantedAuthority("ROLE_ADMIN");
 
     private final UserRepository users;
+    private final AdminSecondFactors secondFactors;
     private final ObjectMapper mapper;
     private final boolean localOnly;
+    private final boolean secondFactor;
 
-    public AdminAuthFilter(UserRepository users, ObjectMapper mapper, AppProperties props) {
+    public AdminAuthFilter(
+            UserRepository users, AdminSecondFactors secondFactors, ObjectMapper mapper, AppProperties props) {
         this.users = users;
+        this.secondFactors = secondFactors;
         this.mapper = mapper;
         this.localOnly = props.admin().localOnly();
+        this.secondFactor = props.admin().secondFactor();
     }
 
     @Override
@@ -91,6 +114,17 @@ public class AdminAuthFilter extends OncePerRequestFilter {
         if (authentication != null
                 && authentication.getPrincipal() instanceof AuthPrincipal principal
                 && users.isAdmin(principal.userId())) {
+            if (secondFactor
+                    && !WITHOUT_A_PASS.contains(request.getRequestURI())
+                    && !secondFactors.isOpenedBy(principal.userId(), request.getHeader(PASS_HEADER))) {
+                Refusals.write(
+                        response,
+                        mapper,
+                        HttpStatus.FORBIDDEN,
+                        "second_factor_required",
+                        "Autentifikator ilovasidagi kodni kiriting");
+                return;
+            }
             List<GrantedAuthority> authorities = new ArrayList<>(authentication.getAuthorities());
             authorities.add(ROLE_ADMIN);
             SecurityContextHolder.getContext()

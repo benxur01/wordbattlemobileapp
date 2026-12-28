@@ -51,6 +51,9 @@ class AdminAccountDeletionTest {
     private static final String REASON = "xat orqali so'rov";
 
     @Autowired
+    private PanelSession panel;
+
+    @Autowired
     private MockMvc mvc;
 
     @Autowired
@@ -138,13 +141,13 @@ class AdminAccountDeletionTest {
         }
         for (String missing : new String[] {"{}", "{\"reason\":\"   \"}", body("a".repeat(256))}) {
             mvc.perform(delete("/api/admin/users/" + stayingId)
-                            .header("Authorization", "Bearer " + admin)
+                            .headers(panel.of(admin))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(missing))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("validation_failed"));
         }
-        mvc.perform(delete("/api/admin/users/" + stayingId).header("Authorization", "Bearer " + admin))
+        mvc.perform(delete("/api/admin/users/" + stayingId).headers(panel.of(admin)))
                 .andExpect(status().isBadRequest());
 
         verify(sessionEnder, never()).endSessionOf(stayingId);
@@ -285,7 +288,7 @@ class AdminAccountDeletionTest {
 
     private ResultActions deletion(String token, long targetId, String reason) throws Exception {
         return mvc.perform(delete("/api/admin/users/" + targetId)
-                .header("Authorization", "Bearer " + token)
+                .headers(panel.of(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body(reason)));
     }
@@ -350,7 +353,7 @@ class AdminAccountDeletionTest {
     }
 
     private JsonNode json(String path, String token) throws Exception {
-        return mapper.readTree(mvc.perform(get(path).header("Authorization", "Bearer " + token))
+        return mapper.readTree(mvc.perform(get(path).headers(panel.of(token)))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

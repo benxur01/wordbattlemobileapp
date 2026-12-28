@@ -96,7 +96,25 @@ public record AppProperties(
              * nobody else — see {@code uz.wordbattle.admin.LocalRequests} for
              * how the two are told apart.
              */
-            @DefaultValue("false") boolean localOnly) {
+            @DefaultValue("false") boolean localOnly,
+            /**
+             * Whether the panel asks for a code from an authenticator app
+             * besides the sign-in — see {@code
+             * uz.wordbattle.admin.AdminSecondFactors}. Without it a password is
+             * all that stands between a thief and everybody's account.
+             */
+            @DefaultValue("true") boolean secondFactor,
+            /**
+             * One user whose second factor is taken away at the start, for when
+             * the phone and the recovery codes are both lost. Once only, however
+             * long it is left set: see {@code
+             * uz.wordbattle.admin.AdminSecondFactorReset}.
+             */
+            @DefaultValue("") String secondFactorResetUserId,
+            /** How long a right code opens the panel for, however busy it is. */
+            @DefaultValue("PT12H") Duration passLifetime,
+            /** And how long the panel may have been left alone in that time. */
+            @DefaultValue("PT1H") Duration passIdle) {
         public boolean configured() {
             return bootstrapUserId != null && !bootstrapUserId.isBlank();
         }

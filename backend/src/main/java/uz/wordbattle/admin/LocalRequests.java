@@ -16,11 +16,11 @@ import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactor
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
-import uz.wordbattle.config.AppProperties;
 
 /**
- * Whether a request was made on the machine the server runs on, for {@code
- * wordbattle.admin.local-only}.
+ * Whether a request was made on the machine the server runs on: for {@code
+ * wordbattle.admin.local-only}, and for setting up a second factor, which is
+ * done nowhere else whatever that says.
  *
  * <p>The connection alone does not tell: a tunnel or a proxy on the same machine
  * connects from it as well, with a stranger at its other end. What does is
@@ -39,7 +39,8 @@ import uz.wordbattle.config.AppProperties;
  * the proxy writes behind them. Whatever is not recognised is refused. The one
  * thing this cannot see is a tunnel that passes bytes and not requests ({@code
  * ssh -R}, for instance), since it leaves no trace in them: such a tunnel must
- * not lead to this port.
+ * not lead to this port. {@code ssh -L} is one as well, and is meant to pass:
+ * whoever can open it is signed in to the machine.
  *
  * <p>All of it is looked at before anything else in Tomcat, because Tomcat's own
  * {@code RemoteIpValve} — there with {@code FORWARD_HEADERS_STRATEGY=native} —
@@ -60,12 +61,6 @@ class LocalRequests implements WebServerFactoryCustomizer<TomcatServletWebServer
 
     private static final Set<String> OWN_NAMES = Set.of("localhost", "127.0.0.1", "::1", "[::1]", "0:0:0:0:0:0:0:1");
 
-    private final boolean localOnly;
-
-    LocalRequests(AppProperties props) {
-        this.localOnly = props.admin().localOnly();
-    }
-
     /** What the valve below found. */
     static boolean isLocal(HttpServletRequest request) {
         return Boolean.TRUE.equals(request.getAttribute(LOCAL));
@@ -79,7 +74,6 @@ class LocalRequests implements WebServerFactoryCustomizer<TomcatServletWebServer
 
     @Override
     public void customize(TomcatServletWebServerFactory tomcat) {
-        if (!localOnly) return;
         tomcat.addEngineValves(new ValveBase(true) {
             @Override
             public void invoke(Request request, Response response) throws IOException, ServletException {

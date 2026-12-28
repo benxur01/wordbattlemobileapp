@@ -14,15 +14,28 @@ import 'admin_models.dart';
 /// screen, and a `403 forbidden` means the account is signed in but is not an
 /// admin, which is a screen of its own rather than a banner. See
 /// [ApiException.isUnauthorized] and [isForbidden].
+///
+/// A third never gets out of here while there is somebody to ask: a `403
+/// second_factor_required` has [onPassNeeded] get a new pass, and the call is
+/// made again — see [_PanelTransport].
 class AdminApiClient {
-  AdminApiClient({http.Client? httpClient}) : _rest = RestTransport(httpClient: httpClient);
+  AdminApiClient({http.Client? httpClient}) : _rest = _PanelTransport(httpClient: httpClient);
 
-  final RestTransport _rest;
+  final _PanelTransport _rest;
 
   /// The JWT sent with every call. Null before login and after logout.
   String? get token => _rest.token;
 
   set token(String? value) => _rest.token = value;
+
+  /// What the server gave for the last right code. Without it the panel's routes
+  /// answer nothing, and with nothing but it neither do they.
+  String? get pass => _rest.pass;
+
+  set pass(String? value) => _rest.pass = value;
+
+  /// Asks the administrator for a code, and answers whether there is a new [pass].
+  set onPassNeeded(Future<bool> Function()? ask) => _rest.onPassNeeded = ask;
 
   // ----------------------------------------------------------------- auth
 
@@ -72,6 +85,34 @@ class AdminApiClient {
     final list = await _rest.get('/users/search', {'q': query}) as List;
     return list.map((e) => UserDto.fromJson(e as Map<String, dynamic>)).toList();
   }
+
+  // -------------------------------------------------------- second factor
+
+  Future<AdminSecondFactorState> secondFactor() async =>
+      AdminSecondFactorState.fromJson(await _rest.get('/admin/second-factor') as Map<String, dynamic>);
+
+  /// A pass for [code], from the authenticator app or one of the recovery codes.
+  Future<String> passFor(String code) async =>
+      (await _rest.post('/admin/second-factor/pass', {'code': code}) as Map<String, dynamic>)['pass'] as String;
+
+  /// A new secret for an authenticator app, which counts for nothing until
+  /// [confirmSecondFactor]. [code] is needed where there is one to replace.
+  Future<({String secret, String link})> beginSecondFactor({String? code}) async {
+    final json = await _rest.post('/admin/second-factor/set-up', {'code': ?code}) as Map<String, dynamic>;
+    return (secret: json['secret'] as String, link: json['link'] as String);
+  }
+
+  /// The first code of the new app. The recovery codes are not shown again.
+  Future<({String pass, List<String> recoveryCodes})> confirmSecondFactor(String code) async {
+    final json = await _rest.post('/admin/second-factor/confirm', {'code': code}) as Map<String, dynamic>;
+    return (pass: json['pass'] as String, recoveryCodes: _codes(json));
+  }
+
+  /// New recovery codes for a [code] from the app; those from before stop working.
+  Future<List<String>> renewRecoveryCodes(String code) async =>
+      _codes(await _rest.post('/admin/second-factor/recovery-codes', {'code': code}) as Map<String, dynamic>);
+
+  static List<String> _codes(Map<String, dynamic> json) => (json['recoveryCodes'] as List).cast<String>();
 
   // ---------------------------------------------------------------- users
 
@@ -202,6 +243,44 @@ class AdminApiClient {
   void close() => _rest.close();
 }
 
+/// [RestTransport] with the pass, which runs out in the middle of whatever the
+/// administrator is doing.
+///
+/// A call that was refused for the lack of it has done nothing on the server, so
+/// it is held while they type a code and then made again: the screen that asked
+/// gets its answer, a little late, and nothing on it is lost.
+class _PanelTransport extends RestTransport {
+  _PanelTransport({super.httpClient});
+
+  static const _header = 'X-Admin-Pass';
+
+  Future<bool> Function()? onPassNeeded;
+
+  String? get pass => extraHeaders[_header];
+
+  set pass(String? value) {
+    if (value == null) {
+      extraHeaders.remove(_header);
+    } else {
+      extraHeaders[_header] = value;
+    }
+  }
+
+  @override
+  Future<dynamic> send(Future<http.Response> Function() request, {bool repeatable = false}) async {
+    final sent = pass;
+    try {
+      return await super.send(request, repeatable: repeatable);
+    } on ApiException catch (e) {
+      final ask = onPassNeeded;
+      if (!e.needsSecondFactor || ask == null) rethrow;
+      // Several calls are refused at once, and one of them has a new one by now.
+      if (pass == sent && !await ask()) rethrow;
+      return await super.send(request, repeatable: repeatable);
+    }
+  }
+}
+
 /// A signed-in account that may not use the panel. Distinct from
 /// [ApiException.isUnauthorized]: the token is perfectly good, so signing in
 /// again would only produce the same answer.
@@ -210,6 +289,10 @@ extension AdminApiException on ApiException {
 
   /// The panel's "no permission" screen is only for the admin routes refusing
   /// the role. `/auth/google` answers `403 account_banned` too, and that one is
-  /// a message about the account rather than a verdict on the role.
-  bool get isRoleRefusal => isForbidden && code != 'account_banned';
+  /// a message about the account rather than a verdict on the role. So are those
+  /// about the second factor, which nobody but an administrator is told of.
+  bool get isRoleRefusal => isForbidden && code != 'account_banned' && !code.startsWith('second_factor');
+
+  /// An administrator, without a pass or with one that has run out.
+  bool get needsSecondFactor => code == 'second_factor_required';
 }

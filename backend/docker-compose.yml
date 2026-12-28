@@ -56,6 +56,8 @@ services:
       MAIL_CODES_PER_DAY: ${MAIL_CODES_PER_DAY:-500}
       WS_TOKEN_IN_QUERY: ${WS_TOKEN_IN_QUERY:-true}
       ADMIN_LOCAL_ONLY: ${ADMIN_LOCAL_ONLY:-false}
+      ADMIN_SECOND_FACTOR: ${ADMIN_SECOND_FACTOR:-true}
+      ADMIN_SECOND_FACTOR_RESET_USER_ID: ${ADMIN_SECOND_FACTOR_RESET_USER_ID:-}
       WS_FRAMES_PER_SECOND: ${WS_FRAMES_PER_SECOND:-20}
       WS_FRAME_BURST: ${WS_FRAME_BURST:-40}
       # `native` only with a reverse proxy in front and this service's port

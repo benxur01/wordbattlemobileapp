@@ -15,6 +15,7 @@ import 'admin_matches_screen.dart';
 import 'admin_metrics_screen.dart';
 import 'admin_pace_screen.dart';
 import 'admin_reports_screen.dart';
+import 'admin_second_factor_screen.dart';
 import 'admin_tournament_detail_screen.dart';
 import 'admin_tournaments_screen.dart';
 import 'admin_user_detail_screen.dart';
@@ -40,7 +41,7 @@ enum AdminStage {
   panel,
 }
 
-enum AdminTab { metrics, users, reports, pace, tournaments, matches, audit }
+enum AdminTab { metrics, users, reports, pace, tournaments, matches, audit, secondFactor }
 
 /// The panel's root: it owns the session, the client every screen calls
 /// through, and the single place a `401` or a `403` decides what happens next.
@@ -65,6 +66,10 @@ class _AdminRootState extends State<AdminRoot> {
   /// business ending the other. Held in the same secure storage the game's
   /// token is — an admin token is worth strictly more than a player's.
   static const _tokenKey = 'wb_admin_token';
+
+  /// Beside it, so that a page loaded again does not ask for a code again. The
+  /// server lets it live for hours and not for a month.
+  static const _passKey = 'wb_admin_pass';
   static const _storage = FlutterSecureStorage();
 
   /// An admin's password is guessed at like anybody's, and with more reason.
@@ -83,9 +88,13 @@ class _AdminRootState extends State<AdminRoot> {
   String? _notice;
   String? _bootError;
 
+  /// The one time the code is being asked for, however many calls wait for it.
+  Future<bool>? _asking;
+
   @override
   void initState() {
     super.initState();
+    _api.onPassNeeded = () => _asking ??= _askForCode().whenComplete(() => _asking = null);
     unawaited(_restore());
   }
 
@@ -98,8 +107,56 @@ class _AdminRootState extends State<AdminRoot> {
       return;
     }
     _api.token = token;
+    _api.pass = await _storage.read(key: _passKey);
     await _verify();
   }
+
+  // ------------------------------------------------------- second factor
+
+  /// Over everything there is, dialogs included, and nothing under it is taken
+  /// down: whoever had to type a code in the middle of something goes on where
+  /// they were.
+  Future<bool> _askForCode() async {
+    final ranOut = _stage == AdminStage.panel;
+    final state = await _api.secondFactor();
+    if (!mounted) return false;
+    final passed = await Navigator.of(context).push<bool>(PageRouteBuilder(
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (context, _, _) => PopScope(
+        canPop: false,
+        child: Scaffold(
+          backgroundColor: WBColors.bg,
+          body: SafeArea(
+            child: AdminSecondFactorGate(
+              api: _api,
+              state: state,
+              who: _me?.label ?? '—',
+              ranOut: ranOut,
+              onPass: _keepPass,
+              onDone: () => Navigator.of(context).pop(true),
+              onSignOut: () {
+                Navigator.of(context).pop(false);
+                unawaited(_signOut());
+              },
+              onAuthFailure: (e) {
+                Navigator.of(context).pop(false);
+                _onAuthFailure(e);
+              },
+            ),
+          ),
+        ),
+      ),
+    ));
+    return passed ?? false;
+  }
+
+  void _keepPass(String pass) {
+    _api.pass = pass;
+    unawaited(_storage.write(key: _passKey, value: pass));
+  }
+
+  // --------------------------------------------------------- signing in
 
   /// Signing in and being allowed in are two questions. This asks the second
   /// one, and the server is the only thing that can answer it: `/admin/metrics`
@@ -127,6 +184,8 @@ class _AdminRootState extends State<AdminRoot> {
         setState(() => _stage = AdminStage.denied);
         return;
       }
+      // Asked for a code, they signed out instead, and that is under way.
+      if (e.needsSecondFactor) return;
       // A server that is down or a call that timed out. The token is not the
       // problem, so it is kept and the admin is offered a retry.
       setState(() {
@@ -209,7 +268,9 @@ class _AdminRootState extends State<AdminRoot> {
       // Best-effort: network or server failure must not prevent local sign out.
     }
     await _storage.delete(key: _tokenKey);
+    await _storage.delete(key: _passKey);
     _api.token = null;
+    _api.pass = null;
     await adminGoogleSignOut();
     if (!mounted) return;
     setState(() {
@@ -332,6 +393,8 @@ class _AdminRootState extends State<AdminRoot> {
               ),
         AdminTab.matches => AdminMatchesScreen(api: _api, onAuthFailure: _onAuthFailure, onOpenUser: _openUser),
         AdminTab.audit => AdminAuditScreen(api: _api, onAuthFailure: _onAuthFailure, onOpenUser: _openUser),
+        AdminTab.secondFactor =>
+          AdminSecondFactorScreen(api: _api, onAuthFailure: _onAuthFailure, onPass: _keepPass),
       };
 
   Widget _sidebar(bool wide) {
@@ -362,6 +425,7 @@ class _AdminRootState extends State<AdminRoot> {
           _navItem(AdminTab.tournaments, Icons.emoji_events_outlined, 'Turnirlar', wide),
           _navItem(AdminTab.matches, Icons.sports_esports_outlined, 'Janglar', wide),
           _navItem(AdminTab.audit, Icons.receipt_long_outlined, 'Audit jurnali', wide),
+          _navItem(AdminTab.secondFactor, Icons.phonelink_lock_outlined, 'Ikki bosqichli kirish', wide),
           const Spacer(),
           Divider(height: 1, color: WBColors.cardBorder),
           Padding(

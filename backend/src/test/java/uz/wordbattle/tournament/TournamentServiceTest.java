@@ -32,6 +32,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.match.DuelService;
 import uz.wordbattle.user.User;
@@ -49,6 +50,9 @@ import uz.wordbattle.ws.SocketRegistry;
 @SpringBootTest
 @AutoConfigureMockMvc
 class TournamentServiceTest {
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -217,7 +221,7 @@ class TournamentServiceTest {
     void adminCreationRefusesAnythingOtherThanAPowerOfTwoUpTo32() throws Exception {
         String admin = adminLogin("BoshqaruvchiSize", "adm_size_t");
         mvc.perform(post("/api/admin/tournaments")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Noto'g'ri\",\"size\":6}"))
                 .andExpect(status().isBadRequest())

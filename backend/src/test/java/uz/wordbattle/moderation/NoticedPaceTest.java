@@ -22,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.auth.JwtService;
 import uz.wordbattle.match.DuelService;
 import uz.wordbattle.match.DuelSession;
@@ -50,6 +51,9 @@ class NoticedPaceTest {
     private static final IntUnaryOperator PERSON = word -> new int[] {2100, 3900, 1500, 6200, 2800, 1900, 9400, 3300, 2500}[word];
     /** Quicker than most people ever are, and still one of them. */
     private static final IntUnaryOperator QUICK = word -> 420 + LETTERS[word] * 95 + new int[] {0, 300, 90, 10, 450, 160, 40, 220, 700}[word];
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -226,7 +230,7 @@ class NoticedPaceTest {
         assertThat(list(admin).path("players")).hasSize(1);
 
         for (int i = 0; i < 2; i++) {
-            mvc.perform(post("/api/admin/pace/" + program + "/review").header("Authorization", "Bearer " + admin))
+            mvc.perform(post("/api/admin/pace/" + program + "/review").headers(panel.of(admin)))
                     .andExpect(status().isNoContent());
         }
 
@@ -356,7 +360,7 @@ class NoticedPaceTest {
     }
 
     private JsonNode list(String admin) throws Exception {
-        return mapper.readTree(mvc.perform(get("/api/admin/pace").header("Authorization", "Bearer " + admin))
+        return mapper.readTree(mvc.perform(get("/api/admin/pace").headers(panel.of(admin)))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

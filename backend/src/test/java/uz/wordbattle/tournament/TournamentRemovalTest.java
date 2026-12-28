@@ -24,6 +24,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uz.wordbattle.admin.AdminAuditLog;
 import uz.wordbattle.admin.AdminAuditLogRepository;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.auth.JwtService;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.friend.FriendService;
@@ -45,6 +46,9 @@ class TournamentRemovalTest {
 
     /** Above anybody another test has put on the ladder, for as long as one of these lasts. */
     private static final double TOP = 5_000_000;
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -258,7 +262,7 @@ class TournamentRemovalTest {
         Phone organizer = online.connect(organizerId);
 
         mvc.perform(post("/api/admin/tournaments/" + tournament.getId() + "/remove")
-                        .header("Authorization", bearer(adminId))
+                        .headers(panel.of(session(adminId)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":" + one + "}"))
                 .andExpect(status().isOk());
@@ -362,7 +366,11 @@ class TournamentRemovalTest {
     }
 
     private String bearer(long userId) {
-        return "Bearer " + jwt.issue(userId, users.findById(userId).orElseThrow().getTokenGeneration());
+        return "Bearer " + session(userId);
+    }
+
+    private String session(long userId) {
+        return jwt.issue(userId, users.findById(userId).orElseThrow().getTokenGeneration());
     }
 
     private long friend(String name) {

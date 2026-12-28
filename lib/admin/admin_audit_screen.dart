@@ -49,7 +49,7 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> with AdminLoading {
       });
 
   Color _actionColor(String action) => switch (action) {
-        'user_ban' || 'user_delete' => WBColors.red,
+        'user_ban' || 'user_delete' || 'second_factor_wrong_codes' || 'second_factor_removed' => WBColors.red,
         'user_unban' => WBColors.green,
         _ => WBColors.amber,
       };
@@ -86,7 +86,7 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> with AdminLoading {
         AdminColumn('ID', 70),
         AdminColumn('Vaqt', 150),
         AdminColumn('Admin', 170),
-        AdminColumn('Amal', 150),
+        AdminColumn('Amal', 190),
         AdminColumn('Kimga', 170),
         AdminColumn('Tafsilot', 240),
       ],

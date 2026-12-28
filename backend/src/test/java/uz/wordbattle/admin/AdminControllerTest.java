@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -55,6 +56,9 @@ import uz.wordbattle.user.UserService;
 @SpringBootTest
 @AutoConfigureMockMvc
 class AdminControllerTest {
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -203,7 +207,7 @@ class AdminControllerTest {
         claim(player, "umida_plays");
         long playerId = userId(player);
 
-        mvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + admin))
+        mvc.perform(get("/api/admin/users").headers(panel.of(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray())
                 .andExpect(jsonPath("$.page").value(0));
@@ -211,7 +215,7 @@ class AdminControllerTest {
         // By nickname...
         JsonNode byNickname = json(get("/api/admin/users")
                 .param("q", "umida_plays")
-                .header("Authorization", "Bearer " + admin));
+                .headers(panel.of(admin)));
         assertThat(byNickname.get("total").asLong()).isEqualTo(1);
         assertThat(byNickname.get("items").get(0).get("id").asLong()).isEqualTo(playerId);
         assertThat(byNickname.get("items").get(0).get("banned").asBoolean()).isFalse();
@@ -220,7 +224,7 @@ class AdminControllerTest {
         // an admin has to go on...
         assertThat(json(get("/api/admin/users")
                                 .param("q", "Umida")
-                                .header("Authorization", "Bearer " + admin))
+                                .headers(panel.of(admin)))
                         .get("total")
                         .asLong())
                 .isEqualTo(1);
@@ -228,20 +232,20 @@ class AdminControllerTest {
         // ...and by the id itself, which is what a bug report carries.
         assertThat(json(get("/api/admin/users")
                                 .param("q", String.valueOf(playerId))
-                                .header("Authorization", "Bearer " + admin))
+                                .headers(panel.of(admin)))
                         .get("items")
                         .get(0)
                         .get("id")
                         .asLong())
                 .isEqualTo(playerId);
 
-        mvc.perform(get("/api/admin/users/" + playerId).header("Authorization", "Bearer " + admin))
+        mvc.perform(get("/api/admin/users/" + playerId).headers(panel.of(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.nickname").value("umida_plays"))
                 .andExpect(jsonPath("$.user.banned").value(false))
                 .andExpect(jsonPath("$.globalRank").isNumber());
 
-        mvc.perform(get("/api/admin/users/9999999").header("Authorization", "Bearer " + admin))
+        mvc.perform(get("/api/admin/users/9999999").headers(panel.of(admin)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("user_not_found"));
     }
@@ -264,7 +268,7 @@ class AdminControllerTest {
         long playerId = userId(player);
 
         mvc.perform(post("/api/admin/users/" + playerId + "/ban")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"so'kindi\"}"))
                 .andExpect(status().isOk())
@@ -282,7 +286,7 @@ class AdminControllerTest {
         // Banning again changes nothing and does not move the timestamp that
         // records when they actually lost the account.
         Instant bannedAt = users.findById(playerId).orElseThrow().getBannedAt();
-        mvc.perform(post("/api/admin/users/" + playerId + "/ban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + playerId + "/ban").headers(panel.of(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.banned").value(true));
         assertThat(users.findById(playerId).orElseThrow().getBannedAt()).isEqualTo(bannedAt);
@@ -290,7 +294,7 @@ class AdminControllerTest {
         // Lifting it gives the account back — to a fresh token. The old ones
         // were revoked on the way out, so an unban is not an amnesty for every
         // token that was ever copied off the phone.
-        mvc.perform(post("/api/admin/users/" + playerId + "/unban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + playerId + "/unban").headers(panel.of(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.banned").value(false));
         mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + player))
@@ -313,7 +317,7 @@ class AdminControllerTest {
         String admin = adminLogin("Shohruh", "shohruh_admin");
         long playerId = userId(login("Botir"));
 
-        mvc.perform(post("/api/admin/users/" + playerId + "/ban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + playerId + "/ban").headers(panel.of(admin)))
                 .andExpect(status().isOk());
 
         // Standing in for a returning Google player: the same account coming
@@ -347,14 +351,14 @@ class AdminControllerTest {
         long before = auditLog.count();
 
         mvc.perform(post("/api/admin/users/" + playerId + "/ban")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"spam\"}"))
                 .andExpect(status().isOk());
-        mvc.perform(post("/api/admin/users/" + playerId + "/unban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + playerId + "/unban").headers(panel.of(admin)))
                 .andExpect(status().isOk());
         mvc.perform(put("/api/admin/users/" + playerId + "/nickname")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nickname\":\"guli_after\"}"))
                 .andExpect(status().isOk())
@@ -363,7 +367,7 @@ class AdminControllerTest {
         assertThat(auditLog.count()).isEqualTo(before + 3);
 
         // Newest first, and each row says what it was, who did it and to whom.
-        JsonNode entries = json(get("/api/admin/audit-log").header("Authorization", "Bearer " + admin))
+        JsonNode entries = json(get("/api/admin/audit-log").headers(panel.of(admin)))
                 .get("items");
         assertThat(entries.get(0).get("action").asText()).isEqualTo(AdminAuditService.NICKNAME);
         assertThat(entries.get(0).get("detail").asText()).isEqualTo("guli_before → guli_after");
@@ -376,7 +380,7 @@ class AdminControllerTest {
 
         // A ban that changes nothing is not an event, so it writes no row: a log
         // padded with actions that did not happen is one nobody reads.
-        mvc.perform(post("/api/admin/users/" + playerId + "/unban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + playerId + "/unban").headers(panel.of(admin)))
                 .andExpect(status().isOk());
         assertThat(auditLog.count()).isEqualTo(before + 3);
     }
@@ -396,14 +400,14 @@ class AdminControllerTest {
         claim(login("Mavluda"), "mavluda_taken");
 
         mvc.perform(put("/api/admin/users/" + playerId + "/nickname")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nickname\":\"no\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("nickname_invalid"));
 
         mvc.perform(put("/api/admin/users/" + playerId + "/nickname")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nickname\":\"mavluda_taken\"}"))
                 .andExpect(status().isConflict())
@@ -412,7 +416,7 @@ class AdminControllerTest {
         // A refused rename leaves no audit row either, because nothing happened.
         long before = auditLog.count();
         mvc.perform(put("/api/admin/users/" + playerId + "/nickname")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nickname\":\"admin\"}"))
                 .andExpect(status().isBadRequest());
@@ -426,16 +430,16 @@ class AdminControllerTest {
         String admin = adminLogin("Kamron", "kamron_admin");
         long playerId = userId(login("Sitora"));
 
-        JsonNode before = json(get("/api/admin/metrics").header("Authorization", "Bearer " + admin));
+        JsonNode before = json(get("/api/admin/metrics").headers(panel.of(admin)));
         assertThat(before.get("totalUsers").asLong()).isPositive();
         assertThat(before.get("botBattles").asLong()).isNotNegative();
         assertThat(before.get("humanBattles").asLong()).isNotNegative();
         assertThat(before.get("battlesToday").asLong()).isNotNegative();
 
-        mvc.perform(post("/api/admin/users/" + playerId + "/ban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + playerId + "/ban").headers(panel.of(admin)))
                 .andExpect(status().isOk());
 
-        JsonNode after = json(get("/api/admin/metrics").header("Authorization", "Bearer " + admin));
+        JsonNode after = json(get("/api/admin/metrics").headers(panel.of(admin)));
         assertThat(after.get("bannedUsers").asLong()).isEqualTo(before.get("bannedUsers").asLong() + 1);
     }
 
@@ -517,7 +521,7 @@ class AdminControllerTest {
         // Mid-duel, which is where a player about to be banned usually is.
         assertThat(duels.start(playerId, opponentId)).isNotNull();
 
-        mvc.perform(post("/api/admin/users/" + playerId + "/ban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + playerId + "/ban").headers(panel.of(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.banned").value(true));
 
@@ -538,7 +542,7 @@ class AdminControllerTest {
         String late = login("Nafisa");
         long lateId = userId(late);
         User loadedBeforeTheBan = users.findById(lateId).orElseThrow();
-        mvc.perform(post("/api/admin/users/" + lateId + "/ban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + lateId + "/ban").headers(panel.of(admin)))
                 .andExpect(status().isOk());
         loadedBeforeTheBan.setCity("Toshkent");
         users.saveAndFlush(loadedBeforeTheBan);
@@ -587,7 +591,7 @@ class AdminControllerTest {
                 .given(sessionEnder)
                 .endSessionOf(playerId);
 
-        mvc.perform(post("/api/admin/users/" + playerId + "/ban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + playerId + "/ban").headers(panel.of(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.banned").value(true));
 
@@ -598,7 +602,7 @@ class AdminControllerTest {
 
         // A second ban changes nothing, so it tears nothing down either: there
         // is no session left to end, and the wait would only be served twice.
-        mvc.perform(post("/api/admin/users/" + playerId + "/ban").header("Authorization", "Bearer " + admin))
+        mvc.perform(post("/api/admin/users/" + playerId + "/ban").headers(panel.of(admin)))
                 .andExpect(status().isOk());
         verify(sessionEnder, times(1)).endSessionOf(playerId);
     }
@@ -616,7 +620,7 @@ class AdminControllerTest {
         long before = auditLog.count();
 
         mvc.perform(post("/api/admin/users/" + adminId + "/ban")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"xato bosildi\"}"))
                 .andExpect(status().isBadRequest())
@@ -627,7 +631,7 @@ class AdminControllerTest {
         // opens.
         assertThat(users.findById(adminId).orElseThrow().isBanned()).isFalse();
         assertThat(auditLog.count()).isEqualTo(before);
-        mvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + admin))
+        mvc.perform(get("/api/admin/users").headers(panel.of(admin)))
                 .andExpect(status().isOk());
     }
 
@@ -721,7 +725,7 @@ class AdminControllerTest {
         assertThat(duels.start(one, two)).isNotNull();
         duels.forfeitAndAwaitSettlement(one);
 
-        JsonNode page = json(get("/api/admin/matches").header("Authorization", "Bearer " + admin));
+        JsonNode page = json(get("/api/admin/matches").headers(panel.of(admin)));
         assertThat(page.get("total").asLong()).isPositive();
 
         // Newest first, so the duel just settled is the first row.
@@ -824,7 +828,7 @@ class AdminControllerTest {
                 props.limits(),
                 props.presence(),
                 props.auth(),
-                new AppProperties.Admin(bootstrapUserId, false),
+                new AppProperties.Admin(bootstrapUserId, false, true, "", Duration.ofHours(12), Duration.ofHours(1)),
                 props.tournament(),
                 props.appLinks(),
                 props.legal(),

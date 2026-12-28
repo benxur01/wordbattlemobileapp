@@ -25,11 +25,15 @@ class RestTransport {
   /// The JWT sent with every call. Null before login and after logout.
   String? token;
 
+  /// Sent with every call as well: the panel's pass, and nothing in the game.
+  final Map<String, String> extraHeaders = {};
+
   static const _timeout = Duration(seconds: 10);
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
+        ...extraHeaders,
       };
 
   /// [repeatable] is for a call that changes nothing on the server, and may be

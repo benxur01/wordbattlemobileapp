@@ -218,6 +218,19 @@ nano backup-upload.sh        # rclone yoki scp qatorini oching
    Kunlik chegara tugagan: `.env` ga kattaroq `MAIL_CODES_PER_DAY` (pochta
    xizmati ruxsat berganidan oshirmang).
 
+9. **Administrator kod ilovasini ham, zaxira kodlarini ham yo'qotdi:** papkada,
+   raqam o'rniga uning `users.id` si:
+
+   ```bash
+   docker compose stop app
+   docker compose run --rm -e ADMIN_SECOND_FACTOR_RESET_USER_ID=RAQAM app
+   # «ikki bosqichli kirish va zaxira kodlar o'chirildi» chiqqach: Ctrl+C
+   docker compose up -d
+   ```
+
+   So'ng ilova qaytadan ulanadi: [backend/README.md](../README.md#ikki-bosqichli-kirish),
+   «Ikki bosqichli kirish».
+
 ### `.env` yo'qolsa
 
 Saqlangan nusxasini joyiga qo'ying (`chmod 600 .env`). U ham bo'lmasa:

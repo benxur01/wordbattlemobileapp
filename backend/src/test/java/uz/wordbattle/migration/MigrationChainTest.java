@@ -48,13 +48,13 @@ class MigrationChainTest {
     void anEmptySchemaGetsEveryMigrationInOrder() throws SQLException {
         MigrateResult result = migrate("fresh", null);
 
-        assertThat(result.migrationsExecuted).isEqualTo(23);
+        assertThat(result.migrationsExecuted).isEqualTo(24);
         assertThat(query(
                         "fresh",
                         "select version from flyway_schema_history where type = 'SQL' order by installed_rank"))
                 .containsExactly(
                         "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21", "22", "23");
+                        "17", "18", "19", "20", "21", "22", "23", "24");
         // Two row types are expected: the SQL migrations, and the rank-0 row
         // Flyway writes to record that it created the schema itself. A BASELINE
         // row is the one that must never appear — it marks a migration applied
@@ -86,7 +86,9 @@ class MigrationChainTest {
                         "auth_recovery_codes",
                         "user_favorite_words",
                         "pace_signs",
-                        "pace_reviews");
+                        "pace_reviews",
+                        "admin_second_factors",
+                        "admin_recovery_codes");
 
         // Where the chain leaves the table everything else edits: V3 traded the
         // Telegram identity for Google's, V4 added the deletion marker, V5 the
@@ -219,7 +221,7 @@ class MigrationChainTest {
                 where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
                 """);
 
-        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(21);
+        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(22);
 
         // The rows are the point: an upgrade that empties the users table would
         // have passed every assertion in the test above.
@@ -521,7 +523,7 @@ class MigrationChainTest {
                     select m.id, m.player_one_id, 1, 'apple', 40 from matches m
                 """);
 
-        assertThat(migrate("from_v22", null).migrationsExecuted).isEqualTo(1);
+        assertThat(migrate("from_v22", "23").migrationsExecuted).isEqualTo(1);
 
         assertThat(query("from_v22", "select count(*) from pace_signs")).containsExactly("0");
         assertThat(query("from_v22", "select spent_ms from match_words")).as("as it was").containsExactly("40");
@@ -544,6 +546,42 @@ class MigrationChainTest {
                                 + " spread_percent, fast, steady)"
                                 + " select id, now(), 9, 9, 20, 100, 30, true, false from users"))
                 .hasMessageContaining("ck_pace_sign_of_one_duel");
+    }
+
+    /** {@code V24} beside administrators that are there: they stay what they are, and none has a second factor yet. */
+    @Test
+    void anAdministratorIsLeftToSetUpTheirSecondFactor() throws SQLException {
+        assertThat(migrate("from_v23", "23").migrationsExecuted).isEqualTo(23);
+        execute(
+                "from_v23",
+                """
+                insert into users (nickname, display_name, rating_period_at, is_admin) values
+                    ('aziza_m', 'Aziza', now(), true), ('bekzod_99', 'Bekzod', now(), false);
+                insert into admin_audit_log (admin_user_id, action, target_user_id)
+                    select a.id, 'user_ban', b.id from users a, users b
+                    where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
+                """);
+
+        assertThat(migrate("from_v23", "24").migrationsExecuted).isEqualTo(1);
+
+        assertThat(query("from_v23", "select nickname from users where is_admin")).containsExactly("aziza_m");
+        assertThat(query("from_v23", "select action from admin_audit_log")).containsExactly("user_ban");
+        assertThat(query("from_v23", "select count(*) from admin_second_factors")).containsExactly("0");
+        // One that has been shown is not one that is set up, and neither is there by half.
+        execute(
+                "from_v23",
+                "insert into admin_second_factors (user_id, pending_secret, pending_at)"
+                        + " select id, 'sealed', now() from users where is_admin");
+        assertThat(query("from_v23", "select last_step from admin_second_factors where not reset_done"))
+                .containsExactly("0");
+        assertThatThrownBy(() -> execute("from_v23", "update admin_second_factors set secret = 'sealed'"))
+                .hasMessageContaining("ck_admin_second_factor_confirmed");
+        assertThatThrownBy(() -> execute("from_v23", "update admin_second_factors set pending_at = null"))
+                .hasMessageContaining("ck_admin_second_factor_pending");
+        execute("from_v23", "insert into admin_recovery_codes (user_id, code_hash) select id, 'a' from users");
+        assertThatThrownBy(() -> execute(
+                        "from_v23", "insert into admin_recovery_codes (user_id, code_hash) select id, 'a' from users"))
+                .hasMessageContaining("uq_admin_recovery_code");
     }
 
     // --------------------------------------------------------------- helpers

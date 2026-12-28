@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uz.wordbattle.admin.AdminUserService;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.auth.GoogleAuthService;
 import uz.wordbattle.auth.JwtService;
 import uz.wordbattle.common.UzbekDates;
@@ -47,6 +48,9 @@ import uz.wordbattle.user.UserRepository;
 class OffensiveNamesTest {
 
     private static final String REFUSED = "Taxallusda odobsiz yoki haqoratli so'z bor, boshqasini tanlang";
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -234,7 +238,7 @@ class OffensiveNamesTest {
     private ResultActions as(long userId, MockHttpServletRequestBuilder request) throws Exception {
         long generation = users.findById(userId).orElseThrow().getTokenGeneration();
         return mvc.perform(request
-                .header("Authorization", "Bearer " + jwt.issue(userId, generation))
+                .headers(panel.of(jwt.issue(userId, generation)))
                 .contentType(MediaType.APPLICATION_JSON));
     }
 

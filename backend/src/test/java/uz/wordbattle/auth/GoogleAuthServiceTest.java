@@ -44,7 +44,7 @@ class GoogleAuthServiceTest {
                 new AppProperties.Limits(20, 40, 64),
                 new AppProperties.Presence(Duration.ofSeconds(65), Duration.ofSeconds(10)),
                 new AppProperties.Auth(10, 20),
-                new AppProperties.Admin("", false),
+                new AppProperties.Admin("", false, true, "", Duration.ofHours(12), Duration.ofHours(1)),
                 new AppProperties.Tournament(
                         Duration.ofHours(24),
                         new AppProperties.Tournament.Global(

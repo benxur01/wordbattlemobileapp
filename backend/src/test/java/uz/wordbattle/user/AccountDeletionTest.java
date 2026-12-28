@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.socket.WebSocketSession;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.friend.FriendRequestEntity.Status;
 import uz.wordbattle.friend.FriendRequestRepository;
 import uz.wordbattle.friend.FriendshipRepository;
@@ -48,6 +49,9 @@ import uz.wordbattle.ws.SocketRegistry;
 @SpringBootTest
 @AutoConfigureMockMvc
 class AccountDeletionTest {
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -101,7 +105,7 @@ class AccountDeletionTest {
         long adminId = userId(admin);
         transactions.executeWithoutResult(status -> assertThat(users.grantAdmin(adminId)).isEqualTo(1));
         return delete("/api/admin/users/" + userId)
-                .header("Authorization", "Bearer " + admin)
+                .headers(panel.of(admin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"xat orqali so'rov\"}");
     };

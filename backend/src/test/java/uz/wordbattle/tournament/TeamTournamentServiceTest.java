@@ -30,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import uz.wordbattle.admin.AdminAuditLog;
 import uz.wordbattle.admin.AdminAuditLogRepository;
 import uz.wordbattle.admin.AdminAuditService;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.common.ApiException;
 import uz.wordbattle.friend.FriendService;
 import uz.wordbattle.match.DuelService;
@@ -50,6 +51,9 @@ import uz.wordbattle.ws.SocketRegistry;
 @SpringBootTest
 @AutoConfigureMockMvc
 class TeamTournamentServiceTest {
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -438,19 +442,19 @@ class TeamTournamentServiceTest {
         String admin = adminLogin("AdminTeamFormat", "adm_team_fmt");
 
         JsonNode defaultCreated = json(post("/api/admin/tournaments")
-                .header("Authorization", "Bearer " + admin)
+                .headers(panel.of(admin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Standart\",\"size\":4}"));
         assertThat(defaultCreated.get("format").asText()).isEqualTo("solo");
 
         JsonNode teamCreated = json(post("/api/admin/tournaments")
-                .header("Authorization", "Bearer " + admin)
+                .headers(panel.of(admin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Jamoaviy\",\"size\":4,\"format\":\"team\"}"));
         assertThat(teamCreated.get("format").asText()).isEqualTo("team");
 
         mvc.perform(post("/api/admin/tournaments")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Noto'g'ri\",\"size\":4,\"format\":\"nonsense\"}"))
                 .andExpect(status().isBadRequest())
@@ -464,19 +468,19 @@ class TeamTournamentServiceTest {
         long partnerId = createPlayer("ttadmrest2", 1400);
 
         JsonNode created = json(post("/api/admin/tournaments")
-                .header("Authorization", "Bearer " + admin)
+                .headers(panel.of(admin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Admin jamoasi\",\"size\":4,\"format\":\"team\"}"));
         long tournamentId = created.get("id").asLong();
 
         mvc.perform(post("/api/admin/tournaments/" + tournamentId + "/invite-team")
-                        .header("Authorization", "Bearer " + admin)
+                        .headers(panel.of(admin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":" + primaryId + ",\"partnerUserId\":" + partnerId + "}"))
                 .andExpect(status().isOk());
 
         JsonNode detail = json(get("/api/admin/tournaments/" + tournamentId)
-                .header("Authorization", "Bearer " + admin));
+                .headers(panel.of(admin)));
         assertThat(detail.get("tournament").get("format").asText()).isEqualTo("team");
         JsonNode seat = detail.get("participants").get(0);
         assertThat(seat.get("userId").asLong()).isEqualTo(primaryId);

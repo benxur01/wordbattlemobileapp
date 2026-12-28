@@ -248,6 +248,19 @@ wordbattle:
     # through Cloudflare or any other proxy is refused, admin or not. Not for
     # the setup in deploy/, where everything comes through Caddy.
     local-only: ${ADMIN_LOCAL_ONLY:false}
+    # The panel asks for a six-digit code from an authenticator app besides the
+    # sign-in. It is set up in the panel, opened on the server's own machine:
+    # README.md, "Ikki bosqichli kirish". false leaves everybody's accounts
+    # behind one password, and the server says so on every start.
+    second-factor: ${ADMIN_SECOND_FACTOR:true}
+    # For when the phone and the recovery codes are both lost: the second factor
+    # of this users.id is removed at the start. Once — one that is set up after
+    # that stays, even with the variable left as it was. To use it on the same
+    # account again, start the server once without it.
+    second-factor-reset-user-id: ${ADMIN_SECOND_FACTOR_RESET_USER_ID:}
+    # How long a code opens the panel for: at most, and since it was last used.
+    pass-lifetime: PT12H
+    pass-idle: PT1H
   google:
     # The *Web* OAuth client id — "web" being Google's name for a client that
     # runs on a server, which is what this is, rather than anything to do with

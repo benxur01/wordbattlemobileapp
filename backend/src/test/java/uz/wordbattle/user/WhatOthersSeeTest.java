@@ -23,6 +23,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.auth.GoogleAuthService;
 import uz.wordbattle.friend.FriendService;
 import uz.wordbattle.match.DuelService;
@@ -43,6 +44,9 @@ import uz.wordbattle.ws.SocketRegistry;
 class WhatOthersSeeTest {
 
     private static final String REAL_NAME = "Haqiqiy Ismova";
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -88,7 +92,7 @@ class WhatOthersSeeTest {
 
     private MockHttpServletResponse send(MockHttpServletRequestBuilder request, String token, String body)
             throws Exception {
-        if (token != null) request.header("Authorization", "Bearer " + token);
+        if (token != null) request.headers(panel.of(token));
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(body);
         return mvc.perform(request).andReturn().getResponse();
     }

@@ -51,13 +51,15 @@ bo'lsa Testcontainers, bo'lmasa ichki (embedded) server. Pastdagi
 | Env | Nima uchun | Standart |
 |---|---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | PostgreSQL ulanishi | `localhost:5432/wordbattle` |
-| `JWT_SECRET` | Tokenlarni imzolash. **Kamida 32 bayt. Standart qiymat yo'q** — berilmasa server ko'tarilmaydi | — |
+| `JWT_SECRET` | Tokenlarni imzolash va adminlarning kod ilovasi kalitini shifrlash. **Kamida 32 bayt. Standart qiymat yo'q** — berilmasa server ko'tarilmaydi. Almashsa, hamma qaytadan kiradi va adminlar [kod ilovasini qayta ulaydi](#ikki-bosqichli-kirish) | — |
 | `SPRING_PROFILES_ACTIVE` | Prodda `prod` qiling: shunda namunaviy yoki bo'sh `DB_PASSWORD` (`DatabasePasswordGuard`), `DEV_LOGIN_ENABLED=true` (`DevLoginGuard`) yoki SMTP sozlamalari yo'q holatda (`RecoveryMailConfigurationGuard`) server ko'tarilmaydi. Bo'sh qolsa va baza boshqa mashinada (yoki compose'da) bo'lsa, server har startda ogohlantiradi (`DeploymentWarnings`); `dev` qiymati uni o'chiradi | bo'sh |
 | `CORS_ALLOWED_ORIGINS` | Brauzer origin'lari (vergul bilan). Bo'sh bo'lsa CORS umuman yo'q — telefon ilovasiga kerak emas | bo'sh |
 | `TIME_ZONE` | Streak, kunlik so'z va bir juftlikning kunlik reytingli janglari qaysi kun bo'yicha almashadi | `Asia/Tashkent` |
 | `WS_FRAMES_PER_SECOND` / `WS_FRAME_BURST` | Soketdagi freym cheklovi (bitta o'yinchiga) | `20` / `40` |
 | `AUTH_ATTEMPTS_PER_MINUTE` / `AUTH_ATTEMPT_BURST` | login, ro'yxatdan o'tish va parol tiklash endpointlariga urinishlar cheklovi (bitta manzilga): daqiqasiga / birdaniga. Qolgan cheklovlar — [pastda](#himoya-cheklovlari) | `10` / `20` |
 | `ADMIN_LOCAL_ONLY` | `true` bo'lsa `/api/admin/**` faqat server turgan mashinaning o'zidan ochiladi — [Admin panel](#admin-panel)ga qarang | `false` |
+| `ADMIN_SECOND_FACTOR` | Admin panel kirishdan tashqari telefondagi ilovaning 6 xonali kodini ham so'raydi — [Ikki bosqichli kirish](#ikki-bosqichli-kirish)ga qarang. `false` qilsangiz, administratorning parolini bilgan odam hamma akkauntni boshqaradi; server buni har startda yozadi | `true` |
+| `ADMIN_SECOND_FACTOR_RESET_USER_ID` | Telefon ham, zaxira kodlar ham yo'qolganda: startda shu `users.id` ning ikkinchi bosqichini **bir marta** o'chiradi — [tartibi](#hammasi-yoqolsa) | bo'sh |
 | `LOG_FILE`, `LOG_CONSOLE` | Jurnal fayli (10 MB dan bo'linadi, jami 100 MB dan oshmaydi) va ekranga chiqadigan jurnal darajasi. Docker jurnalni o'zi aylantiradi — unda kerak emas. Chiqishi faylga yo'naltirilgan serverda (`java -jar … > server.log`) fayl cheksiz o'sadi: o'rniga `LOG_FILE=/yo'l/server.log LOG_CONSOLE=OFF` bering | bo'sh / `TRACE` |
 | `FORWARD_HEADERS_STRATEGY` | Mijoz manzili qayerdan olinadi — yuqoridagi cheklov shu manzil bo'yicha. `native` ni **faqat** server oldida reverse proxy turganda qiling — pastga qarang | `none` |
 | `JWT_TTL` | Token amal qilish muddati (ISO-8601) | `P30D` |
@@ -438,6 +440,8 @@ kelgan domenni ishlatadi, shuning uchun reverse proxy asl domenni uzatishi kerak
 Hammasi `/admin` ostida va faqat `users.is_admin = true` bo'lgan akkaunt uchun.
 Boshqa har qanday token — `403 forbidden`, tokensiz — `401`. Birinchi admin
 faqat `ADMIN_BOOTSTRAP_USER_ID` orqali paydo bo'ladi (yuqoridagi jadval).
+Adminning o'ziga ham sessiyadan tashqari `X-Admin-Pass` kerak, usiz —
+`403 second_factor_required`: [Ikki bosqichli kirish](#ikki-bosqichli-kirish).
 
 `ADMIN_LOCAL_ONLY=true` panelni server turgan mashinaning o'zida qoldiradi:
 boshqasiga, admin bo'lsa ham, `403 admin_local_only`. So'rov ichkaridan deb
@@ -447,10 +451,16 @@ so'rovda hech qanday proxy izi yo'q (`X-Forwarded-*`, `Forwarded`, `Via`, `CF-*`
 faqat rad etishga ishlaydi: chaqiruvchi sarlavha qo'shib faqat o'ziga yomon
 qiladi, Cloudflare o'zi qo'shganini esa olib tashlay olmaydi. Istisno: so'rovni
 emas, baytlarni o'tkazadigan tunnel (`ssh -R`) iz qoldirmaydi — uni bu portga
-ulamang. `deploy/` dagi o'rnatishda yoqmang: u yerda hamma narsa Caddy orqali keladi.
+ulamang (`ssh -L` ham shunday, lekin uni faqat serverga kira oladigan odam
+ochadi). `deploy/` dagi o'rnatishda yoqmang: u yerda hamma narsa Caddy orqali keladi.
 
 | Method | Path | Izoh |
 |---|---|---|
+| GET | `/admin/second-factor` | `{ready, here, recoveryCodesLeft}` — ilova ulanganmi, shu yerdan ulasa bo'ladimi. Shu va keyingi uchtasi `X-Admin-Pass` siz ishlaydi |
+| POST | `/admin/second-factor/pass` | `{code}` (ilovadagi yoki zaxira kod) → `{pass, expiresAt}`. Rad javoblari: `400 wrong_code`, `code_used`, `409 second_factor_not_set_up`, `second_factor_unreadable`, `429 too_many_attempts` |
+| POST | `/admin/second-factor/set-up` | `{code?}` → `{secret, link}`, bir marta ko'rsatiladi. Faqat serverning o'zidan (`403 second_factor_local_only`); ulangan ilova bo'lsa, uning kodi yoki zaxira kod shart (`400 second_factor_code_required`) |
+| POST | `/admin/second-factor/confirm` | `{code}` — yangi ilovaning birinchi kodi → `{pass, expiresAt, recoveryCodes[]}`. Faqat serverning o'zidan, `set-up` dan keyin 15 daqiqa ichida (`409 second_factor_no_set_up`) |
+| POST | `/admin/second-factor/recovery-codes` | `{code}` (faqat ilovadagi) → `{recoveryCodes[]}`, eskilari o'chadi |
 | GET | `/admin/users?q=&page=&size=` | taxallus, ism yoki id bo'yicha qidiruv; o'chirilgan va bloklangan akkauntlar ham ko'rinadi |
 | GET | `/admin/users/{id}` | profil, statistika, ban holati; xat egasini tekshirish uchun `recoveryEmail` (faqat tasdiqlangani, aks holda `null`), `googleSignIn`, `passwordSignIn`. Bu uchtasi ro'yxatlarda yo'q |
 | DELETE | `/admin/users/{id}` | `{reason}` (majburiy, 255 belgigacha) → `204`. O'yinchining o'zi o'chirgani bilan bir xil ish: jang yutqaziladi, soket yopiladi, tokenlar o'ladi, ma'lumotlar o'chadi. Qaytarib bo'lmaydi. Rad javoblari: `404 user_not_found`, `409 already_deleted`, `400 cannot_delete_self`, `cannot_delete_admin`, `bot_account`, `reason_names_account` (sababda taxallus, ism yoki email bor). Auditga `user_delete` yoziladi. Tartibi: [`docs/play/account-deletion.md`](../docs/play/account-deletion.md) |
@@ -475,6 +485,83 @@ ulamang. `deploy/` dagi o'rnatishda yoqmang: u yerda hamma narsa Caddy orqali ke
 Har bir o'zgartirish `admin_audit_log` ga o'zgarishning **o'zi bilan bitta
 tranzaksiyada** yoziladi. Hech narsa o'zgarmagan bo'lsa (masalan, allaqachon
 bloklangan akkauntni qayta bloklash) yozuv ham qo'shilmaydi.
+
+#### Ikki bosqichli kirish
+
+Parol, Google akkaunti yoki telefondagi sessiya o'g'irlansa, panel ochilmasin:
+u kirgandan keyin telefondagi ilovaning (Google Authenticator va shunga
+o'xshashlar) 6 xonali kodini ham so'raydi. O'yinga kirishga bu ta'sir qilmaydi.
+
+**Birinchi marta ulash.** Server ishlab turgan mashinaning o'zida:
+
+1. Panelni `http://localhost:8080` ga ulab oching va odatdagidek kiring:
+
+   ```bash
+   flutter run -d chrome --web-port 5000 -t lib/main_admin.dart --dart-define=WB_API=http://localhost:8080
+   ```
+
+   Server `CORS_ALLOWED_ORIGINS=http://localhost:5000` bilan ishlayotgan bo'lsin.
+   Linux'da `-d linux` ham bo'ladi, unga CORS kerak emas (faqat parol bilan kiriladi).
+2. Ilovada «+» → «Enter a setup key» ni bosing va panel ko'rsatgan kalitni kiriting.
+3. Ilova ko'rsatgan kodni panelga yozing.
+4. 8 ta zaxira kodni qog'ozga yozing yoki parol menejeriga saqlang. Ular boshqa
+   ko'rsatilmaydi.
+
+Keyin panel istalgan joydan ochiladi va faqat kodni so'raydi.
+
+**Server uzoqda bo'lsa**, kompyuteringizda `ssh -L 8080:localhost:8080 SERVER` ni
+ishlatib turing va yuqoridagi qadamlarni o'z kompyuteringizda bajaring: server bu
+so'rovlarni o'zinikidek ko'radi. Server Docker ichida bo'lsa, bu yetmaydi, chunki
+konteyner uchun hostning o'zi ham begona. Unda serverda, compose fayli turgan papkada
+(`docker-compose.yml` da xizmat nomi `app` emas, `api`):
+
+```bash
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$(docker compose ps -q app)"
+docker compose exec app nc -lk -p 8081 -e nc 127.0.0.1 8080    # tugagach Ctrl+C
+```
+
+va kompyuteringizda chiqqan manzillardan biri bilan: `ssh -L 8080:MANZIL:8081 SERVER`.
+
+**Kundalik ish.** Kod panelni 12 soatga ochadi, bir soat ishlatilmasa — undan oldin
+yopadi (server qayta ishga tushganda ham bir soatdan oldin berilganlari o'ladi). Kod
+yana so'ralganda ochiq turgan sahifa joyida qoladi. Panelning «Ikki bosqichli kirish»
+bo'limida zaxira kodlarni yangilash va ilovani boshqa telefonga almashtirish mumkin
+(almashtirish ham faqat serverning o'zida).
+
+**Telefon yo'qolsa**, «Zaxira kod bilan» kiring va o'sha bo'limda ilovani almashtiring.
+
+##### Hammasi yo'qolsa
+
+Zaxira kodlar ham yo'q bo'lsa, serverning o'ziga kirish kerak:
+
+1. Serverni `ADMIN_SECOND_FACTOR_RESET_USER_ID=<users.id>` bilan qayta ishga
+   tushiring. Jurnalda «ikki bosqichli kirish va zaxira kodlar o'chirildi» chiqadi.
+2. Ilovani qaytadan ulang (yuqoridagi qadamlar) va o'zgaruvchini olib tashlang.
+
+O'zgaruvchi bitta akkaunt uchun **bir marta** ishlaydi: qolib ketsa ham, keyin ulangan
+ilovaga tegmaydi (jurnalga shunday deb yozadi). Shu akkauntga yana kerak bo'lsa,
+serverni avval bir marta usiz ishga tushiring.
+
+##### Qanday ishlaydi
+
+- Kod — RFC 6238 (HMAC-SHA1, 30 soniya, 6 raqam). Soat farqi uchun oldingi va keyingi
+  kod ham o'tadi. Bitta kod bir marta: oxirgi ishlatilgani bazada, qayta ishga
+  tushirish uni yana yaroqli qilmaydi.
+- Xato kod bitta akkauntga birdaniga 5 ta, so'ng har 10 daqiqada bittadan. Har beshinchi
+  xatosi auditga yoziladi. Hisob xotirada, o'yinga kirish cheklovidan alohida.
+- `X-Admin-Pass` ni server o'zining alohida kaliti bilan imzolaydi; u sessiya ham, qurilma
+  tokeni ham emas va ularning o'rniga o'tmaydi. Akkauntga, `token_generation` ga va
+  ulangan ilovaga bog'langan: parol almashsa, chiqilsa, akkaunt bloklansa, admin roli
+  olinsa yoki ilova almashsa — o'ladi.
+- Kalit bazada AES-GCM bilan shifrlangan, shifr kaliti `JWT_SECRET` dan hosil qilinadi.
+  Zaxira kodlarning faqat SHA-256 xeshi saqlanadi. Birortasi jurnalga ham, auditga ham
+  yozilmaydi. Akkaunt o'chsa, hammasi u bilan o'chadi.
+- **`JWT_SECRET` almashsa**, ilovadagi kodlarni tekshirib bo'lmay qoladi
+  (`second_factor_unreadable`). Zaxira kodlar ishlayveradi: bittasi bilan kiring va
+  serverning o'zida ilovani boshqa zaxira kod bilan almashtiring. Zaxira kod bo'lmasa —
+  [yuqoridagi yo'l](#hammasi-yoqolsa).
+- Auditda: `second_factor_set_up`, `second_factor_codes_renewed`,
+  `second_factor_recovery_used`, `second_factor_wrong_codes`, `second_factor_removed`.
 
 Xatolar bir xil shaklda: `{"code": "...", "message": "...", "timestamp": "..."}`.
 
@@ -736,6 +823,9 @@ Flyway migratsiyalari `src/main/resources/db/migration`:
 - V23 `pace_signs` (shubhali tezlikdagi janglarning raqamlari) va `pace_reviews`
   (admin qachon ko'rib chiqqani) jadvallarini qo'shadi. Eski janglar
   tekshirilmaydi. Yozuvlar 30 kundan keyin va akkaunt bilan birga o'chadi.
+- V24 `admin_second_factors` (adminning kod ilovasi, kaliti shifrlangan) va
+  `admin_recovery_codes` (zaxira kodlarning xeshlari) jadvallarini qo'shadi. Undan keyin
+  har bir admin panelga kirishdan oldin [ilovani ulaydi](#ikki-bosqichli-kirish).
 
 Taxalluslar registrga bog'liq bo'lmagan holda unikal: `lower(nickname)`
 ustidagi unikal indeks. Ikki o'yinchi bir vaqtda bir nomni so'rasa, biri
@@ -808,7 +898,7 @@ birinchi marta prodda ishga tushadi va yiqilsa server umuman ko'tarilmaydi.
 Shu bo'shliqni uchta test yopadi. Ular bitta haqiqiy PostgreSQL 16 ni
 bo'lishadi (`MigrationDatabase`):
 
-- `MigrationChainTest` — bo'sh sxemada V1→V23 zanjiri to'liq bajarilishi
+- `MigrationChainTest` — bo'sh sxemada V1→V24 zanjiri to'liq bajarilishi
   (`baseline-on-migrate: true` V1 ni tashlab ketmasligi ham shu yerda),
   qisman indekslar predikati bilan saqlanishi, qayta `migrate` bo'sh amal
   bo'lishi. Ikkinchi test — **mavjud bazani yangilash**: V2 da ma'lumot

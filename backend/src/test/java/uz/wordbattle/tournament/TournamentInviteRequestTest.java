@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.auth.JwtService;
 import uz.wordbattle.user.User;
 import uz.wordbattle.user.UserRepository;
@@ -20,6 +21,9 @@ import uz.wordbattle.user.UserRepository;
 @SpringBootTest
 @AutoConfigureMockMvc
 class TournamentInviteRequestTest {
+
+    @Autowired
+    private PanelSession panel;
 
     @Autowired
     private MockMvc mvc;
@@ -63,8 +67,8 @@ class TournamentInviteRequestTest {
 
     private void refused(long callerId, String route, String body, String field) throws Exception {
         mvc.perform(post(route)
-                        .header("Authorization", "Bearer " + jwt.issue(
-                                callerId, users.findById(callerId).orElseThrow().getTokenGeneration()))
+                        .headers(panel.of(
+                                jwt.issue(callerId, users.findById(callerId).orElseThrow().getTokenGeneration())))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest())

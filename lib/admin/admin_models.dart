@@ -235,6 +235,11 @@ class AdminAuditEntry {
         'tournament_cancel' => 'Turnir bekor qilindi',
         'report_resolve' => 'Shikoyat yopildi',
         'pace_review' => "Tezligi ko'rib chiqildi",
+        'second_factor_set_up' => 'Kod ilovasi ulandi',
+        'second_factor_codes_renewed' => 'Zaxira kodlar yangilandi',
+        'second_factor_recovery_used' => 'Zaxira kod ishlatildi',
+        'second_factor_wrong_codes' => "Noto'g'ri kodlar",
+        'second_factor_removed' => 'Kod ilovasi olib tashlandi',
         _ => action,
       };
 }
@@ -676,4 +681,23 @@ class AdminMetrics {
   /// The share of settled duels that were against the fallback bot — the one
   /// ratio that says whether players are finding each other.
   int get botPercent => totalBattles == 0 ? 0 : ((botBattles * 100) / totalBattles).round();
+}
+
+/// Whether the account has an authenticator app, and what can be done about it
+/// from where the panel is open.
+class AdminSecondFactorState {
+  const AdminSecondFactorState({required this.ready, required this.here, required this.recoveryCodesLeft});
+
+  factory AdminSecondFactorState.fromJson(Map<String, dynamic> json) => AdminSecondFactorState(
+        ready: json['ready'] as bool? ?? false,
+        here: json['here'] as bool? ?? false,
+        recoveryCodesLeft: (json['recoveryCodesLeft'] as num?)?.toInt() ?? 0,
+      );
+
+  final bool ready;
+
+  /// On the machine the server runs on, which is the only place one is set up.
+  final bool here;
+
+  final int recoveryCodesLeft;
 }

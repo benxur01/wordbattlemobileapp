@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.apache.catalina.util.ServerInfo;
@@ -24,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import uz.wordbattle.admin.PanelSession;
 import uz.wordbattle.match.DuelService;
 import uz.wordbattle.match.DuelSession;
 
@@ -60,6 +62,9 @@ class ShippedServerTest {
 
     @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private PanelSession panel;
 
     /** Newer than the parent brings, on purpose: see the pom. */
     @Test
@@ -122,6 +127,38 @@ class ShippedServerTest {
             DuelSession duel = duels.startInvited(oneId, two.path("user").path("id").asLong());
             assertThat(duel.rated()).as("duel %d", i).isEqualTo(i < 3);
             duels.forfeitAndAwaitSettlement(oneId);
+        }
+    }
+
+    /** The panel as it ships: closed to a session alone, and opened by a code the database remembers. */
+    @Test
+    void thePanelWantsItsSecondFactor() throws Exception {
+        JsonNode registered = register("prod_d");
+        String token = registered.get("token").asText();
+        long id = registered.path("user").path("id").asLong();
+        try (Connection connection = dataSource.getConnection();
+                Statement statement = connection.createStatement()) {
+            statement.execute("update users set is_admin = true where id = " + id);
+        }
+        String root = "/api/admin/second-factor";
+        ResponseEntity<String> alone = send(HttpMethod.GET, "/api/admin/metrics", null, token);
+        assertThat(alone.getStatusCode().value()).isEqualTo(403);
+        assertThat(alone.getBody()).contains("second_factor_required");
+
+        assertThat(send(HttpMethod.POST, root + "/set-up", "{}", token).getStatusCode().value()).isEqualTo(200);
+        assertThat(send(HttpMethod.POST, root + "/confirm", "{\"code\":\"abcdef\"}", token).getBody())
+                .contains("wrong_code");
+
+        HttpHeaders headers = panel.of(token);
+        for (int i = 0; i < 2; i++) {
+            assertThat(rest.exchange(
+                                    URI.create(rest.getRootUri() + "/api/admin/metrics"),
+                                    HttpMethod.GET,
+                                    new HttpEntity<>(headers),
+                                    String.class)
+                            .getStatusCode()
+                            .value())
+                    .isEqualTo(200);
         }
     }
 
