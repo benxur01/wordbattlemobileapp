@@ -2,8 +2,10 @@ package uz.wordbattle.tournament;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -469,6 +471,26 @@ class TournamentServiceTest {
         assertThat(frame.get("payload").get("code").asText()).isEqualTo("tournament_cancelled");
 
         assertThat(matchRepo.findById(match.getId()).orElseThrow().getStatus()).isEqualTo(TournamentMatch.Status.READY);
+    }
+
+    /** The reconnect after a missed cancellation used to offer the match again, for as long as the account lived. */
+    @Test
+    void aMatchOfACancelledTournamentIsNotOfferedAnyMore() throws Exception {
+        long adminId = adminUserId();
+        long[] ids = {createPlayer("tcancelof0", 1200), createPlayer("tcancelof1", 1200),
+                createPlayer("tcancelof2", 1200), createPlayer("tcancelof3", 1200)};
+        TournamentEntity tournament = tournaments.create(adminId, "Taklif qilinmaydi", 4);
+        for (long id : ids) tournaments.invite(adminId, tournament.getId(), id);
+        for (long id : ids) tournaments.accept(id, tournament.getId());
+        tournaments.start(adminId, tournament.getId());
+        assertThat(tournaments.mine(ids[0]).readyMatches()).hasSize(1);
+
+        tournaments.cancel(adminId, tournament.getId());
+
+        assertThat(tournaments.mine(ids[0]).readyMatches()).isEmpty();
+        WebSocketSession socket = registerSocket(ids[0]);
+        tournaments.sendPendingNoticesTo(ids[0], null);
+        verify(socket, never()).sendMessage(any());
     }
 
     /** A stand-in socket registered directly with the real {@link SocketRegistry}, the same way {@code AccountDeletionTest} does — there is no server here for a real one to connect to. */

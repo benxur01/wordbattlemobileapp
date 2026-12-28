@@ -10,6 +10,7 @@ import uz.wordbattle.common.ApiException;
 import uz.wordbattle.common.RetriedTransactions;
 import uz.wordbattle.friend.FriendRequestRepository;
 import uz.wordbattle.friend.FriendshipRepository;
+import uz.wordbattle.moderation.PaceService;
 import uz.wordbattle.moderation.UserBlockRepository;
 import uz.wordbattle.rating.RatingHistoryRepository;
 
@@ -19,8 +20,9 @@ import uz.wordbattle.rating.RatingHistoryRepository;
  *
  * <p>Everything that belongs to the player alone is deleted outright:
  * friendships, pending requests, blocks in either direction, their
- * learned-word list, their rating chart. Reports they filed or that were filed
- * about them stay: those are the moderation record, and point at the shell.
+ * learned-word list, their rating chart, what was noted about the pace of their
+ * answers. Reports they filed or that were filed about them stay: those are the
+ * moderation record, and point at the shell.
  * The {@code users} row itself is kept but stripped of every identifying field
  * — other players' match history points at it, and erasing their record of a
  * duel they played is not this player's to do. What remains is an anonymous
@@ -57,6 +59,7 @@ public class AccountDeletionService {
     private final FavoriteWordRepository favoriteWords;
     private final RatingHistoryRepository ratingHistory;
     private final AuthRecoveryCodeRepository recoveryCodes;
+    private final PaceService pace;
     private final SessionEnder sessionEnder;
     private final SeatReleaser seatReleaser;
     private final RetriedTransactions transactions;
@@ -70,6 +73,7 @@ public class AccountDeletionService {
             FavoriteWordRepository favoriteWords,
             RatingHistoryRepository ratingHistory,
             AuthRecoveryCodeRepository recoveryCodes,
+            PaceService pace,
             SessionEnder sessionEnder,
             SeatReleaser seatReleaser,
             RetriedTransactions transactions) {
@@ -81,6 +85,7 @@ public class AccountDeletionService {
         this.favoriteWords = favoriteWords;
         this.ratingHistory = ratingHistory;
         this.recoveryCodes = recoveryCodes;
+        this.pace = pace;
         this.sessionEnder = sessionEnder;
         this.seatReleaser = seatReleaser;
         this.transactions = transactions;
@@ -96,7 +101,7 @@ public class AccountDeletionService {
      * impossible: it gives up after five seconds and lets the deletion go ahead,
      * so a slow settlement can still commit in the gap between this reading the
      * row and writing it back. Nor is that row all there is to lose: the erasing
-     * goes through eight tables, and somebody else's block or friend request
+     * goes through ten tables, and somebody else's block or friend request
      * going through the same rows in another order can end in a deadlock.
      *
      * <p>Replaying the whole transaction is both safe and the right amount:
@@ -149,6 +154,7 @@ public class AccountDeletionService {
         favoriteWords.deleteByUserId(userId);
         ratingHistory.deleteByUserId(userId);
         recoveryCodes.deleteByUserId(userId);
+        pace.forget(userId);
 
         user.anonymise(Instant.now());
         users.saveAndFlush(user);

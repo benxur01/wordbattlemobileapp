@@ -56,6 +56,15 @@ public class JwtService {
     }
 
     /**
+     * A key for something else that has to be signed. Made from the same secret,
+     * so that there is one to keep and not two, and yet another key: what is
+     * signed with it is no session, and a session is none of it.
+     */
+    byte[] keyFor(String purpose) {
+        return DeviceTokens.derive(key.getEncoded(), purpose);
+    }
+
+    /**
      * @param tokenGeneration the account's current {@code tokenGeneration},
      *     taken from the row the caller has just loaded. Stamped into the token
      *     so that signing out can kill it later; a token minted with a stale

@@ -27,7 +27,7 @@
 <body>
 <main>
 <h1>Maxfiylik siyosati</h1>
-<p class="meta">Word Battle · oxirgi yangilanish: 2026-yil 27-dekabr</p>
+<p class="meta">Word Battle · oxirgi yangilanish: 2026-yil 28-dekabr</p>
 
 <p>Ushbu siyosat Word Battle mobil ilovasi va uning serveri (bundan keyin — «Xizmat») qanday
 ma'lumotlarni to'plashi, ulardan nima uchun foydalanishi va ularni qancha saqlashini
@@ -70,6 +70,11 @@ tushuntiradi. Xizmatni {{OPERATOR_NAME}} (bundan keyin — «biz») boshqaradi.<
   <li><b>Moderatsiya yozuvlari</b> — akkaunt bloklangan bo'lsa, qachon bloklangani;
     administratorlar akkauntlar ustida bajargan amallar jurnali (masalan, bloklash sababi,
     taxallusning o'zgartirilishi, shikoyatning hal qilinishi).</li>
+  <li><b>Javoblar tezligi</b> — reytingli jangda so'zlaringiz odam yozib ulgurmaydigan tezlikda
+    yoki deyarli bir xil vaqtda kelgan bo'lsa (o'rningizga dastur o'ynayotgan bo'lishi mumkin), o'sha
+    jang bo'yicha raqamlar: nechta so'z, harfiga va so'zga ketgan vaqt. Bunday yozuv 30 kun
+    saqlanadi va uni faqat administratorlar ko'radi. U sababli hech qanday chora avtomatik
+    ko'rilmaydi — qarorni odam qabul qiladi.</li>
 </ul>
 
 <h3>Texnik ma'lumotlar</h3>
@@ -81,7 +86,10 @@ tushuntiradi. Xizmatni {{OPERATOR_NAME}} (bundan keyin — «biz») boshqaradi.<
     jurnallarida texnik yozuvlar (masalan, akkaunt raqami va ulanish vaqti) qisqa muddat
     saqlanishi mumkin.</li>
   <li>Qurilmangizda: kirish tokeni qurilmaning himoyalangan xotirasida (iOS Keychain, Android
-    Keystore) va tanlangan ko'rinish (tungi yoki yorug') sozlamasi.</li>
+    Keystore) va tanlangan ko'rinish (tungi yoki yorug') sozlamasi. O'sha xotirada shu qurilmadan
+    kirilgan akkauntlar uchun tasodifiy qurilma belgisi ham turadi: begona odam ataylab xato parol
+    yuborib kirishingizni to'sib qo'ymasligi uchun. U akkauntdan chiqqaningizdan keyin ham qoladi,
+    akkauntni ilovada o'chirsangiz o'chadi. Serverda saqlanmaydi va parol o'rnini bosmaydi.</li>
 </ul>
 
 <p>Biz joylashuv, kontaktlar, rasmlar, mikrofon yoki reklama identifikatorini to'plamaymiz.
@@ -129,7 +137,7 @@ uni qaytarib bo'lmaydi:</p>
   <li>taxallus, profil ismi, shahar, Google identifikatori, tiklash emaili va tasdiqlash kodlari
     o'chiriladi;</li>
   <li>do'stlar, do'stlik so'rovlari, bloklashlar, reyting tarixi, ishlatilgan so'zlar ro'yxati va
-    saqlab qo'yilgan so'zlar o'chiriladi;</li>
+    saqlab qo'yilgan so'zlar, javoblar tezligi haqidagi yozuvlar o'chiriladi;</li>
   <li>barcha kirish tokenlari o'sha zahoti bekor bo'ladi va akkauntga qayta kirib bo'lmaydi.</li>
 </ul>
 <p>Akkaunt o'rnida nomsiz, anonim yozuv qoladi: raqiblaringizning janglar tarixi unga bog'langan
@@ -177,26 +185,33 @@ Xizmatdan foydalanish qoidalari: <a href="/terms">Foydalanish shartlari</a>.</p>
     one; a recovery email you provide and verify; your Google account ID and profile name, if you
     sign in with Google (your Google email is not stored); your city, if you enter it; your rating, statistics and match history,
     including the words played; the words you save; friends and friend requests; tournament participation; the players
-    you block and the reports you file; moderation records such as bans and admin actions; when
-    your account was created and last active.</li>
+    you block and the reports you file; moderation records such as bans and admin actions; figures
+    about how fast you answered in a rated duel, only when it was faster or more even than a person
+    can be, for 30 days; when your account was created and last active.</li>
   <li><b>Not stored:</b> duel chat messages and reactions are delivered to the other players in
     that duel and never stored. Your IP address is used only in memory, to limit sign-in
     attempts and how fast requests may be sent.</li>
   <li><b>Why:</b> to run the game (matchmaking, ratings, leaderboards, friends, tournaments) and to
-    keep it safe (reports, blocking, bans).</li>
+    keep it safe (reports, blocking, bans, noticing programs that play for somebody). Nothing is done
+    to a player automatically over the speed of their answers: an administrator decides.</li>
+  <li><b>On your device:</b> your sign-in token and, for each account signed in to there, a random
+    token that keeps a stranger who enters wrong passwords on purpose from locking you out. It stays
+    after you sign out and goes when you delete the account in the app; the server does not store
+    it.</li>
   <li><b>No ads, no tracking, no selling:</b> the app contains no advertising, analytics or
     tracking SDKs, and we never sell or rent your data.</li>
   <li><b>Visible to other players:</b> nickname, city, rating and statistics; your profile name only
     until you have chosen a nickname; your friends also see whether you are online. Blocks and reports are not shown to other
     players.</li>
   <li><b>Visible to administrators:</b> your profile name; your verified recovery email and whether you sign in with
-    Google or a password, to check that a request about your account really comes from you.</li>
+    Google or a password, to check that a request about your account really comes from you; the figures
+    about the speed of your answers.</li>
   <li><b>Third parties:</b> Google, for Google sign-in; our hosting provider; and the mail provider
     that delivers recovery and verification codes.</li>
   <li><b>Retention and deletion:</b> data is kept while your account exists. You can delete your
     account at any time in the app (Profile → "Akkauntni o'chirish"). Deletion is immediate and
     irreversible: your nickname, name, city, Google ID and recovery email, your friends, requests, blocks, rating
-    history, word list and saved words are removed, and every session ends. A nameless record remains so that
+    history, word list, saved words and the figures about your answers are removed, and every session ends. A nameless record remains so that
     your opponents' match history stays intact; reports and moderation records are kept for
     safety. Nightly backups are kept for 14 days and then deleted. How to ask without the app, and what is kept:
     <a href="/delete-account">Delete your account</a>.</li>

@@ -32,6 +32,7 @@ import uz.wordbattle.match.MatchEntity.EndReason;
 import uz.wordbattle.match.TeamDuelMessages.TeamChainEntry;
 import uz.wordbattle.match.TeamDuelMessages.TeamSpectateChainEntry;
 import uz.wordbattle.moderation.BlockService;
+import uz.wordbattle.moderation.PaceService;
 import uz.wordbattle.moderation.OffensiveLanguage;
 import uz.wordbattle.protection.CleanText;
 import uz.wordbattle.tournament.TournamentService;
@@ -135,6 +136,7 @@ public class TeamDuelService {
     private final TournamentService tournaments;
     private final BlockService blocks;
     private final RatedDuels ratedDuels;
+    private final PaceService pace;
 
     /**
      * {@code tournaments} is {@code @Lazy} for exactly the reason {@code
@@ -155,7 +157,8 @@ public class TeamDuelService {
             LiveDuels live,
             @Lazy TournamentService tournaments,
             BlockService blocks,
-            RatedDuels ratedDuels) {
+            RatedDuels ratedDuels,
+            PaceService pace) {
         this.props = props;
         this.dictionary = dictionary;
         this.sockets = sockets;
@@ -167,6 +170,7 @@ public class TeamDuelService {
         this.tournaments = tournaments;
         this.blocks = blocks;
         this.ratedDuels = ratedDuels;
+        this.pace = pace;
         live.addEngine(this::isPlaying);
     }
 
@@ -801,6 +805,9 @@ public class TeamDuelService {
         // of the four has just been told who the other three were.
         duelPlayers.remove(session.id());
         log.info("Team duel {} finished: teamAWon={} reason={}", session.id(), teamAWon, reason);
+
+        // Last, as in DuelService.settle.
+        if (session.rated()) pace.lookAtTeams(outcome.matchId(), session.order(), session.chain());
     }
 
     /**

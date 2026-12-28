@@ -152,6 +152,11 @@ wordbattle:
       # then this many more in every window. The same for reset codes per email.
       failures-per-account: ${LOGIN_FAILURES_PER_ACCOUNT:10}
       failure-window: ${LOGIN_FAILURE_WINDOW:PT15M}
+      # A phone that has signed in to the account before has as many wrong ones of
+      # its own, so that a stranger failing on purpose does not keep the owner
+      # out. This is how long it is remembered: well past the month a session
+      # lasts, for a player who comes back after the holidays.
+      device-token-lifetime: P180D
       # Accounts opened with a password. A school's first lesson fits in it.
       registrations-per-address-per-hour: ${REGISTRATIONS_PER_ADDRESS_PER_HOUR:200}
       # /api/auth/google (and /dev), apart from wordbattle.auth below.
@@ -176,6 +181,40 @@ wordbattle:
       # Searches, bot duels and challenges one player begins.
       games-per-minute: 20
       game-burst: 40
+    # When the way somebody answers in rated duels against people looks like a
+    # program's. Nothing happens to them for it: they are shown to the
+    # administrators, who look at the duels and judge. So these are set to miss a
+    # careful program sooner than to accuse a person. PaceTest draws thousands of
+    # duels of each kind of player against them; run it after changing one.
+    pace:
+      # Of one player in one duel, which ends at nine. Fewer say nothing.
+      min-words: 6
+      # "Fast". The quickest a person could be is 250 ms to see the letter, 60 for
+      # each of the word's (200 words a minute, a record) and 60 to send it: 163
+      # ms a letter in a word of three, 122 in one of five, 99 in one of eight,
+      # with no time left to think of any. A program without a pause is at 20-60.
+      machine-ms-per-letter: 80
+      # Nearly all of the words and not the average: a word can be typed while the
+      # opponent answers and fit by luck, for about one letter in three.
+      machine-share: 0.8
+      # "Steady". Standard deviation of the times, or of the times per letter, over
+      # their average. A person's is 0.2 for pressing a button when a light comes
+      # on, and more for finding a word; a fixed pause with a network's delay on
+      # top is at 0.02-0.03. At 0.05 the steadiest of people look like one in some
+      # three duels out of a thousand, at 0.07 in one or two out of a hundred.
+      steady-spread: 0.05
+      # Slower on average than this is not called steady: sending every word as the
+      # clock runs out is a way to play.
+      steady-within: PT8S
+      # Before a player is shown. Two people can play each other for rating three
+      # times a day, so four is never one evening with one friend. Zero switches
+      # all of this off, and nothing is noted down any more.
+      min-duels: 4
+      # And of all their rated duels long enough to judge, so that somebody who
+      # plays all day is not shown for the few that happened to come out even.
+      min-share: 0.25
+      # How far back it counts, and how long what was noted is kept.
+      window: P30D
   # Daily streaks and the practice word roll over at local midnight, not UTC.
   time-zone: ${TIME_ZONE:Asia/Tashkent}
   limits:

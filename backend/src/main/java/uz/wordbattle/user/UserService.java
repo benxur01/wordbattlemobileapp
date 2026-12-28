@@ -312,6 +312,14 @@ public class UserService {
         return user;
     }
 
+    /** Whether this account goes by that nickname, however it is spelled. */
+    public boolean isCalled(long userId, String rawNickname) {
+        String nickname = NicknamePolicy.normalise(rawNickname);
+        return users.findById(userId)
+                .filter(user -> user.getNickname() != null && user.getNickname().equalsIgnoreCase(nickname))
+                .isPresent();
+    }
+
     /** Whether this is the password of {@code user}, who may be nobody or have none. It takes as long either way. */
     public boolean passwordMatches(User user, String rawPassword) {
         if (rawPassword == null || passwordBytes(rawPassword) > MAX_PASSWORD_BYTES) return false;

@@ -26,10 +26,16 @@ public interface TournamentMatchRepository extends JpaRepository<TournamentMatch
      * matched as well so a team's second member is told about their own match:
      * they are null throughout a {@code SOLO} bracket, so this returns exactly
      * the rows it always did for one.
+     *
+     * <p>Calling a tournament off leaves its matches as they were, so it is asked
+     * about as well: its players were offered the match again on every reconnect,
+     * and refused when they pressed start.
      */
     @Query("""
             select m from TournamentMatch m
             where m.status = uz.wordbattle.tournament.TournamentMatch.Status.READY
+              and exists (select 1 from TournamentEntity t where t.id = m.tournamentId
+                          and t.status = uz.wordbattle.tournament.TournamentEntity.Status.IN_PROGRESS)
               and (m.playerOneUserId = :userId or m.playerTwoUserId = :userId
                    or m.playerOnePartnerUserId = :userId or m.playerTwoPartnerUserId = :userId)
             """)

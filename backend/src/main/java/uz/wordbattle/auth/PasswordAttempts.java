@@ -25,9 +25,12 @@ import uz.wordbattle.user.NicknamePolicy;
  * let in before the first of them had failed. Whether the account exists is not
  * looked at, and is told by nothing here either.
  *
- * <p>What it costs is that somebody can keep a player from signing in for as long
- * as they go on failing at it. Whoever is signed in already stays so, and a
- * password reset by email opens the way again: see {@link #forgive}.
+ * <p>Alone, it would cost this: somebody could keep a player from signing in for
+ * as long as they went on failing at it. So a phone the player has signed in on
+ * before has an allowance of its own, of the same size — see {@link #onDevice} —
+ * and so has whoever is signed in already, see {@link #whileSignedIn}. A stranger
+ * can use up neither. On a phone that is new to the account a password reset by
+ * email opens the way again: see {@link #forgive}.
  */
 @Component
 public class PasswordAttempts {
@@ -57,6 +60,33 @@ public class PasswordAttempts {
      */
     public <T> T onNickname(String nickname, String failure, Supplier<T> attempt) {
         return counted(nicknameKey(nickname), failure, attempt);
+    }
+
+    /**
+     * A sign-in from a phone that has shown a {@link DeviceTokens device token} of
+     * the very account it asks for. It neither spends what is there for everybody
+     * else nor falls back on it when its own is used up: whoever has stolen the
+     * token may guess as often as a stranger may, and no more.
+     */
+    public <T> T onDevice(DeviceTokens.Device device, String failure, Supplier<T> attempt) {
+        return counted("device:" + device.userId() + ":" + device.id(), failure, attempt);
+    }
+
+    /**
+     * The password asked for again of somebody who is signed in. Whether they may
+     * try is decided by their own failures alone, which nobody without a session
+     * can add to. A wrong one is held against the account at the sign-in as well,
+     * or this would be the place to guess.
+     */
+    public <T> T whileSignedIn(long userId, String nickname, String failure, Supplier<T> attempt) {
+        return counted("session:" + userId, failure, () -> {
+            try {
+                return attempt.get();
+            } catch (ApiException e) {
+                if (e.code().equals(failure)) failures.tryTake(nicknameKey(nickname));
+                throw e;
+            }
+        });
     }
 
     public <T> T onEmail(String email, String failure, Supplier<T> attempt) {

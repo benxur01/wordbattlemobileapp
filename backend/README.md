@@ -150,6 +150,7 @@ bitta manzilda bo'lib qoladi.
 | Soket ochish, manzil | `handshakes.per-address-*` | `WS_CONNECTS_PER_ADDRESS_PER_MINUTE` / `…_BURST` | daqiqasiga `600`, birdaniga `400` | handshake'ga `429` |
 | Soket kadrlari | `wordbattle.limits.*` | `WS_FRAMES_PER_SECOND` / `WS_FRAME_BURST` | `20` / `40` | `too_many_frames`; qayta ulanish yangi hisob ochmaydi |
 | Noto'g'ri parol, bitta akkaunt | `sign-in.failures-per-account`, `failure-window` | `LOGIN_FAILURES_PER_ACCOUNT`, `LOGIN_FAILURE_WINDOW` | `10`, so'ng har 15 daqiqada `10` | `429 too_many_attempts` |
+| Noto'g'ri parol, akkauntga avval kirgan bitta telefon | (o'sha ikkalasi), `sign-in.device-token-lifetime` | — | o'ziniki `10`, umumiysidan alohida; `P180D` | `429 too_many_attempts` |
 | Noto'g'ri tiklash kodi, bitta email | (o'sha ikkalasi) | | | `429 too_many_attempts` |
 | Ro'yxatdan o'tish, bitta manzil | `sign-in.registrations-per-address-per-hour` | `REGISTRATIONS_PER_ADDRESS_PER_HOUR` | soatiga `200` | `429 too_many_registrations` |
 | Google bilan kirish, bitta manzil | `sign-in.google-*` | `GOOGLE_SIGN_INS_PER_MINUTE`, `GOOGLE_SIGN_IN_BURST` | daqiqasiga `120`, birdaniga `300` | `429 too_many_attempts` |
@@ -162,10 +163,27 @@ bitta manzilda bo'lib qoladi.
 | Rad etilgandan keyin qayta chaqirish | `play.pause-after-refusal` | — | `PT15S` | `invite_refused`; javobsiz chaqiruv turganda — `invite_pending` |
 | Qidiruv, bot jangi, chaqiruv | `play.games-per-minute`, `game-burst` | — | daqiqasiga `20`, birdaniga `40` | `too_many_games` |
 
-Admin yaratgan turnirlar va admin takliflari sanalmaydi. Parol cheklovining
-narxi bor: kimdir ataylab xato parol yuborib turib, o'yinchining **yangi** kirishini
-to'sib tura oladi. Kirib turgan telefonlarga bu ta'sir qilmaydi, parolni email
-orqali tiklash esa hisobni darhol ochadi.
+Admin yaratgan turnirlar va admin takliflari sanalmaydi. Kimdir ataylab xato
+parol yuborib, umumiy hisobni tugatib tura oladi, lekin bu akkauntga avval
+kirilgan telefonga ta'sir qilmaydi — [qurilma tokeni](#qurilma-tokeni)ga
+qarang. Kirib turgan o'yinchidan parol qayta so'ralganda (email yoki parolni
+almashtirish) ham faqat uning o'z xatolari sanaladi. To'silib qolishi mumkin
+bo'lgani — akkauntga hali kirilmagan yangi telefon: unda parolni email orqali
+tiklash hisobni darhol ochadi.
+
+### Dasturga o'ynatayotganlar
+
+Reytingli (1v1 va 2v2, odamga qarshi) jang tugagach server har bir o'yinchining
+javob vaqtlariga qaraydi (`moderation/Pace`, `PaceService`). Ikki belgi bor:
+**tez** — so'zlarning kamida 80% ida bir harfga 80 ms dan oshmagan; **bir xil** —
+javob vaqtlari o'rtachasidan 5% dan kam chetlashgan. Faqat shunday janglarning
+raqamlari `pace_signs` ga yoziladi. Oxirgi 30 kunda kamida 4 ta shunday jangi
+bo'lgan va ular reytingli janglarining kamida choragini tashkil qilgan o'yinchi
+admin panelining «Shubhali tezlik» bo'limida chiqadi. **Boshqa hech narsa
+bo'lmaydi**: na ban, na reyting, na o'yinchiga xabar. Odamdek kutib javob
+beradigan dastur sezilmaydi. Chegaralar va ularning asosi —
+`wordbattle.protection.pace` (`application.yml`); o'zgartirsangiz `PaceTest` ni
+ishga tushiring. `min-duels: 0` hammasini o'chiradi.
 
 Tomcat'ning o'z chegaralari (sarlavha hajmi, sekin mijozni kutish, ulanishlar soni)
 `application.yml` dagi `server.tomcat` da. Matndagi U+0000 va yarim belgi
@@ -237,6 +255,26 @@ bekor qilish emas.
 **V6 dan oldin chiqarilgan tokenlarda `gen` yo'q va ular rad etiladi** — shu
 migratsiyadan keyin hamma bir marta qaytadan kiradi.
 
+### Qurilma tokeni
+
+Har bir muvaffaqiyatli kirish javobida `deviceToken` ham bor (`DeviceTokens`,
+OWASP'ning «device cookie» usuli). Ilova uni akkauntdan chiqqandan keyin ham
+saqlaydi va o'sha akkauntga keyingi `/auth/login` da yuboradi: shunda xato
+parollar shu telefonning o'z hisobida sanaladi va begona odamning urinishlari
+egasini to'smaydi.
+
+- U hech narsani ochmaydi: parol baribir so'raladi. JWT emas, `JWT_SECRET` dan
+  alohida hosil qilingan kalit bilan imzolanadi — birini ikkinchisining o'rniga
+  ishlatib bo'lmaydi.
+- Ichida akkaunt, `token_generation`, tasodifiy qurilma raqami va berilgan vaqt
+  bor; 180 kun yashaydi. Parol almashganda, tiklanganda, akkaunt bloklanganda va
+  chiqilganda (barcha sessiyalar bilan birga) o'ladi. Chiqayotgan telefon o'zinikini
+  `/auth/logout` ga yuborsa, o'sha raqam bilan yangisini oladi; boshqa telefonlarniki
+  o'ladi va ular keyingi kirishgacha umumiy hisobda bo'ladi.
+- Yaroqsizi indamay e'tiborga olinmaydi: javob tokensiz kirishdagidek. Eski
+  ilovalar uni yubormaydi va avvalgidek ishlaydi.
+- Serverda saqlanmaydi va jurnalga yozilmaydi.
+
 ---
 
 ## REST API
@@ -246,16 +284,16 @@ Barchasi `/api` ostida. `*` — token talab qilinmaydi.
 ### Auth
 | Method | Path | Izoh |
 |---|---|---|
-| POST\* | `/auth/google` | `{idToken, acceptedTerms}` → `{token, user, needsNickname}`. `acceptedTerms` faqat akkaunt yangi bo'lsa kerak: usiz `400 terms_required`, o'sha `idToken` ni rozilik bilan qayta yuborsa bo'ladi |
+| POST\* | `/auth/google` | `{idToken, acceptedTerms}` → `{token, user, needsNickname, deviceToken}`. `acceptedTerms` faqat akkaunt yangi bo'lsa kerak: usiz `400 terms_required`, o'sha `idToken` ni rozilik bilan qayta yuborsa bo'ladi |
 | POST\* | `/auth/register` | `{nickname, email, password, acceptedTerms}` — akkaunt yaratadi, email kodi yuborilsa `recoveryEmailSent: true` qaytaradi; roziliksiz `400 terms_required` |
-| POST\* | `/auth/login` | `{nickname, password}` — parol bilan token oladi |
-| POST | `/auth/recovery-email/request` | `{email, currentPassword}` → `{sent}` — joriy foydalanuvchiga email tasdiqlash kodi; bearer token kerak. Parolsiz `400 password_required`, noto'g'risi bilan `400 wrong_password` (akkaunt cheklovida sanaladi) |
+| POST\* | `/auth/login` | `{nickname, password, deviceToken?}` — parol bilan token oladi; javobi Google'dagidek |
+| POST | `/auth/recovery-email/request` | `{email, currentPassword}` → `{sent}` — joriy foydalanuvchiga email tasdiqlash kodi; bearer token kerak. Parolsiz `400 password_required`, noto'g'risi bilan `400 wrong_password` (o'z cheklovi bor, kirish cheklovida ham sanaladi) |
 | POST | `/auth/recovery-email/verify` | `{code}` — pending emailni tasdiqlaydi; bearer token kerak |
 | GET | `/auth/recovery-email/status` | tasdiqlangan/kutilayotgan email holati va kodni qayta yuborishgacha qolgan soniya; bearer token kerak |
 | POST\* | `/auth/password-reset/request` | `{email}` → `{deliveryAvailable}` — faqat SMTP xizmati umumiy sozlanganini bildiradi; email akkauntga bog'langanini oshkor qilmaydi |
-| POST\* | `/auth/password-reset/complete` | `{email, code, newPassword}` — parolni almashtiradi va eski sessiyalarni tugatadi |
+| POST\* | `/auth/password-reset/complete` | `{email, code, newPassword, rememberDevice?}` — parolni almashtiradi va eski sessiyalarni tugatadi: `204`, `rememberDevice: true` bo'lsa `200 {userId, nickname, deviceToken}` |
 | POST\* | `/auth/dev` | `{displayName}` — faqat `DEV_LOGIN_ENABLED=true` |
-| POST\* | `/auth/logout` | akkauntning barcha tokenlarini bekor qiladi — har doim `204`, tokensiz chaqirilsa hech nima qilmaydi |
+| POST\* | `/auth/logout` | `{deviceToken?}` — akkauntning barcha tokenlarini bekor qiladi: `204`, o'z qurilma tokenini yuborganga `200 {deviceToken}`. Tokensiz chaqirilsa hech nima qilmaydi, `204` |
 
 ### Foydalanuvchi
 | Method | Path | Izoh |
@@ -263,7 +301,7 @@ Barchasi `/api` ostida. `*` — token talab qilinmaydi.
 | GET | `/users/me` | joriy profil (qisqa shakl) |
 | GET | `/users/nickname/check?value=` | `{available, reason, suggestions[]}` — onboarding maydoni uchun |
 | PUT | `/users/me/nickname` | `{nickname}` → band bo'lsa `409 nickname_taken`, qoidaga to'g'ri kelmasa yoki odobsiz bo'lsa `400 nickname_invalid`, administrator almashtirgan bo'lsa 30 kun davomida `403 nickname_locked` |
-| PUT | `/users/me/password` | `{currentPassword, newPassword}` → `{token, user, needsNickname}`, xuddi kirishdagidek. Boshqa barcha sessiya va soketlar tugaydi. Rad javoblari: `400 no_password` (Google akkaunti), `password_required`, `wrong_password` va yangi parol qoidalari |
+| PUT | `/users/me/password` | `{currentPassword, newPassword}` → `{token, user, needsNickname, deviceToken}`, xuddi kirishdagidek. Boshqa barcha sessiya va soketlar tugaydi. Rad javoblari: `400 no_password` (Google akkaunti), `password_required`, `wrong_password` va yangi parol qoidalari |
 | PUT | `/users/me/city` | `{city}` — ko'rinmas belgilar olib tashlanadi, odobsiz bo'lsa `400 city_offensive` |
 | GET | `/users/me/profile` | statistika, 30 kunlik reyting grafigi, 8 ta nishon |
 | GET | `/users/{id}/profile` | boshqa o'yinchi profili |
@@ -424,6 +462,8 @@ ulamang. `deploy/` dagi o'rnatishda yoqmang: u yerda hamma narsa Caddy orqali ke
 | GET | `/admin/audit-log?page=&size=` | har bir o'zgarish — kim, kimga, qachon |
 | GET | `/admin/reports?status=&page=&size=` | o'yinchilar shikoyatlari, eng yangisi birinchi, ikkala tomon nomi bilan. `status`: `open` (standart) yoki `resolved` |
 | POST | `/admin/reports/{id}/resolve` | shikoyatni yopadi — audit jurnaliga `report_resolve` yoziladi; yopilganini qayta yopish hech narsa yozmaydi |
+| GET | `/admin/pace` | javoblari dasturnikiga o'xshagan o'yinchilar, raqamlari va janglari bilan — [yuqoriga qarang](#dasturga-oynatayotganlar). `{limits, players: [{userId, nickname, rating, banned, judgedDuels, duels[]}]}`, ko'pi bilan 100 ta |
+| POST | `/admin/pace/{userId}/review` | ko'rib chiqildi — `204`; o'yinchi ro'yxatdan chiqadi va faqat keyingi janglari uchun qaytadi. Auditga `pace_review` yoziladi, ro'yxatda yo'q o'yinchi uchun hech narsa |
 | POST | `/admin/tournaments` | `{name, size}` — `size` 4/8/16/32 bo'lishi shart |
 | GET | `/admin/tournaments?page=&size=` | barcha turnirlar |
 | GET | `/admin/tournaments/{id}` | qatnashchilar ro'yxati + (boshlangan bo'lsa) bracket |
@@ -693,6 +733,9 @@ Flyway migratsiyalari `src/main/resources/db/migration`:
 - V22 `matches` va `team_matches` ga `player_tournament`, `team_matches` ga
   `among_friends` qo'shadi — reytingli janglarning kunlik cheklari server qayta
   ishga tushgandan keyin ham shulardan sanaladi.
+- V23 `pace_signs` (shubhali tezlikdagi janglarning raqamlari) va `pace_reviews`
+  (admin qachon ko'rib chiqqani) jadvallarini qo'shadi. Eski janglar
+  tekshirilmaydi. Yozuvlar 30 kundan keyin va akkaunt bilan birga o'chadi.
 
 Taxalluslar registrga bog'liq bo'lmagan holda unikal: `lower(nickname)`
 ustidagi unikal indeks. Ikki o'yinchi bir vaqtda bir nomni so'rasa, biri
@@ -765,7 +808,7 @@ birinchi marta prodda ishga tushadi va yiqilsa server umuman ko'tarilmaydi.
 Shu bo'shliqni uchta test yopadi. Ular bitta haqiqiy PostgreSQL 16 ni
 bo'lishadi (`MigrationDatabase`):
 
-- `MigrationChainTest` — bo'sh sxemada V1→V21 zanjiri to'liq bajarilishi
+- `MigrationChainTest` — bo'sh sxemada V1→V23 zanjiri to'liq bajarilishi
   (`baseline-on-migrate: true` V1 ni tashlab ketmasligi ham shu yerda),
   qisman indekslar predikati bilan saqlanishi, qayta `migrate` bo'sh amal
   bo'lishi. Ikkinchi test — **mavjud bazani yangilash**: V2 da ma'lumot

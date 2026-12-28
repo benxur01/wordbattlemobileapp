@@ -19,16 +19,19 @@ public class PasswordController {
     private final UserService users;
     private final PasswordConfirmation confirmation;
     private final JwtService jwt;
+    private final DeviceTokens devices;
     private final AccountDeletionService.SessionEnder sessionEnder;
 
     public PasswordController(
             UserService users,
             PasswordConfirmation confirmation,
             JwtService jwt,
+            DeviceTokens devices,
             AccountDeletionService.SessionEnder sessionEnder) {
         this.users = users;
         this.confirmation = confirmation;
         this.jwt = jwt;
+        this.devices = devices;
         this.sessionEnder = sessionEnder;
     }
 
@@ -54,7 +57,7 @@ public class PasswordController {
         // Read once the change is in, with the generation it has begun: a token
         // of this one outlives the sessions that are ended next.
         AuthController.LoginResponse signedIn =
-                AuthController.LoginResponse.of(users.require(user.getId()), jwt);
+                AuthController.LoginResponse.of(users.require(user.getId()), jwt, devices);
         sessionEnder.endSessionOf(user.getId());
         return signedIn;
     }

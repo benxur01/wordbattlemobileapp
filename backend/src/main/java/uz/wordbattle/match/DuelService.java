@@ -33,6 +33,7 @@ import uz.wordbattle.friend.PresenceService;
 import uz.wordbattle.match.DuelMessages.ChainEntry;
 import uz.wordbattle.match.MatchEntity.EndReason;
 import uz.wordbattle.moderation.BlockService;
+import uz.wordbattle.moderation.PaceService;
 import uz.wordbattle.moderation.OffensiveLanguage;
 import uz.wordbattle.protection.CleanText;
 import uz.wordbattle.tournament.TournamentService;
@@ -179,6 +180,7 @@ public class DuelService {
     private final BlockService blocks;
     private final LiveDuels live;
     private final RatedDuels ratedDuels;
+    private final PaceService pace;
 
     /**
      * {@code tournaments} is {@code @Lazy}: {@link TournamentService} starts a
@@ -198,7 +200,8 @@ public class DuelService {
             FriendService friends,
             BlockService blocks,
             LiveDuels live,
-            RatedDuels ratedDuels) {
+            RatedDuels ratedDuels,
+            PaceService pace) {
         this.props = props;
         this.dictionary = dictionary;
         this.sockets = sockets;
@@ -210,6 +213,7 @@ public class DuelService {
         this.blocks = blocks;
         this.live = live;
         this.ratedDuels = ratedDuels;
+        this.pace = pace;
         live.addEngine(this::isPlaying);
     }
 
@@ -1209,6 +1213,11 @@ public class DuelService {
             resultsUnderWay.remove(session.playerTwo(), session.id());
         }
         log.info("Duel {} finished: winner={} reason={}", session.id(), winnerId, reason);
+
+        // Last, with no monitor held and nobody waiting: the players have been told.
+        if (session.rated() && !session.botOpponent()) {
+            pace.look(outcome.matchId(), List.of(session.playerOne(), session.playerTwo()), session.chain());
+        }
     }
 
     /**

@@ -22,12 +22,12 @@ public class PasswordConfirmation {
         this.attempts = attempts;
     }
 
-    /** Wrong ones count towards the same limit as those at the sign-in, or this would be the place to guess. */
+    /** Wrong ones count at the sign-in too, and a stranger's failures there do not count here: see {@link PasswordAttempts}. */
     public void require(User user, String currentPassword) {
         if (currentPassword == null || currentPassword.isEmpty()) {
             throw ApiException.badRequest("password_required", "Joriy parolingizni kiriting");
         }
-        attempts.onNickname(user.getNickname(), "wrong_password", () -> {
+        attempts.whileSignedIn(user.getId(), user.getNickname(), "wrong_password", () -> {
             if (!users.passwordMatches(user, currentPassword)) {
                 throw ApiException.badRequest("wrong_password", "Joriy parol noto'g'ri");
             }

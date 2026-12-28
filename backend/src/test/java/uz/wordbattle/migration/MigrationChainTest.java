@@ -1,6 +1,7 @@
 package uz.wordbattle.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -47,13 +48,13 @@ class MigrationChainTest {
     void anEmptySchemaGetsEveryMigrationInOrder() throws SQLException {
         MigrateResult result = migrate("fresh", null);
 
-        assertThat(result.migrationsExecuted).isEqualTo(22);
+        assertThat(result.migrationsExecuted).isEqualTo(23);
         assertThat(query(
                         "fresh",
                         "select version from flyway_schema_history where type = 'SQL' order by installed_rank"))
                 .containsExactly(
                         "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21", "22");
+                        "17", "18", "19", "20", "21", "22", "23");
         // Two row types are expected: the SQL migrations, and the rank-0 row
         // Flyway writes to record that it created the schema itself. A BASELINE
         // row is the one that must never appear — it marks a migration applied
@@ -83,7 +84,9 @@ class MigrationChainTest {
                         "user_blocks",
                         "user_reports",
                         "auth_recovery_codes",
-                        "user_favorite_words");
+                        "user_favorite_words",
+                        "pace_signs",
+                        "pace_reviews");
 
         // Where the chain leaves the table everything else edits: V3 traded the
         // Telegram identity for Google's, V4 added the deletion marker, V5 the
@@ -216,7 +219,7 @@ class MigrationChainTest {
                 where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
                 """);
 
-        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(20);
+        assertThat(migrate("upgrade", null).migrationsExecuted).isEqualTo(21);
 
         // The rows are the point: an upgrade that empties the users table would
         // have passed every assertion in the test above.
@@ -493,12 +496,54 @@ class MigrationChainTest {
                         and c.nickname = 'dilnoza' and d.nickname = 'sardor_x'
                 """);
 
-        assertThat(migrate("from_v21", null).migrationsExecuted).isEqualTo(1);
+        assertThat(migrate("from_v21", "22").migrationsExecuted).isEqualTo(1);
 
         assertThat(query("from_v21", "select player_tournament from matches")).containsExactly("f");
         assertThat(query("from_v21", "select invited from matches")).as("as it was").containsExactly("t");
         assertThat(query("from_v21", "select player_tournament or among_friends from team_matches"))
                 .containsExactly("f");
+    }
+
+    /** {@code V23} beside duels that are there: it judges none of them, and takes figures about them from now on. */
+    @Test
+    void whatWasNoticedInADuelPointsAtTheDuel() throws SQLException {
+        assertThat(migrate("from_v22", "22").migrationsExecuted).isEqualTo(22);
+        execute(
+                "from_v22",
+                """
+                insert into users (nickname, display_name, rating_period_at) values
+                    ('aziza_m', 'Aziza', now()), ('bekzod_99', 'Bekzod', now());
+                insert into matches (player_one_id, player_two_id, bot_opponent, winner_id, end_reason,
+                        player_one_rating_before, player_one_rating_after, started_at, finished_at)
+                    select a.id, b.id, false, a.id, 'TIMEOUT', 400, 420, now(), now()
+                    from users a, users b where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99';
+                insert into match_words (match_id, user_id, position, word, spent_ms)
+                    select m.id, m.player_one_id, 1, 'apple', 40 from matches m
+                """);
+
+        assertThat(migrate("from_v22", null).migrationsExecuted).isEqualTo(1);
+
+        assertThat(query("from_v22", "select count(*) from pace_signs")).containsExactly("0");
+        assertThat(query("from_v22", "select spent_ms from match_words")).as("as it was").containsExactly("40");
+        execute(
+                "from_v22",
+                """
+                insert into pace_signs (user_id, match_id, played_at, words, fast_words, ms_per_letter, average_ms,
+                        spread_percent, fast, steady)
+                    select player_one_id, id, finished_at, 9, 9, 20, 100, 30, true, false from matches;
+                insert into pace_reviews (user_id, reviewed_by, reviewed_at)
+                    select a.id, b.id, now() from users a, users b
+                    where a.nickname = 'aziza_m' and b.nickname = 'bekzod_99'
+                """);
+        assertThat(query("from_v22", "select count(*) from pace_signs s join matches m on m.id = s.match_id"))
+                .containsExactly("1");
+        // Of one duel, and of one only.
+        assertThatThrownBy(() -> execute(
+                        "from_v22",
+                        "insert into pace_signs (user_id, played_at, words, fast_words, ms_per_letter, average_ms,"
+                                + " spread_percent, fast, steady)"
+                                + " select id, now(), 9, 9, 20, 100, 30, true, false from users"))
+                .hasMessageContaining("ck_pace_sign_of_one_duel");
     }
 
     // --------------------------------------------------------------- helpers

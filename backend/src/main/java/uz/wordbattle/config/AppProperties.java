@@ -290,14 +290,16 @@ public record AppProperties(
      *
      * <p>All of it is kept in memory, for a bounded number of accounts and
      * addresses, and begins again with a restart — except the limits on
-     * tournaments, which are counted in the database.
+     * tournaments, which are counted in the database, and what {@link PaceLimits}
+     * finds.
      */
     public record Protection(
             @DefaultValue Requests requests,
             @DefaultValue Handshakes handshakes,
             @DefaultValue SignIn signIn,
             @DefaultValue Mail mail,
-            @DefaultValue Play play) {
+            @DefaultValue Play play,
+            @DefaultValue PaceLimits pace) {
 
         /** The REST API. */
         public record Requests(
@@ -333,6 +335,12 @@ public record AppProperties(
                 /** Wrong passwords for one account, and wrong codes for one email, in {@link #failureWindow}. */
                 @DefaultValue("10") int failuresPerAccount,
                 @DefaultValue("PT15M") Duration failureWindow,
+                /**
+                 * How long a phone the player has signed in on is remembered as
+                 * theirs — see {@link uz.wordbattle.auth.DeviceTokens}. Every
+                 * sign-in begins it again.
+                 */
+                @DefaultValue("P180D") Duration deviceTokenLifetime,
                 /** Accounts opened with a password from one address. */
                 @DefaultValue("200") int registrationsPerAddressPerHour,
                 /** Google sign-ins from one address: a whole class may be doing it in the same minute. */
@@ -358,6 +366,30 @@ public record AppProperties(
                 /** Searches, bot duels and challenges begun by one player: each of them can end in a row written. */
                 @DefaultValue("20") int gamesPerMinute,
                 @DefaultValue("40") int gameBurst) {}
+
+        /**
+         * When the way somebody answers in rated duels is shown to an
+         * administrator as a program's. Shown, and nothing else: see {@code
+         * uz.wordbattle.moderation.PaceService}. Where the numbers come from is
+         * in application.yml.
+         */
+        public record PaceLimits(
+                /** Words of one player in one duel, below which it is not looked at. */
+                @DefaultValue("6") int minWords,
+                /** A word that took no more than this for each of its letters is a machine's. */
+                @DefaultValue("80") int machineMsPerLetter,
+                /** How many of the words have to be, for the duel to be. */
+                @DefaultValue("0.8") double machineShare,
+                /** The most the times of the answers differ by, as a part of their average, and are still too even. */
+                @DefaultValue("0.05") double steadySpread,
+                /** Answers slower than this are not called even: some people wait for the clock. */
+                @DefaultValue("PT8S") Duration steadyWithin,
+                /** Such duels before a player is shown. Zero switches all of it off. */
+                @DefaultValue("4") int minDuels,
+                /** And what part of all their rated duels they have to be. */
+                @DefaultValue("0.25") double minShare,
+                /** How far back the duels are counted, and how long what was noted about them is kept. */
+                @DefaultValue("P30D") Duration window) {}
     }
 
     /**

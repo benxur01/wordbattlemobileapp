@@ -25,6 +25,7 @@ public class AdminAuditService {
     public static final String TOURNAMENT_START = "tournament_start";
     public static final String TOURNAMENT_CANCEL = "tournament_cancel";
     public static final String REPORT_RESOLVE = "report_resolve";
+    public static final String PACE_REVIEW = "pace_review";
 
     private final AdminAuditLogRepository entries;
 

@@ -370,7 +370,7 @@ public class AdminController {
     }
 
     /** A nickname, a display name, or the id — whichever the row still has. */
-    private static String nameOf(User user) {
+    static String nameOf(User user) {
         if (user.getNickname() != null) return user.getNickname();
         if (user.getDisplayName() != null) return user.getDisplayName();
         return "#" + user.getId();

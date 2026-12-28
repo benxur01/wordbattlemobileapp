@@ -6,8 +6,11 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,6 +30,7 @@ public class AuthController {
 
     private final GoogleAuthService google;
     private final JwtService jwt;
+    private final DeviceTokens devices;
     private final UserService users;
     private final AuthRecoveryService recovery;
     private final PasswordAttempts attempts;
@@ -41,6 +45,7 @@ public class AuthController {
     public AuthController(
             GoogleAuthService google,
             JwtService jwt,
+            DeviceTokens devices,
             UserService users,
             AuthRecoveryService recovery,
             PasswordAttempts attempts,
@@ -50,6 +55,7 @@ public class AuthController {
             PlatformTransactionManager transactionManager) {
         this.google = google;
         this.jwt = jwt;
+        this.devices = devices;
         this.users = users;
         this.recovery = recovery;
         this.attempts = attempts;
@@ -87,15 +93,23 @@ public class AuthController {
     public record PasswordResetCompleteRequest(
             @NotBlank @Size(max = 320) String email,
             @NotBlank @Size(max = 32) String code,
-            @NotBlank @Size(max = 72, message = "Parol 72 belgidan oshmasin") String newPassword) {}
+            @NotBlank @Size(max = 72, message = "Parol 72 belgidan oshmasin") String newPassword,
+            boolean rememberDevice) {}
 
+    /**
+     * {@code deviceToken} is the one this phone was given for the account when it
+     * last signed in. With a bad one the sign-in is what it is without any, and
+     * nothing in the answer says so.
+     */
     public record PasswordLoginRequest(
             @NotBlank String nickname,
-            @NotBlank @Size(max = 72, message = "Parol 72 belgidan oshmasin") String password) {}
+            @NotBlank @Size(max = 72, message = "Parol 72 belgidan oshmasin") String password,
+            String deviceToken) {}
 
-    public record LoginResponse(String token, UserDto user, boolean needsNickname) {
+    /** {@code deviceToken} is for the next sign-in, and is to be kept past this session: see {@link DeviceTokens}. */
+    public record LoginResponse(String token, UserDto user, boolean needsNickname, String deviceToken) {
 
-        static LoginResponse of(User user, JwtService jwt) {
+        static LoginResponse of(User user, JwtService jwt, DeviceTokens devices) {
             // A banned player is turned away here rather than handed a token that
             // authenticates nobody. The generation a token is measured against is
             // read only for a row that is neither deleted nor banned, so signing in
@@ -110,11 +124,13 @@ public class AuthController {
             return new LoginResponse(
                     jwt.issue(user.getId(), user.getTokenGeneration()),
                     UserDto.own(user),
-                    user.getNickname() == null);
+                    user.getNickname() == null,
+                    devices.issue(user));
         }
     }
 
-    public record RegisterResponse(String token, UserDto user, boolean needsNickname, boolean recoveryEmailSent) {}
+    public record RegisterResponse(
+            String token, UserDto user, boolean needsNickname, boolean recoveryEmailSent, String deviceToken) {}
 
     /**
      * Google login: the client forwards the idToken Google Sign-In gave it,
@@ -190,16 +206,21 @@ public class AuthController {
         }
         LoginResponse login = registration.login();
         boolean sent = registration.letter().getAsBoolean();
-        return new RegisterResponse(login.token(), login.user(), login.needsNickname(), sent);
+        return new RegisterResponse(login.token(), login.user(), login.needsNickname(), sent, login.deviceToken());
     }
 
-    /** Signs back in with the nickname and password chosen at {@code /register}. */
+    /**
+     * Signs back in with the nickname and password chosen at {@code /register}.
+     * What a wrong password is counted against depends on whether this phone has
+     * been signed in to that very account before: see {@link PasswordAttempts}.
+     */
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody PasswordLoginRequest request) {
-        User user = attempts.onNickname(
-                request.nickname(),
-                "invalid_credentials",
-                () -> users.authenticateWithPassword(request.nickname(), request.password()));
+        Supplier<User> attempt = () -> users.authenticateWithPassword(request.nickname(), request.password());
+        User user = devices.read(request.deviceToken())
+                .filter(device -> users.isCalled(device.userId(), request.nickname()))
+                .map(device -> attempts.onDevice(device, "invalid_credentials", attempt))
+                .orElseGet(() -> attempts.onNickname(request.nickname(), "invalid_credentials", attempt));
         return response(user);
     }
 
@@ -245,19 +266,27 @@ public class AuthController {
      * way back in. The socket that is already in has to be closed as well: its
      * token was read once, when it opened, and somebody the player is taking the
      * account back from would otherwise go on playing on it.
+     *
+     * <p>An app that asks to be remembered is told whose password it was and given
+     * a device token for it. The sign-in comes next, and whoever kept the owner
+     * from it before the reset may be at it still. Nobody else gets an answer.
      */
     @PostMapping("/password-reset/complete")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void completePasswordReset(@Valid @RequestBody PasswordResetCompleteRequest request) {
+    public ResponseEntity<PasswordResetResult> completePasswordReset(@Valid @RequestBody PasswordResetCompleteRequest request) {
         Long userId = attempts.onEmail(
                 request.email(),
                 "invalid_recovery_code",
                 () -> recovery.resetPassword(request.email(), request.code(), request.newPassword()));
         // Whoever was guessing at the old password was guessing at nothing now,
         // and is not to keep the owner from using the new one.
-        attempts.forgive(users.require(userId).getNickname());
+        User user = users.require(userId);
+        attempts.forgive(user.getNickname());
         sessionEnder.endSessionOf(userId);
+        if (!request.rememberDevice()) return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(new PasswordResetResult(userId, user.getNickname(), devices.issue(user)));
     }
+
+    public record PasswordResetResult(Long userId, String nickname, String deviceToken) {}
 
     @Scheduled(fixedDelay = 10 * 60 * 1000L)
     void forgetIdleAddresses() {
@@ -287,17 +316,30 @@ public class AuthController {
      * nothing which finds itself disconnected can come back on the old one. A
      * duel in progress is given up there and then: signing out is leaving, and
      * the grace a dropped connection gets is for somebody who means to return.
+     *
+     * <p>The device tokens end with the sessions, on a phone that was lost among
+     * them. The one signing out is where the player will most likely sign in
+     * again, so if it shows its own it is answered with the next — see {@link
+     * DeviceTokens#renew}.
      */
     @PostMapping("/logout")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@CurrentUser AuthPrincipal principal) {
-        if (principal != null) {
-            users.revokeTokens(principal.userId());
-            sessionEnder.endSessionOf(principal.userId());
-        }
+    public ResponseEntity<LogoutResult> logout(
+            @CurrentUser AuthPrincipal principal, @RequestBody(required = false) LogoutRequest request) {
+        if (principal == null) return ResponseEntity.noContent().build();
+        Optional<DeviceTokens.Device> device = devices.read(request == null ? null : request.deviceToken())
+                .filter(its -> its.userId() == principal.userId());
+        users.revokeTokens(principal.userId());
+        sessionEnder.endSessionOf(principal.userId());
+        return device.flatMap(devices::renew)
+                .map(token -> ResponseEntity.ok(new LogoutResult(token)))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
+    public record LogoutRequest(String deviceToken) {}
+
+    public record LogoutResult(String deviceToken) {}
+
     private LoginResponse response(User user) {
-        return LoginResponse.of(user, jwt);
+        return LoginResponse.of(user, jwt, devices);
     }
 }

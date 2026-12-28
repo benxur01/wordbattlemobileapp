@@ -19,7 +19,8 @@ class MailAllowanceTest {
                 defaults.handshakes(),
                 defaults.signIn(),
                 new Protection.Mail(perHour, perDay, altogether),
-                defaults.play()));
+                defaults.play(),
+                defaults.pace()));
         return new MailAllowance(props);
     }
 
