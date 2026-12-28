@@ -88,13 +88,25 @@ echo "CADDY_TLS='internal'" | sudo tee -a "$DEPLOY/.env" >/dev/null
 part "Caddyfile"
 compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile </dev/null
 
+part "an address of its own"
+# Some runners have a proxy of their own on 127.0.0.2:443, and with it nothing
+# can take that port on every address. So here Caddy takes 127.0.0.1 alone. By a
+# commit, since update.sh rightly refuses a checkout somebody has edited.
+git clone --quiet "$ORIGIN" "$work/repo"
+git -C "$work/repo" config user.name ci
+git -C "$work/repo" config user.email ci@example.test
+sed -i 's/"0\.0\.0\.0:\(80\|443\):/"127.0.0.1:\1:/' "$work/repo/backend/deploy/compose.yml"
+is "both ports" 2 "$(grep -c '"127\.0\.0\.1:' "$work/repo/backend/deploy/compose.yml")"
+git -C "$work/repo" commit --quiet -am 'ci: an address of its own'
+git -C "$work/repo" push --quiet origin main
+op git pull --quiet --ff-only
+
 part "the first start"
-# Two things have failed here that say nothing about the stack: the runner held
-# port 443 for a moment, and Maven Central had had enough of its address.
+# Maven Central has had enough of the runner's address before now, which says
+# nothing about the stack.
 for pause in 30 90 0; do
   if compose up -d --build; then break; fi
   ((pause)) || die "the stack did not start"
-  sudo ss -ltnp '( sport = :80 or sport = :443 )'
   sleep "$pause"
 done
 for _ in {1..60}; do
@@ -256,9 +268,6 @@ op ./restore.sh --drop-old
 is "the player signs in again" 200 "$(status "https://$DOMAIN/api/users/me" -H "Authorization: Bearer $token")"
 
 part "update.sh"
-git clone --quiet "$ORIGIN" "$work/repo"
-git -C "$work/repo" config user.name ci
-git -C "$work/repo" config user.email ci@example.test
 echo '<!-- ci: the new version -->' >>"$work/repo/backend/src/main/resources/legal/terms.html"
 git -C "$work/repo" commit --quiet -am 'ci: a new version'
 git -C "$work/repo" push --quiet origin main
