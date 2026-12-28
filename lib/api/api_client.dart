@@ -13,6 +13,11 @@ typedef RecoveryEmailStatus = ({
   int resendAfterSeconds,
 });
 
+/// What the server answers a sign-in with. [deviceToken] is for the next one, and
+/// outlives this session — see `DeviceTokens`. A server from before there were
+/// any sends none.
+typedef SignedIn = ({String token, UserDto user, bool needsNickname, String? deviceToken});
+
 /// Thin REST client. Every call carries the JWT and turns a non-2xx response
 /// into an [ApiException] with the server's own error code, so screens can
 /// react to `nickname_taken` or a 401 without parsing strings.
@@ -62,7 +67,7 @@ class ApiClient {
   ///
   /// An account that is not there yet is opened only with [acceptedTerms], and
   /// refused as `terms_required` without. The same token can then be sent again.
-  Future<({String token, UserDto user, bool needsNickname})> loginWithGoogle(
+  Future<SignedIn> loginWithGoogle(
     String idToken, {
     bool acceptedTerms = false,
   }) async {
@@ -73,7 +78,7 @@ class ApiClient {
 
   /// Throwaway account for development, served only while the backend runs
   /// with `wordbattle.dev-login-enabled`. Every call creates a new player.
-  Future<({String token, UserDto user, bool needsNickname})> loginDev(String displayName) async {
+  Future<SignedIn> loginDev(String displayName) async {
     final json = await _post('/auth/dev', {'displayName': displayName}) as Map<String, dynamic>;
     return _loginResult(json);
   }
@@ -82,7 +87,7 @@ class ApiClient {
   /// themselves. The nickname doubles as the login name, so a fresh account
   /// never needs the second onboarding screen a Google sign-in does.
   /// [acceptedTerms] is the box they ticked; the server refuses without it.
-  Future<({String token, UserDto user, bool needsNickname, bool recoveryEmailSent})> registerWithPassword(
+  Future<({SignedIn login, bool recoveryEmailSent})> registerWithPassword(
       String nickname, String email, String password, {required bool acceptedTerms}) async {
     final json = await _post('/auth/register', {
       'nickname': nickname,
@@ -90,35 +95,52 @@ class ApiClient {
       'password': password,
       'acceptedTerms': acceptedTerms,
     }) as Map<String, dynamic>;
-    return (
-      token: json['token'] as String,
-      user: UserDto.fromJson(json['user'] as Map<String, dynamic>),
-      needsNickname: json['needsNickname'] as bool? ?? false,
-      recoveryEmailSent: json['recoveryEmailSent'] as bool? ?? false,
-    );
+    return (login: _loginResult(json), recoveryEmailSent: json['recoveryEmailSent'] as bool? ?? false);
   }
 
   /// Signs back in with the nickname and password chosen at registration.
-  Future<({String token, UserDto user, bool needsNickname})> loginWithPassword(
-      String nickname, String password) async {
-    final json = await _post('/auth/login', {'nickname': nickname, 'password': password}) as Map<String, dynamic>;
+  ///
+  /// [deviceToken] is the one this phone has for that account, if any. It is no
+  /// part of the password: it only keeps a stranger who goes on failing at the
+  /// account from using up this player's tries as well.
+  Future<SignedIn> loginWithPassword(String nickname, String password, {String? deviceToken}) async {
+    final json = await _post('/auth/login', {
+      'nickname': nickname,
+      'password': password,
+      'deviceToken': ?deviceToken,
+    }) as Map<String, dynamic>;
     return _loginResult(json);
   }
 
-  /// Signs out on the server, revoking the token across all devices.
-  Future<void> logout() => _post('/auth/logout');
+  /// Signs out on the server, revoking the token across all devices. This one's
+  /// [deviceToken] goes with them, and the answer is the one to keep instead.
+  Future<String?> logout({String? deviceToken}) async {
+    final json = await _post('/auth/logout', deviceToken == null ? null : {'deviceToken': deviceToken});
+    return json is Map ? json['deviceToken'] as String? : null;
+  }
 
   Future<bool> requestPasswordReset(String email) async {
     final json = await _post('/auth/password-reset/request', {'email': email}) as Map<String, dynamic>;
     return json['deliveryAvailable'] as bool? ?? false;
   }
 
-  Future<void> completePasswordReset(String email, String code, String newPassword) =>
-      _post('/auth/password-reset/complete', {
-        'email': email,
-        'code': code,
-        'newPassword': newPassword,
-      });
+  /// Says whose password it was, along with a device token to sign in to that
+  /// account with. Null from a server that does not know of them.
+  Future<({int userId, String nickname, String deviceToken})?> completePasswordReset(
+      String email, String code, String newPassword) async {
+    final json = await _post('/auth/password-reset/complete', {
+      'email': email,
+      'code': code,
+      'newPassword': newPassword,
+      'rememberDevice': true,
+    });
+    if (json is! Map || json['deviceToken'] == null) return null;
+    return (
+      userId: (json['userId'] as num).toInt(),
+      nickname: json['nickname'] as String,
+      deviceToken: json['deviceToken'] as String,
+    );
+  }
 
   Future<RecoveryEmailStatus> recoveryEmailStatus() async {
     final json = await _get('/auth/recovery-email/status') as Map<String, dynamic>;
@@ -144,10 +166,11 @@ class ApiClient {
   Future<void> verifyRecoveryEmail(String code) =>
       _post('/auth/recovery-email/verify', {'code': code});
 
-  ({String token, UserDto user, bool needsNickname}) _loginResult(Map<String, dynamic> json) => (
+  SignedIn _loginResult(Map<String, dynamic> json) => (
         token: json['token'] as String,
         user: UserDto.fromJson(json['user'] as Map<String, dynamic>),
         needsNickname: json['needsNickname'] as bool? ?? false,
+        deviceToken: json['deviceToken'] as String?,
       );
 
   // --------------------------------------------------------------- users
@@ -168,8 +191,7 @@ class ApiClient {
   /// Replaces the password. Every token of the account is dead from then on, the
   /// one this was asked with too: the answer is a login, and the session goes on
   /// with what is in it.
-  Future<({String token, UserDto user, bool needsNickname})> changePassword(
-      String currentPassword, String newPassword) async {
+  Future<SignedIn> changePassword(String currentPassword, String newPassword) async {
     final json = await _put('/users/me/password', {
       'currentPassword': currentPassword,
       'newPassword': newPassword,

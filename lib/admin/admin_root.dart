@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../api/api_exception.dart';
+import '../api/device_tokens.dart';
 import '../api/models.dart';
 import '../theme.dart';
 import 'admin_api_client.dart';
@@ -12,6 +13,7 @@ import 'admin_google_button.dart';
 import 'admin_login_screen.dart';
 import 'admin_matches_screen.dart';
 import 'admin_metrics_screen.dart';
+import 'admin_pace_screen.dart';
 import 'admin_reports_screen.dart';
 import 'admin_tournament_detail_screen.dart';
 import 'admin_tournaments_screen.dart';
@@ -38,7 +40,7 @@ enum AdminStage {
   panel,
 }
 
-enum AdminTab { metrics, users, reports, tournaments, matches, audit }
+enum AdminTab { metrics, users, reports, pace, tournaments, matches, audit }
 
 /// The panel's root: it owns the session, the client every screen calls
 /// through, and the single place a `401` or a `403` decides what happens next.
@@ -64,6 +66,9 @@ class _AdminRootState extends State<AdminRoot> {
   /// token is — an admin token is worth strictly more than a player's.
   static const _tokenKey = 'wb_admin_token';
   static const _storage = FlutterSecureStorage();
+
+  /// An admin's password is guessed at like anybody's, and with more reason.
+  final DeviceTokens _devices = DeviceTokens();
 
   late final AdminApiClient _api = widget.api ?? AdminApiClient();
 
@@ -145,6 +150,8 @@ class _AdminRootState extends State<AdminRoot> {
     try {
       final result = await _api.loginWithGoogle(idToken);
       await _storage.write(key: _tokenKey, value: result.token);
+      final deviceToken = result.deviceToken;
+      if (deviceToken != null) await _devices.keep(result.user.id, result.user.nickname, deviceToken);
       _api.token = result.token;
       if (!mounted) return;
       setState(() => _me = result.user);
@@ -162,8 +169,14 @@ class _AdminRootState extends State<AdminRoot> {
       _notice = null;
     });
     try {
-      final result = await _api.loginWithPassword(nickname, password);
+      final result = await _api.loginWithPassword(
+        nickname,
+        password,
+        deviceToken: await _devices.forNickname(nickname),
+      );
       await _storage.write(key: _tokenKey, value: result.token);
+      final deviceToken = result.deviceToken;
+      if (deviceToken != null) await _devices.keep(result.user.id, result.user.nickname, deviceToken);
       _api.token = result.token;
       if (!mounted) return;
       setState(() => _me = result.user);
@@ -189,7 +202,9 @@ class _AdminRootState extends State<AdminRoot> {
 
   Future<void> _signOut({String? notice}) async {
     try {
-      await _api.logout();
+      final who = _me;
+      final next = await _api.logout(deviceToken: who == null ? null : await _devices.forAccount(who.id));
+      if (who != null && next != null) await _devices.keep(who.id, who.nickname, next);
     } catch (_) {
       // Best-effort: network or server failure must not prevent local sign out.
     }
@@ -306,6 +321,7 @@ class _AdminRootState extends State<AdminRoot> {
                 }),
               ),
         AdminTab.reports => AdminReportsScreen(api: _api, onAuthFailure: _onAuthFailure, onOpenUser: _openUser),
+        AdminTab.pace => AdminPaceScreen(api: _api, onAuthFailure: _onAuthFailure, onOpenUser: _openUser),
         AdminTab.tournaments => _openTournamentId == null
             ? AdminTournamentsScreen(api: _api, onAuthFailure: _onAuthFailure, onOpenTournament: _openTournament)
             : AdminTournamentDetailScreen(
@@ -342,6 +358,7 @@ class _AdminRootState extends State<AdminRoot> {
           _navItem(AdminTab.metrics, Icons.insights_outlined, 'Ko‘rsatkichlar', wide),
           _navItem(AdminTab.users, Icons.people_outline, 'Foydalanuvchilar', wide),
           _navItem(AdminTab.reports, Icons.flag_outlined, 'Shikoyatlar', wide),
+          _navItem(AdminTab.pace, Icons.speed_outlined, 'Shubhali tezlik', wide),
           _navItem(AdminTab.tournaments, Icons.emoji_events_outlined, 'Turnirlar', wide),
           _navItem(AdminTab.matches, Icons.sports_esports_outlined, 'Janglar', wide),
           _navItem(AdminTab.audit, Icons.receipt_long_outlined, 'Audit jurnali', wide),

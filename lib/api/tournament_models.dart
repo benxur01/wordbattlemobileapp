@@ -333,6 +333,9 @@ class TournamentDetail {
 
   bool get isCompleted => status == 'completed';
 
+  /// Called off, by its organizer or an administrator: there is no way back.
+  bool get isCancelled => status == 'cancelled';
+
   /// Whether it ended with nobody left to win it.
   bool get endedWithoutWinner => isCompleted && champion == null;
 

@@ -34,25 +34,33 @@ class AdminApiClient {
   ///
   /// A banned account is refused right here with `403 account_banned`, which is
   /// a message rather than a permission screen.
-  Future<({String token, UserDto user})> loginWithGoogle(String idToken) async {
-    final json = await _rest.post('/auth/google', {'idToken': idToken}) as Map<String, dynamic>;
-    return (
-      token: json['token'] as String,
-      user: UserDto.fromJson(json['user'] as Map<String, dynamic>),
-    );
-  }
+  Future<({String token, UserDto user, String? deviceToken})> loginWithGoogle(String idToken) async =>
+      _signedIn(await _rest.post('/auth/google', {'idToken': idToken}) as Map<String, dynamic>);
 
   /// Signs an admin in using their nickname and password chosen at registration.
-  Future<({String token, UserDto user})> loginWithPassword(String nickname, String password) async {
-    final json = await _rest.post('/auth/login', {'nickname': nickname, 'password': password}) as Map<String, dynamic>;
-    return (
-      token: json['token'] as String,
-      user: UserDto.fromJson(json['user'] as Map<String, dynamic>),
-    );
+  /// [deviceToken] is what the game's client sends as well — see `DeviceTokens`.
+  Future<({String token, UserDto user, String? deviceToken})> loginWithPassword(
+      String nickname, String password, {String? deviceToken}) async {
+    final json = await _rest.post('/auth/login', {
+      'nickname': nickname,
+      'password': password,
+      'deviceToken': ?deviceToken,
+    }) as Map<String, dynamic>;
+    return _signedIn(json);
   }
 
-  /// Signs out on the server, revoking the token across all devices.
-  Future<void> logout() => _rest.post('/auth/logout');
+  ({String token, UserDto user, String? deviceToken}) _signedIn(Map<String, dynamic> json) => (
+        token: json['token'] as String,
+        user: UserDto.fromJson(json['user'] as Map<String, dynamic>),
+        deviceToken: json['deviceToken'] as String?,
+      );
+
+  /// Signs out on the server, revoking the token across all devices, and answers
+  /// with the device token to keep in place of [deviceToken].
+  Future<String?> logout({String? deviceToken}) async {
+    final json = await _rest.post('/auth/logout', deviceToken == null ? null : {'deviceToken': deviceToken});
+    return json is Map ? json['deviceToken'] as String? : null;
+  }
 
   /// Who the token belongs to, for the name in the panel's header.
   Future<UserDto> me() async => UserDto.fromJson(await _rest.get('/users/me') as Map<String, dynamic>);
@@ -167,6 +175,17 @@ class AdminApiClient {
   /// only for the call that actually closed it.
   Future<AdminReportRow> resolveReport(int id) async =>
       AdminReportRow.fromJson(await _rest.post('/admin/reports/$id/resolve') as Map<String, dynamic>);
+
+  // ----------------------------------------------------------------- pace
+
+  /// Players whose answers look like a program's, whoever gave the last reason
+  /// first. Not in pages: the server lists no more than a hundred.
+  Future<AdminPaceList> pace() async =>
+      AdminPaceList.fromJson(await _rest.get('/admin/pace') as Map<String, dynamic>);
+
+  /// Marks a player as looked at, which takes them off the list until something
+  /// new is noticed. Idempotent, like [resolveReport].
+  Future<void> reviewPace(int userId) => _rest.post('/admin/pace/$userId/review');
 
   // ------------------------------------------------------- metrics, audit
 

@@ -234,6 +234,7 @@ class AdminAuditEntry {
         'tournament_start' => 'Turnir boshlandi',
         'tournament_cancel' => 'Turnir bekor qilindi',
         'report_resolve' => 'Shikoyat yopildi',
+        'pace_review' => "Tezligi ko'rib chiqildi",
         _ => action,
       };
 }
@@ -315,6 +316,142 @@ class AdminReportRow {
         'profile' => 'Profil',
         _ => context ?? '—',
       };
+}
+
+/// One rated duel in which a player answered as a program does — see
+/// `PaceService` on the server.
+class AdminPaceDuel {
+  const AdminPaceDuel({
+    required this.id,
+    required this.team,
+    required this.others,
+    required this.playedAt,
+    required this.words,
+    required this.fastWords,
+    required this.msPerLetter,
+    required this.averageMs,
+    required this.spreadPercent,
+    required this.fast,
+    required this.steady,
+  });
+
+  factory AdminPaceDuel.fromJson(Map<String, dynamic> json) => AdminPaceDuel(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        team: json['team'] as bool? ?? false,
+        others: ((json['others'] as List?) ?? const []).cast<String>(),
+        playedAt: DateTime.tryParse(json['playedAt'] as String? ?? ''),
+        words: (json['words'] as num?)?.toInt() ?? 0,
+        fastWords: (json['fastWords'] as num?)?.toInt() ?? 0,
+        msPerLetter: (json['msPerLetter'] as num?)?.toInt() ?? 0,
+        averageMs: (json['averageMs'] as num?)?.toInt() ?? 0,
+        spreadPercent: (json['spreadPercent'] as num?)?.toInt() ?? 0,
+        fast: json['fast'] as bool? ?? false,
+        steady: json['steady'] as bool? ?? false,
+      );
+
+  final int id;
+
+  /// Whether [id] is of a 2v2 duel: the two are numbered apart.
+  final bool team;
+  final List<String> others;
+  final DateTime? playedAt;
+  final int words;
+
+  /// How many of the [words] came faster than anybody types.
+  final int fastWords;
+  final int msPerLetter;
+  final int averageMs;
+
+  /// How far the answer times were from their average, in percent of it.
+  final int spreadPercent;
+  final bool fast;
+  final bool steady;
+
+  String get label => team ? '2v2 #$id' : '#$id';
+}
+
+class AdminPacePlayer {
+  const AdminPacePlayer({
+    required this.userId,
+    required this.nickname,
+    required this.rating,
+    required this.banned,
+    required this.judgedDuels,
+    required this.duels,
+  });
+
+  factory AdminPacePlayer.fromJson(Map<String, dynamic> json) => AdminPacePlayer(
+        userId: (json['userId'] as num).toInt(),
+        nickname: json['nickname'] as String?,
+        rating: (json['rating'] as num?)?.toInt() ?? 0,
+        banned: json['banned'] as bool? ?? false,
+        judgedDuels: (json['judgedDuels'] as num?)?.toInt() ?? 0,
+        duels: ((json['duels'] as List?) ?? const [])
+            .map((duel) => AdminPaceDuel.fromJson(duel as Map<String, dynamic>))
+            .toList(),
+      );
+
+  final int userId;
+  final String? nickname;
+  final int rating;
+  final bool banned;
+
+  /// Their rated duels in the same time that were long enough to judge.
+  final int judgedDuels;
+
+  /// The ones of those that something was noticed in, newest first.
+  final List<AdminPaceDuel> duels;
+
+  String get label => nickname ?? '#$userId';
+}
+
+/// The "Shubhali tezlik" list, with the limits the server went by.
+class AdminPaceList {
+  const AdminPaceList({
+    required this.machineMsPerLetter,
+    required this.steadySpreadPercent,
+    required this.windowDays,
+    required this.players,
+  });
+
+  factory AdminPaceList.fromJson(Map<String, dynamic> json) {
+    final limits = json['limits'] as Map<String, dynamic>? ?? const {};
+    return AdminPaceList(
+      machineMsPerLetter: (limits['machineMsPerLetter'] as num?)?.toInt() ?? 0,
+      steadySpreadPercent: (limits['steadySpreadPercent'] as num?)?.toInt() ?? 0,
+      windowDays: (limits['windowDays'] as num?)?.toInt() ?? 0,
+      players: ((json['players'] as List?) ?? const [])
+          .map((player) => AdminPacePlayer.fromJson(player as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  final int machineMsPerLetter;
+  final int steadySpreadPercent;
+  final int windowDays;
+  final List<AdminPacePlayer> players;
+
+  /// Why [player] is here, in words somebody who has never seen the numbers can
+  /// weigh.
+  List<String> reasonsFor(AdminPacePlayer player) {
+    final fast = player.duels.where((duel) => duel.fast).toList();
+    final steady = player.duels.where((duel) => duel.steady).toList();
+    return [
+      "Tekshirishga yetarli so'z bo'lgan ${player.judgedDuels} ta reytingli jangidan ${player.duels.length} tasida sezildi.",
+      if (fast.isNotEmpty)
+        "Juda tez — ${fast.length} ta jangda: bir harfga ${_range(fast.map((duel) => duel.msPerLetter), ' ms')} ketgan. "
+            "Eng tez yozadigan odamga ham 100 ms atrofida kerak, chegara — $machineMsPerLetter ms.",
+      if (steady.isNotEmpty)
+        "Bir xil — ${steady.length} ta jangda: javob vaqtlari o'z o'rtachasidan atigi "
+            "${_range(steady.map((duel) => duel.spreadPercent), '%')} chetlashgan. "
+            "Odamda bu odatda 20% dan ko'p, chegara — $steadySpreadPercent%.",
+    ];
+  }
+
+  static String _range(Iterable<int> values, String unit) {
+    final sorted = values.toList()..sort();
+    return sorted.first == sorted.last ? '${sorted.first}$unit' : '${sorted.first}–${sorted.last}$unit';
+  }
 }
 
 class AdminTournamentRow {

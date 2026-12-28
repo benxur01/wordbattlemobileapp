@@ -613,6 +613,11 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// viewed — see [TournamentBracketScreen.hidden].
   bool _tournamentHidden = false;
 
+  /// Whether the tournament being viewed has been called off since it was
+  /// opened. It never goes on after that, whatever an answer still on its way
+  /// says of it — see [TournamentBracketScreen.cancelled].
+  bool _tournamentCancelled = false;
+
   /// The friends-screen "Turnir tashkil qilish" flow: the tournament being set
   /// up, and who has answered so far.
   TournamentSummary? organizingTournament;
@@ -724,9 +729,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       unawaited(_refreshSocial());
       unawaited(_refreshActiveTournament());
     }
-    if (state == AppLifecycleState.resumed && screen == WBScreen.organizeTournamentManage) {
-      unawaited(_loadOrganizingParticipants(quiet: true));
-    }
+    if (state == AppLifecycleState.resumed) _recheckTournaments();
   }
 
   /// Puts the player back in the queue they were taken out of. Safe to call
@@ -964,11 +967,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     });
     try {
       final result = await _api.registerWithPassword(nickname, email, password, acceptedTerms: true);
-      await _completeLogin((
-        token: result.token,
-        user: result.user,
-        needsNickname: result.needsNickname,
-      ));
+      await _completeLogin(result.login);
       if (!mounted) return;
       setState(() => banner = _Notice.success(result.recoveryEmailSent
           ? 'Emailni tasdiqlash kodi yuborildi — profilga kirib tasdiqlang.'
@@ -995,7 +994,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       banner = null;
     });
     try {
-      await _completeLogin(await _api.loginWithPassword(nickname, password));
+      final deviceToken = await _session.devices.forNickname(nickname);
+      await _completeLogin(await _api.loginWithPassword(nickname, password, deviceToken: deviceToken));
     } on ApiException catch (e) {
       _loginFailed(e);
     }
@@ -1041,7 +1041,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       banner = null;
     });
     try {
-      await _api.completePasswordReset(email, code, newPassword);
+      final owner = await _api.completePasswordReset(email, code, newPassword);
+      if (owner != null) await _session.devices.keep(owner.userId, owner.nickname, owner.deviceToken);
       if (!mounted) return false;
       setState(() {
         busy = false;
@@ -1082,7 +1083,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     try {
       final login = await _api.changePassword(current, fresh);
       try {
-        await _session.save(login.token, login.user);
+        await _session.save(login.token, login.user, deviceToken: login.deviceToken);
       } on PlatformException {
         // The password is changed and this session has its token, whatever the
         // phone would not store. The next launch asks to sign in, that is all.
@@ -1224,8 +1225,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _completeLogin(({String token, UserDto user, bool needsNickname}) result) async {
-    await _session.save(result.token, result.user);
+  Future<void> _completeLogin(SignedIn result) async {
+    await _session.save(result.token, result.user, deviceToken: result.deviceToken);
     if (!mounted) return;
     me = result.user;
     _acceptedTerms = false;
@@ -1284,6 +1285,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         await _google.signOut();
       }
     }
+    // It may have been changed since they signed in, and they will sign in again
+    // by the one they have now.
+    final leaving = me;
+    if (leaving != null) await _session.devices.rename(leaving);
     await _session.clear();
     if (!mounted) return;
     setState(() {
@@ -1374,7 +1379,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// The profile screen's "Chiqish".
   Future<void> logout() async {
     try {
-      await _api.logout();
+      final leaving = me;
+      final deviceToken = leaving == null ? null : await _session.devices.forAccount(leaving.id);
+      final next = await _api.logout(deviceToken: deviceToken);
+      if (leaving != null && next != null) await _session.devices.keep(leaving.id, leaving.nickname, next);
     } catch (_) {
       // Best-effort: network or server failure must not prevent local sign out.
     }
@@ -1390,13 +1398,19 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   Future<void> deleteAccount() async {
     if (busy) return;
     setState(() => busy = true);
+    final deleted = me?.id;
+    Future<void> leave() async {
+      await _endSession(const _Notice.success("Akkaunt o'chirildi"));
+      if (deleted != null) await _session.devices.forget(deleted);
+    }
+
     try {
       await _api.deleteAccount();
-      await _endSession(const _Notice.success("Akkaunt o'chirildi"));
+      await leave();
     } on ApiException catch (e) {
       // A token that is already dead means the account is gone either way.
       if (_isSessionOver(e)) {
-        await _endSession(const _Notice.success("Akkaunt o'chirildi"));
+        await leave();
         return;
       }
       if (!mounted) return;
@@ -1799,10 +1813,11 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadTournamentDetail(int id) async {
+  /// [quiet] when nobody has asked for it and what is on show will do.
+  Future<void> _loadTournamentDetail(int id, {bool quiet = false}) async {
     try {
       final data = await _api.tournamentDetail(id);
-      if (!mounted) return;
+      if (!mounted || id != _viewingTournamentId) return;
       setState(() {
         tournamentDetail = data;
         _tournamentHidden = false;
@@ -1818,10 +1833,56 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         });
         return;
       }
-      _onApiError(e);
+      if (!quiet || _isSessionOver(e)) _onApiError(e);
     } catch (_) {
-      _onLoadFailure();
+      if (!quiet) _onLoadFailure();
     }
+  }
+
+  /// Asks after the tournaments the player has before them. That one was called
+  /// off is said once, and a phone that was asleep or had no connection just
+  /// then is not told again.
+  void _recheckTournaments() {
+    final viewing = _viewingTournamentId;
+    if (screen == WBScreen.tournamentBracket && viewing != null) {
+      unawaited(_loadTournamentDetail(viewing, quiet: tournamentDetail != null));
+    }
+    if (screen == WBScreen.organizeTournamentManage) unawaited(_loadOrganizingParticipants(quiet: true));
+    unawaited(_checkTournamentInvite());
+    unawaited(_checkReadyMatch());
+  }
+
+  /// Takes an invite away whose tournament is not there to be played any more.
+  Future<void> _checkTournamentInvite() async {
+    final invite = tournamentInvite;
+    if (invite == null) return;
+    var what = "turniri bekor qilindi";
+    try {
+      final detail = await _api.tournamentDetail(invite.tournamentId);
+      if (!detail.isCancelled) return;
+    } on ApiException catch (e) {
+      if (_isSessionOver(e)) _onApiError(e);
+      // What somebody is told whose seat in a private one was taken back.
+      if (e.code != 'tournament_not_found') return;
+      what = "turniriga taklif endi amalda emas";
+    } catch (_) {
+      // Silent: the invite is no worse than it was, and the server refuses an
+      // answer to one that is over.
+      return;
+    }
+    // Another invite, or the same one offered anew: this answer is older.
+    if (!mounted || !identical(tournamentInvite, invite)) return;
+    setState(() {
+      _dropTournamentInvite();
+      _tell(_Notice.info("'${invite.name}' $what"));
+    });
+  }
+
+  /// Closes the invite, and the screen it may be open on: there is nothing on
+  /// that one without it.
+  void _dropTournamentInvite() {
+    tournamentInvite = null;
+    if (screen == WBScreen.tournamentInvite) screen = WBScreen.lobby;
   }
 
   /// Opens the bracket screen — for the tournament's own participants and for
@@ -1837,6 +1898,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     setState(() {
       _viewingTournamentId = id;
       _tournamentHidden = false;
+      _tournamentCancelled = false;
       tournamentDetail = null;
     });
     go(WBScreen.tournamentBracket);
@@ -1979,7 +2041,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       final begun = detail.rounds
           .expand((round) => round.matches)
           .any((match) => match.id == ready.tournamentMatchId && (match.isLive || match.isDone));
-      if (begun) setState(() => tournamentMatchReady = null);
+      if (begun || detail.isCancelled) setState(() => tournamentMatchReady = null);
     } on ApiException catch (e) {
       if (_isSessionOver(e)) _onApiError(e);
     } catch (_) {
@@ -2612,6 +2674,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           onlineCount = (event.payload['onlineCount'] as num?)?.toInt() ?? onlineCount;
           if (state != null) _takeState(state);
         });
+        _recheckTournaments();
         // A socket that dropped while the app was in the background took the
         // player's place in the queue with it, and the rejoin on resume was
         // written to a socket that was already gone. This is the one frame
@@ -3022,10 +3085,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       case 'tournament.removed':
         final id = (event.payload['tournamentId'] as num?)?.toInt();
         setState(() {
-          if (tournamentInvite?.tournamentId == id) {
-            tournamentInvite = null;
-            if (screen == WBScreen.tournamentInvite) screen = WBScreen.lobby;
-          }
+          if (tournamentInvite?.tournamentId == id) _dropTournamentInvite();
           if (tournamentMatchReady?.tournamentId == id) tournamentMatchReady = null;
           if (_startingTournamentMatch?.tournamentId == id) _startingTournamentMatch = null;
           _tell(_Notice.info(event.payload['message'] as String? ?? 'Siz turnir qatnashchilari orasida emassiz'));
@@ -3037,11 +3097,11 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         setState(() {
           banner = _Notice.info("'$name' turniri bekor qilindi");
           if (organizingTournament?.id == id) _dropOrganized();
-          if (tournamentInvite?.tournamentId == id) tournamentInvite = null;
+          if (tournamentInvite?.tournamentId == id) _dropTournamentInvite();
           if (tournamentMatchReady?.tournamentId == id) tournamentMatchReady = null;
           if (_startingTournamentMatch?.tournamentId == id) _startingTournamentMatch = null;
           if (activeTournament?.id == id) activeTournament = null;
-          if (tournamentDetail?.id == id) tournamentDetail = null;
+          if (id != null && id == _viewingTournamentId) _tournamentCancelled = true;
         });
       case 'duel.aborted':
         // The server is going away mid-duel. Nobody won; say so plainly rather
@@ -4579,6 +4639,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       WBScreen.tournamentBracket => TournamentBracketScreen(
           detail: tournamentDetail,
           hidden: _tournamentHidden,
+          cancelled: _tournamentCancelled,
           onBack: () => go(WBScreen.lobby),
           meId: me?.id,
           onCancel: cancelViewedTournament,

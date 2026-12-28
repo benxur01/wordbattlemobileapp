@@ -4,11 +4,12 @@ import '../utils/favorite_words_store.dart';
 import '../utils/rare_letter_drill.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
+import 'device_tokens.dart';
 import 'models.dart';
 
-/// Remembers the login between launches. The token is the only thing stored
-/// here; everything else is fetched fresh, so a stale profile can never be
-/// shown.
+/// Remembers the login between launches. The token is all that is stored of it;
+/// everything else is fetched fresh, so a stale profile can never be shown.
+/// The [devices] are kept beside it, and stay when the login goes.
 ///
 /// It lives in the Keychain on iOS and in Keystore-backed encrypted storage on
 /// Android rather than in `shared_preferences`, which is a plain XML file any
@@ -20,6 +21,7 @@ class Session {
   static const _storage = FlutterSecureStorage();
 
   final ApiClient _api;
+  final DeviceTokens devices = DeviceTokens();
   UserDto? user;
 
   bool get isLoggedIn => _api.token != null;
@@ -45,7 +47,9 @@ class Session {
 
     _api.token = token;
     try {
-      user = await _api.me();
+      final loaded = await _api.me();
+      user = loaded;
+      await devices.rename(loaded);
       return true;
     } on ApiException catch (e) {
       if (!e.endsSession) rethrow;
@@ -55,9 +59,10 @@ class Session {
     }
   }
 
-  Future<void> save(String token, UserDto loggedIn) async {
+  Future<void> save(String token, UserDto loggedIn, {String? deviceToken}) async {
     _api.token = token;
     user = loggedIn;
+    if (deviceToken != null) await devices.keep(loggedIn.id, loggedIn.nickname, deviceToken);
     await _storage.write(key: _tokenKey, value: token);
   }
 

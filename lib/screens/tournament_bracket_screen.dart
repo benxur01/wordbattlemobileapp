@@ -36,14 +36,19 @@ class TournamentBracketScreen extends StatefulWidget {
     required this.meId,
     required this.onCancel,
     this.hidden = false,
+    this.cancelled = false,
   });
 
-  /// Null while the detail is still loading, and for good if it is [hidden].
+  /// Null while the detail is still loading, and for good if it is [hidden] or
+  /// was [cancelled] before it had loaded.
   final TournamentDetail? detail;
 
   /// The server has no such tournament for this player: a private one they are
   /// not invited to, or one that was never there. It does not say which.
   final bool hidden;
+
+  /// It has been called off since [detail] was read, which may not say so yet.
+  final bool cancelled;
   final VoidCallback onBack;
 
   /// The signed-in player's own id — compared against `detail.organizer.id`
@@ -122,6 +127,8 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
 
   bool get _isTeam => widget.detail?.isTeam ?? false;
 
+  bool get _calledOff => widget.cancelled || (widget.detail?.isCancelled ?? false);
+
   /// Only the tournament's own organizer, and only while it is still live —
   /// a spectator or an ordinary participant never sees this, whatever
   /// [widget.onCancel] is wired to.
@@ -131,7 +138,8 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
         widget.onCancel != null &&
         widget.meId != null &&
         d.organizer?.id == widget.meId &&
-        d.status == 'in_progress';
+        d.status == 'in_progress' &&
+        !_calledOff;
   }
 
   @override
@@ -139,8 +147,14 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
     return Column(
       children: [
         _header(),
-        if (!widget.hidden) _hint(),
-        Expanded(child: widget.hidden ? _notForThem() : _bracket()),
+        if (!widget.hidden && !_calledOff) _hint(),
+        Expanded(
+          child: widget.hidden
+              ? _notForThem()
+              : _calledOff
+                  ? _over()
+                  : _bracket(),
+        ),
         if (_cancellable)
           TournamentActionBar(
             children: [TournamentCancelSection(label: 'Bekor qilish', onCancel: widget.onCancel)],
@@ -162,7 +176,7 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
       trailing: WBSquareButton(
         icon: Icons.ios_share,
         iconSize: 20,
-        onTap: d == null ? null : () => _share(d),
+        onTap: d == null || _calledOff ? null : () => _share(d),
         semanticLabel: 'Ulashish',
       ),
     );
@@ -177,6 +191,7 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
 
   String _subtitle(TournamentDetail d) {
     final entrants = d.isTeam ? '${d.size} JAMOA' : "${d.size} O'YINCHI";
+    if (_calledOff) return '$entrants · BEKOR QILINDI';
     if (d.isCompleted) return '$entrants · YAKUNLANDI';
     final label = tournamentRoundLabel(d.currentRound.round, d.totalRounds);
     return '$entrants · $label BOSQICHI';
@@ -209,6 +224,20 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
             title: "Bu turnir sizga ko'rinmaydi",
             body: "U yopiq bo'lishi yoki endi mavjud bo'lmasligi mumkin. Yopiq turnirni faqat taklif qilinganlar "
                 "ko'radi — tashkilotchidan sizni taklif qilishini so'rang.",
+          ),
+        ),
+      );
+
+  /// What is left of a tournament that was called off. Its bracket is not shown:
+  /// the matches in it still wait for players and a deadline, and nobody will be
+  /// asked to play them.
+  Widget _over() => Center(
+        child: SingleChildScrollView(
+          child: WBEmptyState(
+            icon: Icons.event_busy_rounded,
+            tone: WBTone.red,
+            title: 'Turnir bekor qilindi',
+            body: "U to'xtatilgan va endi davom etmaydi. Boshqa turnirlarni bosh sahifadan topasiz.",
           ),
         ),
       );
