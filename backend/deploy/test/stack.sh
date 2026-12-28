@@ -89,13 +89,14 @@ part "Caddyfile"
 compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile </dev/null
 
 part "the first start"
-# The runner itself has been seen to hold port 443 for a moment. That says
-# nothing about the stack, so it is asked who does, and tried once more.
-if ! compose up -d --build; then
+# Two things have failed here that say nothing about the stack: the runner held
+# port 443 for a moment, and Maven Central had had enough of its address.
+for pause in 30 90 0; do
+  if compose up -d --build; then break; fi
+  ((pause)) || die "the stack did not start"
   sudo ss -ltnp '( sport = :80 or sport = :443 )'
-  sleep 20
-  compose up -d
-fi
+  sleep "$pause"
+done
 for _ in {1..60}; do
   compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt </dev/null >"$ca" 2>/dev/null && [[ -s $ca ]] && break
   sleep 2
