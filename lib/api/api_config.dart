@@ -44,6 +44,13 @@ class ApiConfig {
   /// bracket from when Android hands the app one of these links.
   static String tournamentLink(int tournamentId) => 'https://$linkHost/t/$tournamentId';
 
+  /// What a tournament is shared with. The link to a private one opens for those
+  /// invited to it and nobody else, so it does not ask everybody to join: it can
+  /// be sent on to anyone, and whoever gets it knows what it is waiting for.
+  static String tournamentInvitation(int tournamentId, String name, {required bool openToAll}) => openToAll
+      ? "$name turniriga qo'shil! ${tournamentLink(tournamentId)}"
+      : '$name — yopiq turnir, havola faqat taklif qilinganlarga ochiladi: ${tournamentLink(tournamentId)}';
+
   /// The privacy policy and the terms of use: pages the server itself serves,
   /// outside `/api`, so a correction reaches every installed build at once and
   /// the stores can be given the same two addresses.

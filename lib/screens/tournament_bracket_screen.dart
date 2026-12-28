@@ -35,10 +35,15 @@ class TournamentBracketScreen extends StatefulWidget {
     required this.onBack,
     required this.meId,
     required this.onCancel,
+    this.hidden = false,
   });
 
-  /// Null while the detail is still loading.
+  /// Null while the detail is still loading, and for good if it is [hidden].
   final TournamentDetail? detail;
+
+  /// The server has no such tournament for this player: a private one they are
+  /// not invited to, or one that was never there. It does not say which.
+  final bool hidden;
   final VoidCallback onBack;
 
   /// The signed-in player's own id — compared against `detail.organizer.id`
@@ -134,8 +139,8 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
     return Column(
       children: [
         _header(),
-        _hint(),
-        Expanded(child: _bracket()),
+        if (!widget.hidden) _hint(),
+        Expanded(child: widget.hidden ? _notForThem() : _bracket()),
         if (_cancellable)
           TournamentActionBar(
             children: [TournamentCancelSection(label: 'Bekor qilish', onCancel: widget.onCancel)],
@@ -166,7 +171,7 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
   /// The link's host comes from `WB_LINK_HOST` — see [ApiConfig.linkHost].
   void _share(TournamentDetail d) {
     SharePlus.instance.share(
-      ShareParams(text: "${d.name} turniriga qo'shil! ${ApiConfig.tournamentLink(d.id)}"),
+      ShareParams(text: ApiConfig.tournamentInvitation(d.id, d.name, openToAll: d.openToAll)),
     );
   }
 
@@ -192,6 +197,19 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
               ),
             ),
           ],
+        ),
+      );
+
+  /// Where a shared link leads somebody it was not meant for.
+  Widget _notForThem() => Center(
+        child: SingleChildScrollView(
+          child: WBEmptyState(
+            icon: Icons.lock_rounded,
+            tone: WBTone.yellow,
+            title: "Bu turnir sizga ko'rinmaydi",
+            body: "U yopiq bo'lishi yoki endi mavjud bo'lmasligi mumkin. Yopiq turnirni faqat taklif qilinganlar "
+                "ko'radi — tashkilotchidan sizni taklif qilishini so'rang.",
+          ),
         ),
       );
 

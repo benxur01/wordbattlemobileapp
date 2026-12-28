@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 import '../api/models.dart';
 import '../theme.dart';
 import 'primary_button.dart';
+import 'wb_mark.dart';
 
 /// A solid square of one hue with its own darker bottom edge — the block the
-/// icons, the letters and the "W" of the logo are all printed on.
+/// icons and the letters are printed on.
 class WBTile extends StatelessWidget {
   const WBTile({
     super.key,
@@ -59,8 +60,8 @@ class WBIconTile extends StatelessWidget {
       );
 }
 
-/// One letter on a tile: the logo's "W", and the letter the next word has to
-/// begin with.
+/// One letter on a tile: those lying around the logo, and the letter the next
+/// word has to begin with.
 class LetterTile extends StatelessWidget {
   const LetterTile({super.key, required this.letter, required this.tone, this.size = 44});
 
@@ -180,23 +181,29 @@ typedef _PiledLetter = ({String letter, WBTone tone, double x, double y, double 
 class LetterPile extends StatefulWidget {
   /// "SO'Z", the word for word.
   LetterPile.word({super.key, this.width = 112, this.height = 104})
-      : _tiles = [
+      : _mark = null,
+        _tiles = [
           (letter: 'S', tone: WBTone.yellow, x: .24, y: .60, size: .40, turn: -.035),
           (letter: "O'", tone: WBTone.rose, x: .55, y: .27, size: .36, turn: .02),
           (letter: 'Z', tone: WBTone.blue, x: .78, y: .68, size: .42, turn: .03),
         ];
 
-  /// The logo's "W" with the letters of the name around it.
+  /// The mark from the app's icon, with letters thrown down around it.
   LetterPile.logo({super.key, this.width = 220, this.height = 150})
-      : _tiles = [
-          (letter: 'O', tone: WBTone.yellow, x: .13, y: .34, size: .20, turn: -.045),
-          (letter: 'R', tone: WBTone.rose, x: .87, y: .28, size: .19, turn: .04),
-          (letter: 'D', tone: WBTone.purple, x: .90, y: .74, size: .21, turn: -.03),
-          (letter: 'S', tone: WBTone.orange, x: .10, y: .78, size: .18, turn: .035),
-          (letter: 'W', tone: WBTone.green, x: .50, y: .50, size: .50, turn: -.012),
+      : _mark = .56,
+        // Two of them in the corners the mark leaves empty, two beside it.
+        _tiles = [
+          (letter: 'O', tone: WBTone.yellow, x: .10, y: .40, size: .20, turn: -.045),
+          (letter: 'R', tone: WBTone.rose, x: .75, y: .19, size: .18, turn: .04),
+          (letter: 'D', tone: WBTone.purple, x: .90, y: .64, size: .20, turn: -.03),
+          (letter: 'S', tone: WBTone.orange, x: .26, y: .85, size: .18, turn: .035),
         ];
 
   final List<_PiledLetter> _tiles;
+
+  /// How much of the pile's width the [WBMark] in the middle of it takes, on
+  /// top of the rest. Null for a pile of letters alone.
+  final double? _mark;
   final double width;
   final double height;
 
@@ -222,8 +229,20 @@ class _LetterPileState extends State<LetterPile> with SingleTickerProviderStateM
     super.dispose();
   }
 
+  /// Each piece a little behind the one before it, so the pile never moves as a
+  /// block.
+  Widget _bobbing(int i, Widget child) => AnimatedBuilder(
+        animation: _c,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(0, math.sin((_c.value + i * .21) * 2 * math.pi) * widget.width * .014),
+          child: child,
+        ),
+        child: child,
+      );
+
   @override
   Widget build(BuildContext context) {
+    final mark = widget._mark;
     return ExcludeSemantics(
       child: SizedBox(
         width: widget.width,
@@ -235,18 +254,19 @@ class _LetterPileState extends State<LetterPile> with SingleTickerProviderStateM
               Positioned(
                 left: tile.x * widget.width - tile.size * widget.width / 2,
                 top: tile.y * widget.height - tile.size * widget.width / 2,
-                child: AnimatedBuilder(
-                  animation: _c,
-                  builder: (context, child) => Transform.translate(
-                    // Each tile a little behind the one before it, so the pile
-                    // never moves as a block.
-                    offset: Offset(0, math.sin((_c.value + i * .21) * 2 * math.pi) * widget.width * .014),
-                    child: child,
-                  ),
-                  child: Transform.rotate(
+                child: _bobbing(
+                  i,
+                  Transform.rotate(
                     angle: tile.turn * 2 * math.pi,
                     child: LetterTile(letter: tile.letter, tone: tile.tone, size: tile.size * widget.width),
                   ),
+                ),
+              ),
+            if (mark != null)
+              Positioned.fill(
+                child: _bobbing(
+                  widget._tiles.length,
+                  Center(child: WBMark(width: mark * widget.width)),
                 ),
               ),
           ],

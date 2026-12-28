@@ -609,6 +609,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   TournamentDetail? tournamentDetail;
   int? _viewingTournamentId;
 
+  /// Whether the server has nothing to show this player of the tournament being
+  /// viewed — see [TournamentBracketScreen.hidden].
+  bool _tournamentHidden = false;
+
   /// The friends-screen "Turnir tashkil qilish" flow: the tournament being set
   /// up, and who has answered so far.
   TournamentSummary? organizingTournament;
@@ -1799,8 +1803,21 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     try {
       final data = await _api.tournamentDetail(id);
       if (!mounted) return;
-      setState(() => tournamentDetail = data);
+      setState(() {
+        tournamentDetail = data;
+        _tournamentHidden = false;
+      });
     } on ApiException catch (e) {
+      // Not a failure: a link reaches people the tournament is not for, and
+      // somebody can be taken out of one they are looking at.
+      if (mounted && e.code == 'tournament_not_found') {
+        if (id != _viewingTournamentId) return;
+        setState(() {
+          tournamentDetail = null;
+          _tournamentHidden = true;
+        });
+        return;
+      }
       _onApiError(e);
     } catch (_) {
       _onLoadFailure();
@@ -1819,6 +1836,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     }
     setState(() {
       _viewingTournamentId = id;
+      _tournamentHidden = false;
       tournamentDetail = null;
     });
     go(WBScreen.tournamentBracket);
@@ -2973,7 +2991,12 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           if (screen == WBScreen.teamDuel) screen = WBScreen.lobby;
         });
       case 'tournament.invite':
-        setState(() => tournamentInvite = TournamentInvite.fromJson(event.payload));
+        final invite = TournamentInvite.fromJson(event.payload);
+        setState(() => tournamentInvite = invite);
+        // Asked for by the screen that said they were not invited to it.
+        if (_tournamentHidden && invite.tournamentId == _viewingTournamentId) {
+          unawaited(_loadTournamentDetail(invite.tournamentId));
+        }
       case 'tournament.match_ready':
         setState(() => tournamentMatchReady = TournamentMatchPrompt.fromJson(event.payload));
       case 'tournament.bracket_update':
@@ -4555,6 +4578,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         ),
       WBScreen.tournamentBracket => TournamentBracketScreen(
           detail: tournamentDetail,
+          hidden: _tournamentHidden,
           onBack: () => go(WBScreen.lobby),
           meId: me?.id,
           onCancel: cancelViewedTournament,

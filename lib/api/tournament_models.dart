@@ -60,6 +60,11 @@ class TournamentSummary {
   bool get isGlobal => kind == 'global';
   bool get isTeam => format == 'team';
 
+  /// Whether any signed-in player may look at it, and not only those invited to
+  /// it: a Global one is `"private"` as well, which there only means that nobody
+  /// lets themselves in.
+  bool get openToAll => visibility == 'public' || kind == 'global';
+
   /// Whether a stranger may tap "Qo'shilish" on this row right now. Never a
   /// team bracket: its seats take two people who both have to be named, so
   /// `TournamentService#join` refuses one arriving alone.
@@ -258,8 +263,8 @@ class TournamentRound {
   final List<TournamentMatchView> matches;
 }
 
-/// The whole bracket, as `tournament_bracket_screen.dart` draws it — readable
-/// by any signed-in player, participant or not.
+/// The whole bracket, as `tournament_bracket_screen.dart` draws it — a
+/// private one readable by its own people only, see [openToAll].
 class TournamentDetail {
   const TournamentDetail({
     required this.id,
@@ -332,6 +337,9 @@ class TournamentDetail {
   bool get endedWithoutWinner => isCompleted && champion == null;
 
   bool get isTeam => format == 'team';
+
+  /// See [TournamentSummary.openToAll].
+  bool get openToAll => visibility == 'public' || kind == 'global';
 
   /// The earliest round that still has a match left to decide — the stage the
   /// header's "N O'YINCHI · ... BOSQICHI" line names. Every round is done once

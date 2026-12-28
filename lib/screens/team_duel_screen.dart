@@ -287,7 +287,7 @@ class _TeamDuelScreenState extends State<TeamDuelScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   children: [
                     if (!duel.rated)
-                      UnratedNote('Reytingsiz jang: bugun bu jamoa bilan reytingli janglar tugadi'),
+                      UnratedNote('Reytingsiz jang: bugungi reytingli janglar chegarasiga yetildi'),
                     if (duel.seedWord.isNotEmpty) ...[
                       SeedWordChip(word: duel.seedWord),
                       const SizedBox(height: 9),

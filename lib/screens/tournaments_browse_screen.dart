@@ -16,7 +16,8 @@ import '../widgets/whole_words.dart';
 /// tournament already live or finished, open to spectate either way. Never
 /// shows an `open` + private row; those are still waiting on their
 /// organizer's own friends, which `TournamentService#browse` already leaves
-/// out of what it sends down.
+/// out of what it sends down — along with every private one that this player
+/// has no part in.
 class TournamentsBrowseScreen extends StatelessWidget {
   const TournamentsBrowseScreen({
     super.key,

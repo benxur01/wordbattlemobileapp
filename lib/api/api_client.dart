@@ -367,8 +367,9 @@ class ApiClient {
   Future<TournamentSummary> joinTournament(int tournamentId) async =>
       TournamentSummary.fromJson(await _post('/tournaments/$tournamentId/join') as Map<String, dynamic>);
 
-  /// The whole bracket. Readable by any signed-in player — see
-  /// `TournamentController` on the server for why this is not participant-only.
+  /// The whole bracket. A public or a Global one is readable by any signed-in
+  /// player; for a private one, anybody who is not invited to it gets the
+  /// `tournament_not_found` of an id that does not exist.
   Future<TournamentDetail> tournamentDetail(int id) async =>
       TournamentDetail.fromJson(await _get('/tournaments/$id') as Map<String, dynamic>);
 

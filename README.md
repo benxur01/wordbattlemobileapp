@@ -265,8 +265,8 @@ APK istalgan narsani yubora oladi — natija rad javobi bo'ladi.
 | Do'stlar | `GET /api/friends`, `/requests`, `GET /api/users/search`, `invite.send` |
 | Mashq | `GET /api/practice/word`, `/hints` |
 | Turnir taklifi | `tournament.invite` freymi; javob — `tournament.accept`/`tournament.decline` |
-| Turnir bracketi | `GET /api/tournaments/{id}` — istalgan tizimga kirgan foydalanuvchi uchun ochiq, faqat qatnashchilar uchun emas |
-| Turnirni ulashish | Native share sheet orqali `https://<WB_LINK_HOST>/t/{id}` — Android ilovani to'g'ridan-to'g'ri bracketga ochadi, iOS'da havola brauzerda ochiladi |
+| Turnir bracketi | `GET /api/tournaments/{id}` — ochiq va Global turnirniki tizimga kirgan har kimga, yopiq turnirniki faqat tashkilotchi, qatnashchi va taklif qilinganlarga ko'rinadi |
+| Turnirni ulashish | Native share sheet orqali `https://<WB_LINK_HOST>/t/{id}` — Android ilovani to'g'ridan-to'g'ri bracketga ochadi, iOS'da havola brauzerda ochiladi. Yopiq turnirniki faqat taklif qilinganlarga ochiladi |
 
 **Ulanish uzilsa** soket o'zi qayta ulanadi (1→15 s backoff; birinchi freym
 kelishi bilan hisob nolga qaytadi, shunda ikkinchi uzilish ham 1 soniyadan

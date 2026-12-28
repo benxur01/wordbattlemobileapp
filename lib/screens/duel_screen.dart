@@ -320,7 +320,7 @@ class _DuelScreenState extends State<DuelScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   children: [
                     if (!duel.rated && !bot)
-                      UnratedNote('Reytingsiz jang: bugun bu raqib bilan reytingli janglar tugadi'),
+                      UnratedNote('Reytingsiz jang: bugungi reytingli janglar chegarasiga yetildi'),
                     for (final word in duel.chain) ...[
                       ChainBubble(word: word.word, isMe: word.mine, ms: word.spentLabel, foeTone: foe),
                       const SizedBox(height: 9),

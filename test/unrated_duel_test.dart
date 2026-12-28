@@ -13,13 +13,13 @@ import 'package:word_battle/widgets/player_actions.dart';
 import 'app_driver.dart';
 
 /// Duels that count for nothing although a person sits across the board: from
-/// the fourth against the same one in a day. `rated` used to be how the app
+/// the fourth against the same one in a day, and past the other daily limits. `rated` used to be how the app
 /// told the bot, so such a person was given the bot's look and power-ups, and
 /// could not be reported.
 
 const _bot = {'id': -1, 'nickname': 'Bot', 'displayName': 'Bot', 'initial': 'B', 'rating': 900, 'streakDays': 0};
-const _note = 'Reytingsiz jang: bugun bu raqib bilan reytingli janglar tugadi';
-const _teamNote = 'Reytingsiz jang: bugun bu jamoa bilan reytingli janglar tugadi';
+/// Which of the day's limits it was is not said by the server, nor whose.
+const _note = 'Reytingsiz jang: bugungi reytingli janglar chegarasiga yetildi';
 const _person = "Reytingsiz jang · reyting o'zgarmadi";
 const _practice = "Mashq jangi · reyting o'zgarmadi";
 
@@ -105,7 +105,7 @@ void main() {
     await app.boot();
     await app.startTeamDuel();
     await tester.pump();
-    expect(find.text(_teamNote), findsNothing, reason: 'nothing has said yet that it does not count');
+    expect(find.text(_note), findsNothing, reason: 'nothing has said yet that it does not count');
 
     await app.receive('team_duel.match_found', {
       'duelId': 'team-duel-1',
@@ -120,7 +120,7 @@ void main() {
     });
     await tester.pump();
     expect(find.byType(TeamDuelScreen), findsOneWidget);
-    expect(find.text(_teamNote), findsOneWidget);
+    expect(find.text(_note), findsOneWidget);
     expect(_report, findsOneWidget);
 
     await app.receive('team_duel.finished', {

@@ -203,7 +203,7 @@ class _OrganizeTournamentManageScreenState extends State<OrganizeTournamentManag
   /// The link's host comes from `WB_LINK_HOST` — see [ApiConfig.linkHost].
   void _share(TournamentSummary t) {
     SharePlus.instance.share(
-      ShareParams(text: "${t.name} turniriga qo'shil! ${ApiConfig.tournamentLink(t.id)}"),
+      ShareParams(text: ApiConfig.tournamentInvitation(t.id, t.name, openToAll: t.openToAll)),
     );
   }
 
