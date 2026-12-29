@@ -285,6 +285,21 @@ void main() {
     });
   });
 
+  test('a tunnel is left for a hosting that has a name of its own', () async {
+    SharedPreferences.setMockInitialValues({ServerAddress.prefsKey: _kept(_a, t: 1)});
+    const lasting = 'https://wordbattle-x1y2.onrender.com';
+    final net = _Net()
+      ..alive = {lasting}
+      ..file = ownKey.says(lasting);
+    final address = _follow(net);
+
+    expect(await _failure((ApiClient(httpClient: net.server)..token = 'token').me()), isNull);
+
+    expect(ApiConfig.baseUrl, lasting);
+    expect(await _stored(), lasting);
+    address.dispose();
+  });
+
   group('the file is ignored when it says', () {
     // Each is signed as it should be and later than what is remembered, so that
     // what it says is the one thing wrong with it.
@@ -294,6 +309,7 @@ void main() {
       'a foreign host': ownKey.says('https://evil.example.com'),
       'a host that only ends alike': ownKey.says('https://eviltrycloudflare.com'),
       'a host that only begins alike': ownKey.says('https://x.trycloudflare.com.evil.com'),
+      "a hosting's name that only ends alike": ownKey.says('https://evilonrender.com'),
       'the bare domain': ownKey.says('https://trycloudflare.com'),
       'a user name': ownKey.says('https://user:pw@x.trycloudflare.com'),
       'a host as a user name': ownKey.says('https://x.trycloudflare.com@evil.com'),

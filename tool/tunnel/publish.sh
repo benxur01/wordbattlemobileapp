@@ -4,6 +4,7 @@
 # Ilova manzilni o'sha yerdan o'qiydi. Odatda uni watch.sh chaqiradi.
 #
 #   tool/tunnel/publish.sh https://<so'zlar>.trycloudflare.com
+#   tool/tunnel/publish.sh https://<nom>.onrender.com      # bir marta, qo'lda
 #
 # The branch holds server.json and a line of README and nothing else: no
 # workflow is on it, so no CI runs for it, and main is never touched. Each change
@@ -36,7 +37,7 @@ source "$here/lib.sh"
 
 main() {
   [[ $# -eq 1 ]] || fail "bitta argument kutilgan edi — server manzili"
-  is_address "$1" || fail "bu tunnel manzili emas, e'lon qilinmaydi: $1"
+  is_address "$1" || is_lasting_address "$1" || fail "bu tunnel yoki Render manzili emas, e'lon qilinmaydi: $1"
   local address=$1 state repo branch
   state=$(setting TUNNEL_STATE "$HOME/.local/state/wordbattle-tunnel")
   repo=$(setting TUNNEL_REPO)
@@ -141,7 +142,7 @@ signed() {
   if [[ -n $2 ]]; then old=$(in_clone show "$2:server.json" 2>/dev/null) || old=''; fi
   if [[ $old =~ $signed_form ]]; then
     local api=${BASH_REMATCH[1]} at=${BASH_REMATCH[2]} by=${BASH_REMATCH[3]}
-    if ((at >= last)) && is_address "$api" && own_signature "$api" "$at" "$by"; then
+    if ((at >= last)) && { is_address "$api" || is_lasting_address "$api"; } && own_signature "$api" "$at" "$by"; then
       if [[ $api == "$1" ]]; then
         printf '%s' "$old"
         return

@@ -46,12 +46,14 @@ class AppDriver {
   /// Starts the app on a phone of [size], its text set to [textScale], with
   /// [stored] kept from an earlier launch, and waits for its lobby — or, with no
   /// [token], its sign-in screen. A tapped [link] is what started it, if given.
+  /// With no server that is [up] there is nothing to wait for.
   Future<void> boot({
     Size size = const Size(360, 784),
     double textScale = 1,
     String? token = 'token',
     Map<String, Object> stored = const {},
     String? link,
+    bool up = true,
   }) async {
     SharedPreferences.setMockInitialValues({'wb_sound_muted': true, ...stored});
     FlutterSecureStorage.setMockInitialValues({'wb_token': ?token});
@@ -86,11 +88,11 @@ class AppDriver {
       ),
     );
     // The stored token, `/me` and the socket each take a turn of the loop.
-    for (var i = 0; i < 20 && channels.isEmpty; i++) {
+    for (var i = 0; up && i < 20 && channels.isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     await tester.pump();
-    expect(channels.isEmpty, token == null, reason: 'a stored token signs in and dials');
+    expect(channels.isEmpty, token == null || !up, reason: 'a stored token signs in and dials');
   }
 
   static const _pixels = 3.0;

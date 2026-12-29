@@ -71,6 +71,7 @@ void main() {
   final screens = <String, Widget Function()>{
     'sign-in': () => Onboarding1Screen(onGoogle: () {}, onRegister: (_, _, _) {}, onLogin: (_, _) {}),
     'loading': () => const LoadingScreen(),
+    'waking': () => const LoadingScreen(waking: true),
     'offline': () => LoadingScreen(message: "Serverga ulanib bo'lmadi", onRetry: () {}),
   };
   for (final brightness in Brightness.values) {

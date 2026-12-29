@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'api_config.dart';
 import 'api_exception.dart';
+import 'http_connect.dart';
 import 'server_address.dart';
 
 /// The REST plumbing every client in this app shares: the bearer header on each
@@ -18,7 +19,7 @@ import 'server_address.dart';
 /// drift, and that rule is the one that tells a dead session apart from a call
 /// that merely failed.
 class RestTransport {
-  RestTransport({http.Client? httpClient}) : _http = httpClient ?? http.Client();
+  RestTransport({http.Client? httpClient}) : _http = httpClient ?? newHttpClient(connectWithin: _connectTimeout);
 
   final http.Client _http;
 
@@ -29,6 +30,14 @@ class RestTransport {
   final Map<String, String> extraHeaders = {};
 
   static const _timeout = Duration(seconds: 10);
+
+  /// For what is not to be sent twice: an answer given up on is an account
+  /// opened, or a password changed, that nobody was told of. A small server that
+  /// has only just woken may need this long for the first of them.
+  static const _writeTimeout = Duration(seconds: 25);
+
+  /// Of either, this much for getting through at all.
+  static const _connectTimeout = Duration(seconds: 7);
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
@@ -53,9 +62,11 @@ class RestTransport {
     try {
       response = address.enabled
           ? await _follow(address, request, repeatable: repeatable)
-          : await request().timeout(_timeout);
+          : await request().timeout(repeatable ? _timeout : _writeTimeout);
     } on TimeoutException catch (e) {
-      throw ApiException.network(e);
+      throw ApiException.noAnswer(e);
+    } on _NobodyThere catch (e) {
+      throw e.frontDoor ? ApiException.noAnswer(e) : ApiException.network(e);
     } catch (e) {
       throw ApiException.network(e);
     }
@@ -65,6 +76,8 @@ class RestTransport {
       try {
         return jsonDecode(utf8.decode(response.bodyBytes));
       } on FormatException {
+        // A page for people to look at while the server starts.
+        if (_isPage(response)) throw ApiException.noAnswer();
         // Not passed on: it quotes what it could not read, the answer to a login
         // holds the token, and an error nobody catches ends up in the phone's log.
         throw ApiException('bad_answer', "Server javobini o'qib bo'lmadi");
@@ -72,7 +85,8 @@ class RestTransport {
     }
 
     String code = 'http_${response.statusCode}';
-    String message = 'Server xatosi (${response.statusCode})';
+    String message =
+        _isFrontDoor(response) ? ApiException.noAnswerMessage : 'Server xatosi (${response.statusCode})';
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       code = (body['code'] as String?) ?? code;
@@ -100,8 +114,9 @@ class RestTransport {
       try {
         // The file could not be had yet, and `WB_API` is not one to go to.
         if (kReleaseMode && ApiConfig.isCleartext) throw const _NobodyThere();
-        final response = await request().timeout(_timeout);
-        if (_fromDeadTunnel(response)) throw const _NobodyThere();
+        final response = await request().timeout(repeatable ? _timeout : _writeTimeout);
+        if (response.statusCode == 530) throw const _NobodyThere();
+        if (_isFrontDoor(response) || _isPage(response)) throw const _NobodyThere(frontDoor: true);
         address.answered(asked);
         return response;
       } catch (_) {
@@ -116,17 +131,25 @@ class RestTransport {
     }
   }
 
-  /// Cloudflare's own answer for a tunnel nobody is at the other end of. The
-  /// server's errors all carry a `code`, so a 502 with one is the server's.
-  static bool _fromDeadTunnel(http.Response response) {
-    if (response.statusCode == 530) return true;
-    if (response.statusCode != 502) return false;
+  /// The answer of whatever stands in front of the server, for a server that is
+  /// not up: a tunnel nobody is at the other end of, or a hosting that is still
+  /// starting it. The server's errors all carry a `code`, so a 502 with one is
+  /// the server's. Cloudflare's 530, for a tunnel that is gone, is another matter:
+  /// nothing is starting there.
+  static bool _isFrontDoor(http.Response response) {
+    if (!const {502, 503, 504}.contains(response.statusCode)) return false;
     try {
       return (jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>)['code'] is! String;
     } catch (_) {
       return true;
     }
   }
+
+  /// Nothing under `/api` is ever answered with one.
+  static bool _isPage(http.Response response) =>
+      response.statusCode >= 200 &&
+      response.statusCode < 300 &&
+      (response.headers['content-type'] ?? '').toLowerCase().startsWith('text/html');
 
   Future<dynamic> get(String path, [Map<String, dynamic>? query]) =>
       send(() => _http.get(ApiConfig.rest(path, query), headers: _headers), repeatable: true);
@@ -144,5 +167,9 @@ class RestTransport {
 }
 
 class _NobodyThere implements Exception {
-  const _NobodyThere();
+  const _NobodyThere({this.frontDoor = false});
+
+  /// Whether something in front of the server said so — see
+  /// [RestTransport._isFrontDoor].
+  final bool frontDoor;
 }

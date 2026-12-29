@@ -72,7 +72,7 @@ o'qishi mumkin ([`tool/tunnel/`](tool/tunnel/README.md)):
 |---|---|---|
 | `WB_ADDRESS_URL` | `{"api": "https://…", "t": …, "sig": …}` yozilgan faylning `https://` manzili | fayl o'qilmaydi, server doim `WB_API` da |
 | `WB_ADDRESS_KEYS` | manzilni imzolaydigan kalitning ochiq qismi (`make_address_key.sh` yozgan `.pub`), zaxirasi bilan vergul orqali. Imzosi shu kalitlarga to'g'ri kelmagan manzil qabul qilinmaydi | fayl o'qilmaydi, server doim `WB_API` da |
-| `WB_ADDRESS_HOSTS` | fayldagi manzil qaysi domenlar ostida bo'lishi mumkin, vergul bilan. Boshqasi e'tiborga olinmaydi (`WB_API` ning o'z hosti bundan mustasno) | `trycloudflare.com` |
+| `WB_ADDRESS_HOSTS` | fayldagi manzil qaysi domenlar ostida bo'lishi mumkin, vergul bilan. Boshqasi e'tiborga olinmaydi (`WB_API` ning o'z hosti bundan mustasno) | `trycloudflare.com,onrender.com` |
 
 ### Release imzosi
 

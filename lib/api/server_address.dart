@@ -11,7 +11,8 @@ import 'api_config.dart';
 /// Which address the server is at right now.
 ///
 /// Until there is a domain the server stands behind a free tunnel, whose
-/// address changes every time the tunnel is opened again. Compiled in, it broke
+/// address changes every time the tunnel is opened again, or on a free hosting
+/// that has a name of its own to give it. Compiled in, it broke
 /// every installed copy on each change. So a build may be told of a small public
 /// file that says where the server is, `{"api": "https://…", "t": …, "sig": …}`:
 ///
@@ -36,7 +37,7 @@ class ServerAddress extends ChangeNotifier {
   ServerAddress({
     String source = const String.fromEnvironment('WB_ADDRESS_URL'),
     String keys = const String.fromEnvironment('WB_ADDRESS_KEYS'),
-    String hosts = const String.fromEnvironment('WB_ADDRESS_HOSTS', defaultValue: 'trycloudflare.com'),
+    String hosts = const String.fromEnvironment('WB_ADDRESS_HOSTS', defaultValue: 'trycloudflare.com,onrender.com'),
     this.compiled = ApiConfig.compiledUrl,
     http.Client Function()? client,
   })  : _source = _sourceFrom(source),

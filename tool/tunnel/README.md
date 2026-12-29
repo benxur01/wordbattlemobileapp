@@ -138,6 +138,21 @@ odam parollarni ololmaydi, lekin ilovani yangi manzildan bexabar qoldira oladi.
    ilovalar o'g'irlangan kalitga ham ishonaveradi. Bunga repoga yozish huquqi ham
    kerak, shuning uchun GitHub parolini almashtirib, begona kirishlarni yoping.
 
+## Server Render'ga ko'chganda
+
+Render bergan manzil o'zgarmaydi, uni bir marta qo'lda e'lon qilish yetadi
+([to'liq tartibi](../../backend/deploy/render/QOLLANMA.md)). Avval kuzatuvchi
+to'xtatiladi, aks holda u tunnel manzilini qaytarib yozadi:
+
+```bash
+systemctl --user disable --now wordbattle-tunnel
+tool/tunnel/publish.sh https://<nom>.onrender.com
+```
+
+⚠️ Bu manzilni faqat `onrender.com` ni taniydigan ilova qabul qiladi (2026-yil
+29-dekabrdan keyin qurilgani). Eskisi uni e'tiborsiz qoldiradi va o'chgan tunnelda
+qoladi: avval yangi versiyani tarqating.
+
 ## Domen olinganda
 
 1. Ilovani `WB_ADDRESS_URL` va `WB_ADDRESS_KEYS` siz, `WB_API=https://<domen>`

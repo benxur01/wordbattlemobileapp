@@ -20,8 +20,10 @@ setting() {
   printf '%s' "${value:-${2-}}"
 }
 
-# The only kind of address that is ever published. The app holds the file to the
-# same rule, so anything else would be ignored there anyway.
+# The two kinds of address that are ever published: a tunnel's, and the lasting
+# one of the hosting (backend/deploy/render), which is given by hand. The app
+# holds the file to the same rule, so anything else would be ignored there anyway.
+is_lasting_address() { [[ $1 =~ ^https://[a-z0-9]+(-[a-z0-9]+)*\.onrender\.com$ ]]; }
 is_address() { [[ $1 =~ ^https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com$ ]]; }
 
 export LC_ALL=C

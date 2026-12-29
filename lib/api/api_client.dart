@@ -60,6 +60,17 @@ class ApiClient {
     throw ApiException.signedOut();
   }
 
+  /// Asks for nothing, to find out whether the server is up — and, where it has
+  /// been put to sleep, to have it woken. Any answer of its own will do, a
+  /// refusal as well.
+  Future<void> knock() async {
+    try {
+      await _get('/themes');
+    } on ApiException catch (e) {
+      if (e.statusCode == null || e.isNoAnswer) rethrow;
+    }
+  }
+
   // ---------------------------------------------------------------- auth
 
   /// Production login. The idToken comes from `GoogleAuth`; the server checks

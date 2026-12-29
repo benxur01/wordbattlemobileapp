@@ -444,6 +444,7 @@ final _blocked = [
 
 Map<String, Widget> buildScreens() => {
       'loading': const LoadingScreen(),
+      'waking': const LoadingScreen(waking: true),
       'offline': LoadingScreen(message: "Serverga ulanib bo'lmadi", onRetry: () {}),
       'onb1': Onboarding1Screen(onGoogle: () {}, onRegister: (_, _, _) {}, onLogin: (_, _) {}),
       'onb1-dev': Onboarding1Screen(onGoogle: () {}, onDevLogin: () {}, onRegister: (_, _, _) {}, onLogin: (_, _) {}),

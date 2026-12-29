@@ -416,6 +416,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   int _meTold = 0;
   bool busy = false;
 
+  /// Whether the server is being waited for — see [_onceAwake].
+  bool _serverWaking = false;
+  Future<void>? _knocking;
+
   /// While another password is on its way, a token that is refused is only the
   /// old one, and says nothing about the session: its next token is coming.
   bool _changingPassword = false;
@@ -766,7 +770,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       banner = null;
     });
     try {
-      final restored = await _session.restore();
+      final restored = await _onceAwake(_session.restore);
       if (!mounted) return;
       if (restored) {
         me = _session.user;
@@ -783,17 +787,62 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           busy = false;
           screen = WBScreen.onb1;
         });
+        _knock();
       }
     } on ApiException catch (e) {
       // The token survives this: the server could not be reached, which says
       // nothing about whether it is still good. The offline screen retries.
-      _showOffline(e.message);
+      // One that has been waited for all this time is not waking up.
+      _showOffline(e.isNoAnswer ? "Server javob bermayapti. Birozdan keyin qayta urinib ko'ring." : e.message);
     } catch (_) {
       // A response we could not make sense of. Rare, but letting it escape
       // leaves the app on the loading screen with no way forward.
       _showOffline("Serverga ulanib bo'lmadi");
     }
   }
+
+  /// How long a server that says nothing is taken for one that is waking up. A
+  /// free hosting puts it to sleep when nobody plays, and it then needs two or
+  /// three minutes; past this it is in trouble, and that is what is said.
+  static const _wakingLimit = Duration(minutes: 8);
+  static const _wakingPause = Duration(seconds: 3);
+
+  /// What [ask] comes to, asked again for as long as the server may be waking up.
+  ///
+  /// Only when there is something there that does not answer: a phone without
+  /// internet is told so at once, as is one that loses it while waiting. It has
+  /// to be something that may be asked twice.
+  Future<T> _onceAwake<T>(Future<T> Function() ask) async {
+    var tooLong = false;
+    Timer? limit;
+    try {
+      while (true) {
+        try {
+          return await ask();
+        } on ApiException catch (e) {
+          if (!e.isNoAnswer || tooLong || !mounted) rethrow;
+        }
+        limit ??= Timer(_wakingLimit, () => tooLong = true);
+        setState(() => _serverWaking = true);
+        await Future<void>.delayed(_wakingPause);
+      }
+    } finally {
+      limit?.cancel();
+      if (mounted && _serverWaking) setState(() => _serverWaking = false);
+    }
+  }
+
+  /// Has the server woken while the player is still filling in the sign-in form.
+  /// What goes wrong with it, the sign-in itself will meet and say.
+  void _knock() {
+    final knocking = _onceAwake(_api.knock).catchError((Object _) {});
+    _knocking = knocking;
+    unawaited(knocking.whenComplete(() => _knocking = null));
+  }
+
+  /// Before a sign-in, which is not to be sent twice: an account may have been
+  /// opened by the one the answer to was lost. So the server is waited for first.
+  Future<void> _serverUp() async => _knocking;
 
   /// The server has been found at another address — see [ServerAddress]. It is
   /// the same server and the same session, so the app only has to knock there,
@@ -909,6 +958,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   /// is.
   Future<void> _signInWithGoogle(String idToken) async {
     try {
+      await _serverUp();
       await _completeLogin(await _api.loginWithGoogle(idToken, acceptedTerms: _acceptedTerms));
     } on ApiException catch (e) {
       if (e.code != 'terms_required' || _acceptedTerms || !mounted) rethrow;
@@ -950,6 +1000,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       banner = null;
     });
     try {
+      await _serverUp();
       final id = DateTime.now().millisecondsSinceEpoch % 1000000000;
       await _completeLogin(await _api.loginDev('player$id'));
     } on ApiException catch (e) {
@@ -966,6 +1017,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       banner = null;
     });
     try {
+      await _serverUp();
       final result = await _api.registerWithPassword(nickname, email, password, acceptedTerms: true);
       await _completeLogin(result.login);
       if (!mounted) return;
@@ -994,6 +1046,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       banner = null;
     });
     try {
+      await _serverUp();
       final deviceToken = await _session.devices.forNickname(nickname);
       await _completeLogin(await _api.loginWithPassword(nickname, password, deviceToken: deviceToken));
     } on ApiException catch (e) {
@@ -1104,7 +1157,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
       if (e.statusCode == 400 && e.code != 'no_password') {
         return (changed: false, currentProblem: null, newProblem: e.message);
       }
-      if (e.code == 'network') {
+      if (e.code == 'network' || e.isNoAnswer) {
         // It may have been carried out and only the answer lost.
         setState(() => banner = const _Notice.error(
             "Aloqa uzildi. Parol o'zgargan bo'lishi mumkin: qayta kirish so'ralsa, yangisini ham sinab ko'ring."));
@@ -4280,6 +4333,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final notice = banner ??
+        (screen == WBScreen.onb1 && busy && _serverWaking
+            ? const _Notice.info("Server uyg'onmoqda. Bu bir necha daqiqa olishi mumkin, keyin o'zi davom etadi.")
+            : null);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -4291,10 +4348,10 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
           child: Stack(
             children: [
               Positioned.fill(child: _screen()),
-              if (banner != null)
+              if (notice != null)
                 Positioned.fill(
                   child: _Banner(
-                    notice: banner!,
+                    notice: notice,
                     overTabs: _tabOf(screen) != null,
                     onDismiss: _dismissBanner,
                   ),
@@ -4314,7 +4371,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   Widget _screen() {
     final user = me;
     return switch (screen) {
-      WBScreen.loading => LoadingScreen(),
+      WBScreen.loading => LoadingScreen(waking: _serverWaking),
       // The retry needs no `busy` gate of its own: [_bootstrap] leaves this
       // screen for the spinner in the same `setState` that raises the flag, so
       // there is no repaint in which a disabled button could be drawn — and a

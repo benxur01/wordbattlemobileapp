@@ -233,9 +233,21 @@ openssl pkey -in "$keys/address-key.pem" -aes256 -passout pass:secret -out "$wor
 check "and one with a password" not env TUNNEL_ADDRESS_KEY="$world/locked.pem" "$tunnel/publish.sh" "$TWO" 2>/dev/null
 check "the address is where it was" published 1
 
+part "publish.sh gives out the lasting address of a hosting, by hand"
+readonly LASTING=https://wordbattle-x1y2.onrender.com
+publish "$ONE"
+check "over a tunnel's" publish "$LASTING"
+check "signed" signed_by "$keys/address-key.pem" "$LASTING"
+check "once more is nothing new" publish "$LASTING"
+check "so there are two commits" commits 2
+check "and back, should it come to that" publish "$TWO"
+check "to a tunnel" published 2
+
 part "publish.sh refuses"
 for address in http://a-b.trycloudflare.com https://evil.com https://eviltrycloudflare.com https://trycloudflare.com \
   https://a-b.trycloudflare.com.evil.com https://u@a-b.trycloudflare.com https://a-b.trycloudflare.com:443 \
+  http://a.onrender.com https://onrender.com https://evilonrender.com https://a.onrender.com.evil.com \
+  https://a.b.onrender.com https://a.onrender.com/x https://a.onrender.com:443 https://u@a.onrender.com \
   https://a-b.trycloudflare.com/x 'https://a-b.trycloudflare.com"}' $'https://a-b.trycloudflare.com\n' ''; do
   check "address '$address'" not publish "$address"
 done
