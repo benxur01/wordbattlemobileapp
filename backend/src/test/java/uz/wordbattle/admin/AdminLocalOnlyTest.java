@@ -100,6 +100,22 @@ class AdminLocalOnlyTest {
         assertThat(mapper.readTree(refused.body()).path("code").asText()).isEqualTo("admin_local_only");
     }
 
+    /**
+     * As a request reaches a server on Render, with a caller who claims to be on
+     * the machine: Cloudflare's edge first, then a proxy with a private address.
+     * Any one of it is enough, and the last two are there without a header.
+     */
+    @Test
+    void norIsWhatComesThroughRender() throws Exception {
+        for (String header : new String[] {
+            "X-Forwarded-For", "X-Forwarded-Proto", "CF-Connecting-IP", "CF-Ray", "CF-Visitor", "CDN-Loop", "True-Client-IP"
+        }) {
+            assertThat(ask("localhost", METRICS, Map.of(header, "127.0.0.1")).statusCode()).as(header).isEqualTo(403);
+        }
+        assertThat(LocalRequests.looksLocal(request("127.0.0.1", "wordbattle.onrender.com"))).isFalse();
+        assertThat(LocalRequests.looksLocal(request("10.226.14.3", "localhost"))).isFalse();
+    }
+
     /** Spelled so that the filter does not know it for the panel, it is a path nobody is an admin on. */
     @Test
     void anotherSpellingOpensNothing() throws Exception {

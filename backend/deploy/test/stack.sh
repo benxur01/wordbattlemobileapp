@@ -313,4 +313,7 @@ compose up -d
 ready
 is "the player outlives a lost .env" ci_first "$(players wordbattle)"
 
+# Nothing of the stack's, but this is the job that has Docker.
+"$(dirname "$0")/render.sh"
+
 part "all of it holds"

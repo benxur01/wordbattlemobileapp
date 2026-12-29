@@ -152,8 +152,15 @@ public record AppProperties(
             @DefaultValue("support@example.uz") String contactEmail,
             @DefaultValue("Word Battle") String operatorName) {}
 
-    /** Sender address used for verified account-recovery email. */
-    public record Recovery(@DefaultValue("") String from) {}
+    /** Verified account-recovery email. */
+    public record Recovery(
+            /** The address the letters come from. */
+            @DefaultValue("") String from,
+            /**
+             * Whether a production server may not start without a mail server to
+             * send them through — see {@link RecoveryMailConfigurationGuard}.
+             */
+            @DefaultValue("true") boolean required) {}
 
     /** Per-connection ceilings, so one client cannot monopolise the server. */
     public record Limits(

@@ -45,7 +45,7 @@ class JwtServiceTest {
                         new AppProperties.Tournament.GlobalTeam("0 0 9 * * MON", "0 30 19 * * SUN", 8)),
                 new AppProperties.AppLinks(List.of(), ""),
                 new AppProperties.Legal("support@example.uz", "Word Battle"),
-                new AppProperties.Recovery(""),
+                new AppProperties.Recovery("", true),
                 BuiltInDefaults.protection(),
                 ZoneId.of("Asia/Tashkent"),
                 false);

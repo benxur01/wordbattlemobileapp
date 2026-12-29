@@ -162,7 +162,43 @@ class ShippedConfigurationTest {
                 .isEqualTo(meant);
     }
 
+    /** Nothing but Spring Boot's own list unless somebody says so, and a list of one's own is taken as it is. */
+    @Test
+    void whoIsTrustedAsAProxyIsSaidInOneWord() {
+        String own = "10.0.0.0/8,2001:db8::/32";
+
+        assertThat(trustedProxies(null)).contains("10.0.0.0/8", "::1/128", "fc00::/7").hasSize(9);
+        assertThat(trustedProxies("cloudflare"))
+                .containsAll(trustedProxies(null))
+                .contains("172.64.0.0/13", "2c0f:f248::/32")
+                .hasSize(9 + 15 + 7)
+                .allMatch(range -> range.matches("[0-9a-f.:]+/\\d+"));
+        assertThat(trustedProxies(own)).containsExactly(own.split(","));
+    }
+
+    private List<String> trustedProxies(String variable) {
+        return List.of(shipped("server.tomcat.remoteip.internal-proxies", "TRUSTED_PROXIES", variable).split(","));
+    }
+
+    /** Flyway makes the tables and the pool looks for them; in two places the server would not find its own. */
+    @Test
+    void theTablesAreMadeWhereTheyAreLookedFor() {
+        for (String property : List.of("spring.flyway.default-schema", "spring.datasource.hikari.schema")) {
+            assertThat(shipped(property, "DB_SCHEMA", null)).as(property).isEqualTo("public");
+            assertThat(shipped(property, "DB_SCHEMA", "wordbattle")).as(property).isEqualTo("wordbattle");
+        }
+    }
+
     // --------------------------------------------------------------- helpers
+
+    /** One value of the shipped file, with one variable in the environment or none. */
+    private String shipped(String property, String variable, String value) {
+        List<PropertySource<?>> sources = new ArrayList<>(loadShipped());
+        if (value != null) sources.addFirst(new MapPropertySource("environment", Map.of(variable, value)));
+        return new Binder(ConfigurationPropertySources.from(sources), new PropertySourcesPlaceholdersResolver(sources))
+                .bind(property, String.class)
+                .get();
+    }
 
     /** The shipped file as the game would read it, with no environment set. */
     private AppProperties bindShipped() {

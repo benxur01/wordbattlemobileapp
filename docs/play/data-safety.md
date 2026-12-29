@@ -24,15 +24,20 @@ Closed testing yoki undan keyingi bosqichdan oldin to'ldirilishi shart.
 
 **[EGASI]** «Uzatishda shifrlanadi» javobi serverga ham bog'liq: HTTPS'ni
 server oldidagi proxy beradi, pochta esa `MAIL_STARTTLS=true` (standart) bilan
-ketsin.
+ketsin. Render'da HTTPS'ni Render beradi, server bilan Supabase bazasi orasidagi
+aloqa esa sertifikat tekshirilgan holda shifrlanadi (`sslmode=verify-full`, usiz server
+ishga tushmaydi: `server/config/SupabaseDatabaseGuard.java`).
 
 ## 2. Data safety: ma'lumot turlari
 
 «Ulashish» (shared) hammasida **Yo'q**: hosting va pochta provayderi sizning
 nomingizdan ishlaydi (service provider), Google orqali kirishni va turnir yoki
 so'zni ulashishni foydalanuvchining o'zi boshlaydi. Google'dan ma'lumot olinadi,
-unga o'yin ma'lumoti yuborilmaydi. **[YURIST]** Provayderlar tanlangach, ular
-bilan shartnoma shu ta'rifga mosligini tasdiqlating.
+unga o'yin ma'lumoti yuborilmaydi. Bepul sinov hostingida
+([`backend/deploy/render`](../../backend/deploy/render/QOLLANMA.md)) bular Render
+(server), Supabase (baza) — ikkalasi Frankfurtda — va aloqa o'tadigan Cloudflare;
+`/privacy` 4-bo'limida nomma-nom yozilgan. **[YURIST]** Ular bilan shartnoma (DPA)
+shu ta'rifga mosligini tasdiqlating.
 
 | Play turi | To'planadimi | Majburiymi | Maqsad | Isbot |
 |---|---|---|---|---|
@@ -49,7 +54,8 @@ bilan shartnoma shu ta'rifga mosligini tasdiqlating.
 
 IP manzil kirishga urinishlarni cheklash uchun faqat xotirada turadi, jurnalga
 yozilmaydi (`server/auth/AuthRateLimiter.java`; Caddy jurnalidan ham olib
-tashlangan — `backend/deploy/caddy/Caddyfile`). Undan joylashuv aniqlanmaydi.
+tashlangan — `backend/deploy/caddy/Caddyfile`). Render va Cloudflare uni o'z
+tarmog'i uchun qayta ishlashi mumkin. Undan joylashuv aniqlanmaydi.
 
 ### O'chirish va saqlash
 
@@ -60,8 +66,8 @@ almashtirgan taxallus matni qoladi (`AdminUserService.rename`). Ilovasiz, email
 orqali so'ralganda ayni ishni administrator paneldan bajaradi
 (`AdminUserService.delete`); jurnalda uning sababi taxallus, ism va emailsiz
 qoladi. Tartibi: [`account-deletion.md`](account-deletion.md). To'liq ro'yxat
-`/delete-account` sahifasida. Zaxira nusxalar 14 kun turadi
-(`backend/deploy/backup.sh`). **[YURIST]** Bu yozuvlar uchun kodda muddat yo'q.
+`/delete-account` sahifasida. Zaxira nusxalar ko'pi bilan 14 kun turadi
+(`backend/deploy/backup.sh`, `backend/deploy/render/backup.sh`). **[YURIST]** Bu yozuvlar uchun kodda muddat yo'q.
 
 ## 3. Reklama
 

@@ -11,6 +11,13 @@ spring:
       connection-timeout: 20000
       idle-timeout: 300000
       max-lifetime: 1800000
+      # The schema the tables are in, told to the database by every connection as
+      # it is opened: what Hibernate writes and what is written by hand both name
+      # their tables without one. On a database whose `public` others can read,
+      # as Supabase's is through its Data API, set DB_SCHEMA to a name of the
+      # game's own before the first start. Flyway makes it if it is not there;
+      # changed later, the server begins again in an empty one.
+      schema: ${DB_SCHEMA:public}
   mail:
     host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}
@@ -39,6 +46,8 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    # The same one, or the server would look for its tables where they are not.
+    default-schema: ${DB_SCHEMA:public}
   jackson:
     default-property-inclusion: non_null
   servlet:
@@ -71,6 +80,8 @@ server:
     accept-count: 100
     max-http-form-post-size: 32KB
     max-parameter-count: 100
+    remoteip:
+      internal-proxies: ${trusted-proxies.${TRUSTED_PROXIES:private}:${TRUSTED_PROXIES}}
     # Of a body that was refused, how much is read and thrown away so that the
     # connection can be used again. Past it the connection is closed.
     max-swallow-size: 256KB
@@ -86,10 +97,15 @@ server:
   # FORWARD_HEADERS_STRATEGY=native, or every player shares the proxy's one
   # bucket. Tomcat's RemoteIpValve then takes the client address from
   # X-Forwarded-For, but only on requests whose peer is a trusted proxy: by
-  # default a private, loopback or link-local address. A proxy that connects
-  # from a public one — Cloudflare's edge, say — has to be named in
-  # server.tomcat.remoteip.internal-proxies as well. Either way the API port
-  # must then be reachable through the proxy alone.
+  # default a private, loopback or link-local address. The header is read from
+  # its end, where the nearest proxy writes, and the first address there that is
+  # no trusted proxy's is the client. So one that stands further out and has a
+  # public address — Cloudflare's edge, say — has to be named in TRUSTED_PROXIES
+  # as well, or everybody behind it shares its bucket: `cloudflare` adds its
+  # published ranges to the private ones, and any other value is a list of
+  # ranges of its own (10.0.0.0/8,203.0.113.0/24). Never one that callers can
+  # connect from. Either way the API port must then be reachable through the
+  # proxy alone.
   #
   # Spring Boot 4.2 renamed both the setting and `native`, which is `web-server`
   # to it. The variable keeps its word: `forwarded-headers` below translates it,
@@ -103,6 +119,16 @@ forwarded-headers:
   none: none
   native: web-server
   NATIVE: web-server
+
+trusted-proxies:
+  # What Spring Boot itself trusts when it is told nothing.
+  private: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,169.254.0.0/16,127.0.0.0/8,::1/128,fe80::/10,fc00::/7
+  # Those, and https://www.cloudflare.com/ips/ as it was in December 2026.
+  cloudflare: "${trusted-proxies.private},\
+    173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,\
+    188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,\
+    131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,\
+    2c0f:f248::/32"
 
 management:
   endpoints:
@@ -120,6 +146,10 @@ management:
 wordbattle:
   recovery:
     from: ${MAIL_FROM:}
+    # A production server does not start without MAIL_HOST, so that nobody finds
+    # out from a player that no code ever comes. false is for a host that lets no
+    # mail out: the game and the app then say that a password cannot be recovered.
+    required: ${MAIL_REQUIRED:true}
   jwt:
     # No default: the server refuses to start without one, because a default
     # secret is a secret everyone with the repository already knows.

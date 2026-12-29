@@ -1,0 +1,89 @@
+# The test server on Render's free plan, with its database on Supabase's. How it
+# is set up, step by step: backend/deploy/render/QOLLANMA.md. The real server is
+# a VPS and has nothing to do with this file: backend/deploy/QOLLANMA.md.
+#
+# This repository is public. What is secret or somebody's own is `sync: false`:
+# Render asks for it once, when the Blueprint is created, and never again.
+services:
+  - type: web
+    name: wordbattle
+    runtime: docker
+    # Without this line Render takes a paid one.
+    plan: free
+    # Beside the database, and never to be changed again: a region is for good.
+    region: frankfurt
+    dockerContext: ./backend
+    dockerfilePath: ./backend/deploy/render/Dockerfile
+    # For a moment a deploy has two servers on one database, and the new one takes
+    # the duels of the old for interrupted. So one happens when somebody says so.
+    autoDeployTrigger: "off"
+    # Whether the server itself is ready, and not a word about the database: a
+    # server restarted for a database that is away for a minute is a server that
+    # is away for several.
+    healthCheckPath: /actuator/health/readiness
+    envVars:
+      # ---- as in ../compose.yml: with any other value it is no production server
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: DEV_LOGIN_ENABLED
+        value: "false"
+      - key: ADMIN_SECOND_FACTOR
+        value: "true"
+      # The panel stays on the owner's computer, as it has been.
+      - key: ADMIN_LOCAL_ONLY
+        value: "true"
+      # Nothing here plays in a browser, so no token needs to be in an address.
+      - key: WS_TOKEN_IN_QUERY
+        value: "false"
+      # There is no Caddy here to close /actuator/info.
+      - key: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+        value: health
+
+      # ---- Render in front
+      # Its own proxies have private addresses and Cloudflare stands before them.
+      # Render does not write down how it passes the player's address on, so this
+      # is to be tested once it runs: backend/deploy/render/check-address.sh.
+      - key: FORWARD_HEADERS_STRATEGY
+        value: native
+      - key: TRUSTED_PROXIES
+        value: cloudflare
+
+      # ---- a tenth of a processor and 512 MB; the heap is in the Dockerfile
+      - key: SERVER_TOMCAT_THREADS_MAX
+        value: "40"
+      # Supabase's pooler has fifteen connections for everybody, and during a
+      # deploy there are two servers.
+      - key: DB_POOL_MAX
+        value: "5"
+      - key: DB_POOL_MIN_IDLE
+        value: "1"
+
+      # ---- the database
+      # Not `public`, which Supabase shows to the web. The server refuses it.
+      - key: DB_SCHEMA
+        value: wordbattle
+      # jdbc:postgresql://<pooler>:5432/postgres?sslmode=verify-full&sslrootcert=/etc/secrets/supabase.crt
+      - key: DB_URL
+        sync: false
+      # postgres.<project ref>
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+
+      # ---- the present server's own, or everybody is signed out and the
+      # administrators' authenticators are of no use any more
+      - key: JWT_SECRET
+        sync: false
+
+      # ---- mail: a free service cannot reach ports 25, 465 and 587
+      - key: MAIL_REQUIRED
+        value: "false"
+      - key: MANAGEMENT_HEALTH_MAIL_ENABLED
+        value: "false"
+
+      # ---- on /privacy, /terms and /delete-account
+      - key: LEGAL_CONTACT_EMAIL
+        sync: false
+      - key: LEGAL_OPERATOR_NAME
+        sync: false

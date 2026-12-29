@@ -50,7 +50,9 @@ bo'lsa Testcontainers, bo'lmasa ichki (embedded) server. Pastdagi
 
 | Env | Nima uchun | Standart |
 |---|---|---|
-| `DB_URL`, `DB_USER`, `DB_PASSWORD` | PostgreSQL ulanishi | `localhost:5432/wordbattle` |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | PostgreSQL ulanishi. `*.supabase.com` bo'lsa, `sslmode=verify-full` va `public` dan boshqa `DB_SCHEMA` shart: usiz server ko'tarilmaydi (`SupabaseDatabaseGuard`) | `localhost:5432/wordbattle` |
+| `DB_SCHEMA` | Jadvallar turadigan sxema. Yo'q bo'lsa, Flyway birinchi startda yaratadi. Keyin almashtirilsa, server bo'sh sxemada boshidan boshlaydi | `public` |
+| `DB_POOL_MAX`, `DB_POOL_MIN_IDLE` | Bazaga ulanishlar soni: ko'pi bilan / bo'sh turganda | `20` / `5` |
 | `JWT_SECRET` | Tokenlarni imzolash va adminlarning kod ilovasi kalitini shifrlash. **Kamida 32 bayt. Standart qiymat yo'q** — berilmasa server ko'tarilmaydi. Almashsa, hamma qaytadan kiradi va adminlar [kod ilovasini qayta ulaydi](#ikki-bosqichli-kirish) | — |
 | `SPRING_PROFILES_ACTIVE` | Prodda `prod` qiling: shunda namunaviy yoki bo'sh `DB_PASSWORD` (`DatabasePasswordGuard`), `DEV_LOGIN_ENABLED=true` (`DevLoginGuard`) yoki SMTP sozlamalari yo'q holatda (`RecoveryMailConfigurationGuard`) server ko'tarilmaydi. Bo'sh qolsa va baza boshqa mashinada (yoki compose'da) bo'lsa, server har startda ogohlantiradi (`DeploymentWarnings`); `dev` qiymati uni o'chiradi | bo'sh |
 | `CORS_ALLOWED_ORIGINS` | Brauzer origin'lari (vergul bilan). Bo'sh bo'lsa CORS umuman yo'q — telefon ilovasiga kerak emas | bo'sh |
@@ -62,6 +64,7 @@ bo'lsa Testcontainers, bo'lmasa ichki (embedded) server. Pastdagi
 | `ADMIN_SECOND_FACTOR_RESET_USER_ID` | Telefon ham, zaxira kodlar ham yo'qolganda: startda shu `users.id` ning ikkinchi bosqichini **bir marta** o'chiradi — [tartibi](#hammasi-yoqolsa) | bo'sh |
 | `LOG_FILE`, `LOG_CONSOLE` | Jurnal fayli (10 MB dan bo'linadi, jami 100 MB dan oshmaydi) va ekranga chiqadigan jurnal darajasi. Docker jurnalni o'zi aylantiradi — unda kerak emas. Chiqishi faylga yo'naltirilgan serverda (`java -jar … > server.log`) fayl cheksiz o'sadi: o'rniga `LOG_FILE=/yo'l/server.log LOG_CONSOLE=OFF` bering | bo'sh / `TRACE` |
 | `FORWARD_HEADERS_STRATEGY` | Mijoz manzili qayerdan olinadi — yuqoridagi cheklov shu manzil bo'yicha. `native` ni **faqat** server oldida reverse proxy turganda qiling — pastga qarang | `none` |
+| `TRUSTED_PROXIES` | `native` da qaysi manzillar proxy deb ishoniladi: `private` (xususiy, loopback, link-local), `cloudflare` (o'shalar va Cloudflare'ning ochiq diapazonlari) yoki vergul bilan CIDR ro'yxati | `private` |
 | `JWT_TTL` | Token amal qilish muddati (ISO-8601) | `P30D` |
 | `GOOGLE_WEB_CLIENT_ID` | Google **Web** OAuth client ID — ilovadagi `ApiConfig.googleServerClientId` bilan bir xil bo'lishi shart. Ataylab bo'sh qiymat berilsa Google login o'chadi | loyihaning o'z Web client ID si (`application.yml` dagi `238943789457-…`) |
 | `DEV_LOGIN_ENABLED` | `/api/auth/dev` ni yoqadi — **prodda hech qachon**: `prod` profilida `true` bo'lsa server ko'tarilmaydi (`DevLoginGuard`) | `false` |
@@ -71,6 +74,7 @@ bo'lsa Testcontainers, bo'lmasa ichki (embedded) server. Pastdagi
 | `LEGAL_CONTACT_EMAIL` | `/privacy`, `/terms` va `/delete-account` sahifalaridagi aloqa manzili — o'yinchilar ma'lumotlari va akkaunt o'chirish haqida shu yerga yozadi, javob muddati ko'pi bilan 30 kun | `support@example.uz` (o'rinbosar) |
 | `LEGAL_OPERATOR_NAME` | O'sha sahifalarda xizmatni boshqaruvchi sifatida ko'rsatiladigan nom (MChJ yoki YaTT) | `Word Battle` (o'rinbosar) |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | Ro'yxatdan o'tish emailini tasdiqlash va parolni tiklash kodlarini yuboradigan SMTP. `prod` profilida host/from, port va yoqilgan auth uchun login/parol majburiy; yo'q bo'lsa server ishga tushmaydi. Qiymatlarni repoga emas, deploy secret'lariga kiriting | host/login/parol/from bo'sh; port `587` |
+| `MAIL_REQUIRED` | `false` — `prod` server `MAIL_HOST` siz ham ko'tarilsin (pochta chiqarmaydigan hosting uchun): kodlar yuborilmaydi, ilova buni o'yinchiga aytadi | `true` |
 | `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | SMTP autentifikatsiyasi va STARTTLS | `true` / `true` |
 | `API_BIND_ADDRESS` | Host'da HTTP port qaysi manzilga publish qilinadi. Reverse proxy bilan xavfsiz standart `127.0.0.1`; faqat LAN development'da `0.0.0.0` qiling | `127.0.0.1` |
 | `PORT` | HTTP porti | `8080` |
@@ -96,9 +100,9 @@ oldida proxy bor-yo'qligini o'zi bila olmaydi.) Tomcat'ning
 `RemoteIpValve` i manzilni `X-Forwarded-For` dan oladi, lekin faqat ulanish
 ishonchli proxy'dan kelganda: standart bo'yicha xususiy, loopback yoki
 link-local manzil (Docker tarmog'idagi nginx konteyneri ham shunga kiradi).
-Ochiq manzildan ulanadigan proxy'ni (masalan, to'g'ridan-to'g'ri Cloudflare)
-`server.tomcat.remoteip.internal-proxies` ga qo'shish kerak (vergul bilan
-ajratilgan CIDR ro'yxati, `10.0.0.0/8` kabi). Har ikki holda
+Sarlavha oxiridan o'qiladi va birinchi begona manzil mijozniki deb olinadi. Shuning
+uchun ochiq manzilli proxy ham (masalan, Cloudflare) `TRUSTED_PROXIES` da bo'lishi kerak,
+aks holda uning ortidagilar bitta cheklovni bo'lishadi. Har ikki holda
 ham API porti faqat proxy orqali ochiq bo'lsin — masalan,
 `docker-compose.yml` ning standart sozlamasi `"127.0.0.1:8080:8080"`.
 Compose ichidagi proxy uchun host port publish qilish shart emas; u API'ga
@@ -838,8 +842,9 @@ ustidagi unikal indeks. Ikki o'yinchi bir vaqtda bir nomni so'rasa, biri
 
 Bitta VPS uchun hammasi tayyor: [`deploy/QOLLANMA.md`](deploy/QOLLANMA.md) —
 Caddy bilan HTTPS, baza, zaxira nusxa, yangilash va tiklash. Uni CI'dagi `deploy`
-vazifasi har safar boshidan oxirigacha sinaydi. Quyidagi ro'yxat boshqa yo'l bilan
-o'rnatganda ham amal qiladi:
+vazifasi har safar boshidan oxirigacha sinaydi. Vaqtinchalik bepul yo'l (Render va
+Supabase) — [`deploy/render/QOLLANMA.md`](deploy/render/QOLLANMA.md). Quyidagi ro'yxat
+boshqa yo'l bilan o'rnatganda ham amal qiladi:
 
 1. `JWT_SECRET` va `GOOGLE_WEB_CLIENT_ID` ni to'ldiring, `DEV_LOGIN_ENABLED=false`.
    (Sirsiz server ataylab ko'tarilmaydi.)
@@ -902,7 +907,7 @@ Prodda teskarisi — sxemani Flyway quradi, Hibernate faqat `validate` qiladi.
 Ya'ni H2 suite'i migratsiyalar haqida hech narsa isbotlamaydi, ular esa
 birinchi marta prodda ishga tushadi va yiqilsa server umuman ko'tarilmaydi.
 
-Shu bo'shliqni uchta test yopadi. Ular bitta haqiqiy PostgreSQL 16 ni
+Shu bo'shliqni quyidagi testlar yopadi. Ular bitta haqiqiy PostgreSQL 16 ni
 bo'lishadi (`MigrationDatabase`):
 
 - `MigrationChainTest` — bo'sh sxemada V1→V24 zanjiri to'liq bajarilishi
@@ -918,6 +923,10 @@ bo'lishadi (`MigrationDatabase`):
 - `ShippedServerTest` — server proddagi `application.yml` ning o'zi bilan ko'tariladi
   (qolgan testlar uni o'qimaydi): Tomcat sozlamalari, tanlangan kutubxona
   versiyalari va PostgreSQL'da sanaladigan cheklovlar.
+- `RenderServerTest` — server `render.yaml` dagi o'zgaruvchilar bilan, superuser
+  bo'lmagan rolda va alohida sxemada; Supabase'ning `anon` roli hech narsani o'qiy
+  olmasligi va manzil cheklovi Render ortida ham har kimniki alohida ekani.
+- `CopyDatabaseTest` — `deploy/render/CopyDatabase.java`: ko'chirish, nusxa va tiklash.
 
 ```bash
 ./mvnw test -Dtest='MigrationChainTest,SchemaMatchesEntitiesTest,ShippedServerTest'

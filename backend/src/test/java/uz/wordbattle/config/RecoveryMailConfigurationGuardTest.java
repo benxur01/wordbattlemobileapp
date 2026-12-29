@@ -1,5 +1,6 @@
 package uz.wordbattle.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -49,5 +50,13 @@ class RecoveryMailConfigurationGuardTest {
     void leavesDevelopmentAndTestsUsableWithoutSmtp() {
         assertThatCode(() -> RecoveryMailConfigurationGuard.verify("", 0, "", "", true, "", false))
                 .doesNotThrowAnyException();
+    }
+
+    /** What a server without mail has to say, and what saying it does not excuse. */
+    @Test
+    void goesWithoutMailOnlyWhenToldTo() {
+        assertThat(RecoveryMailConfigurationGuard.offOnPurpose(false, "")).isTrue();
+        assertThat(RecoveryMailConfigurationGuard.offOnPurpose(true, "")).isFalse();
+        assertThat(RecoveryMailConfigurationGuard.offOnPurpose(false, "smtp.example.test")).isFalse();
     }
 }

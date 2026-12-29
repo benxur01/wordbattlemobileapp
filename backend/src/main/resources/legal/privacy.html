@@ -27,7 +27,7 @@
 <body>
 <main>
 <h1>Maxfiylik siyosati</h1>
-<p class="meta">Word Battle · oxirgi yangilanish: 2026-yil 28-dekabr</p>
+<p class="meta">Word Battle · oxirgi yangilanish: 2026-yil 29-dekabr</p>
 
 <p>Ushbu siyosat Word Battle mobil ilovasi va uning serveri (bundan keyin — «Xizmat») qanday
 ma'lumotlarni to'plashi, ulardan nima uchun foydalanishi va ularni qancha saqlashini
@@ -126,7 +126,13 @@ uchun.</p>
   <li><b>Google</b> — Google orqali kirishda. Google bergan kirish tokenini Google'ning ochiq
     kalitlari bilan tekshiramiz. Google ma'lumotlaringizni o'z maxfiylik siyosatiga muvofiq qayta
     ishlaydi.</li>
-  <li><b>Xosting provayderi</b> — server va ma'lumotlar bazasi joylashgan infratuzilma.</li>
+  <li><b>Xosting</b> — server va ma'lumotlar bazasi o'zimizning kompyuterimizda yoki xosting
+    xizmatlarida turadi: <b>Render</b> (server) va <b>Supabase</b> (ma'lumotlar bazasi), ikkalasi ham
+    Frankfurtdagi (Germaniya) ma'lumot markazida. Ular ma'lumotlaringizni bizning topshirig'imiz
+    bo'yicha saqlaydi va qayta ishlaydi.</li>
+  <li><b>Cloudflare</b> — ilova bilan server o'rtasidagi aloqa uning tarmog'i orqali o'tadi. Cloudflare
+    va xosting xizmatlari o'z tarmog'ini ishlatish va himoya qilish uchun IP manzilni o'z maxfiylik
+    siyosatiga muvofiq qayta ishlashi mumkin.</li>
   <li><b>Pochta xizmati</b> — tiklash emaili yoki bir martalik tasdiqlash kodini yuborish uchun.
     Bu xabarlarni yuborishda email manzilingiz pochta provayderi orqali o'tadi.</li>
 </ul>
@@ -147,8 +153,8 @@ uni qaytarib bo'lmaydi:</p>
 va bu tarix ularning ham yozuvi. Bunday janglarda siz nomsiz ko'rsatilasiz. Shikoyatlar va
 moderatsiya jurnali xavfsizlik uchun saqlanib qoladi — ular ham shu anonim yozuvga bog'langan
 bo'ladi, lekin izohlarning matni va administrator almashtirgan taxallus o'zgarmay turadi.</p>
-<p>Bazaning har kecha olinadigan zaxira nusxalari 14 kun saqlanadi, so'ng o'chiriladi: o'chirilgan
-akkaunt ma'lumotlari ularda shuncha vaqt turishi mumkin.</p>
+<p>Bazaning zaxira nusxalari ko'pi bilan 14 kun saqlanadi, so'ng o'chiriladi: o'chirilgan akkaunt
+ma'lumotlari ularda shuncha vaqt turishi mumkin.</p>
 <p>Ilovaga kira olmasangiz, o'chirish so'rovini
 <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a> manziliga yuboring. Qadamlar, javob muddati
 va nimalar qolishi: <a href="/delete-account">Akkauntni o'chirish</a>.</p>
@@ -211,14 +217,18 @@ Xizmatdan foydalanish qoidalari: <a href="/terms">Foydalanish shartlari</a>.</p>
   <li><b>Visible to administrators:</b> your profile name; your verified recovery email and whether you sign in with
     Google or a password, to check that a request about your account really comes from you; the figures
     about the speed of your answers.</li>
-  <li><b>Third parties:</b> Google, for Google sign-in; our hosting provider; and the mail provider
-    that delivers recovery and verification codes.</li>
+  <li><b>Third parties:</b> Google, for Google sign-in; hosting: the server and the database are on
+    our own computer or with Render (the server) and Supabase (the database), both in Frankfurt,
+    Germany, which store and process the data on our behalf; Cloudflare, whose network the connection
+    between the app and the server passes through (it and the hosting providers may process your IP
+    address under their own policies, to run and protect their networks); and the mail provider that
+    delivers recovery and verification codes.</li>
   <li><b>Retention and deletion:</b> data is kept while your account exists. You can delete your
     account at any time in the app (Profile → "Akkauntni o'chirish"). Deletion is immediate and
     irreversible: your nickname, name, city, Google ID and recovery email, your friends, requests, blocks, rating
     history, word list, saved words and the figures about your answers are removed, and every session ends. A nameless record remains so that
     your opponents' match history stays intact; reports and moderation records are kept for
-    safety. Nightly backups are kept for 14 days and then deleted. How to ask without the app, and what is kept:
+    safety. Backups are kept for at most 14 days and then deleted. How to ask without the app, and what is kept:
     <a href="/delete-account">Delete your account</a>.</li>
   <li><b>Children:</b> the service is not directed at children under 13.</li>
   <li><b>Contact:</b> <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></li>
