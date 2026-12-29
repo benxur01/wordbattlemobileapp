@@ -130,6 +130,7 @@ on_db postgres "grant create on database render to render_game" >/dev/null
 # which nobody would notice here. AOTMode=on has it stop instead. That is the one
 # thing that is not as on Render.
 readonly STRICT="$java_opts -XX:AOTMode=on"
+# shellcheck disable=SC2024  # $work is ours and not root's
 if sudo docker run --rm --entrypoint sh --env JAVA_OPTS="$STRICT" "$IMAGE" \
   -c 'exec java $JAVA_OPTS -XX:AOTCache=app.aot -cp /tmp -version' >"$work/strict" 2>&1; then
   die "Java does not mind a cache that does not fit"
@@ -167,6 +168,7 @@ peak=$(sudo docker exec "$NAME-app" cat /sys/fs/cgroup/memory.peak 2>/dev/null |
 sudo docker stop --time 30 "$NAME-app" >/dev/null
 is "it ends by itself and is not killed" 143 "$(state ExitCode)"
 is "nor did it run out of memory" false "$(state OOMKilled)"
+# shellcheck disable=SC2024  # as above
 sudo docker logs "$NAME-app" >"$work/log" 2>&1
 grep -o 'Started WordBattleApplication in .*' "$work/log" || die "no line about the start"
 if [[ $peak =~ ^[0-9]+$ ]]; then

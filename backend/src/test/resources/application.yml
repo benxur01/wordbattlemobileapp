@@ -51,6 +51,14 @@ wordbattle:
     web-client-id: test-web-client.apps.googleusercontent.com
   dev-login-enabled: true
   time-zone: Asia/Tashkent
+  protection:
+    requests:
+      # Every test calls from 127.0.0.1, and the classes that share a context
+      # share its allowance: over a thousand requests out of one, of which the
+      # shipped 500 and 100 a second cover only as many as a slow machine sends.
+      # On a fast one whichever class came last was answered 429. The limit itself
+      # is RequestLimitsTest's, which sets its own.
+      per-address-burst: 1000000
 
 logging:
   level:
